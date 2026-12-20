@@ -1,0 +1,611 @@
+# Space technical design
+
+**Agreed for the first release on 21 December 2026.**
+
+This design sets the first-release scope for the [product description](./product.md) and draws on the [interactive prototype](./mockup.html). The prototype simulates folder access, file persistence and the Codex connection. The decisions below include the changes agreed after the prototype review. Implementation assumptions and [checks for the first working build](#checks-for-the-first-working-build) identify what still needs verification.
+
+[Scope](#first-version-scope-and-constraints) · [Technology](#technology-stack) · [Deployment](#running-space) · [Files](#data-ownership) · [Search](#search-at-the-expected-scale) · [Git](#one-git-repository) · [Tabs](#tabs-and-navigation) · [API](#workspace-model-and-api) · [Views](#interactive-custom-views) · [Codex](#codex-integration) · [Background work](#background-assignments)
+
+## First-version scope and constraints
+
+Each running instance of Space serves one workspace. The user selects an ordinary folder accessible to the Linux VM at startup. The folder can be empty or already contain materials. The user can read and edit Markdown, follow links, manage attachments and tasks, save views and search without an account, internet access or an agent. The host browser needs a working connection to the VM over the forwarded local port. The interface uses English. User content keeps its original language.
+
+The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for previous versions. User data and settings stay readable as Markdown. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes and views open in a [single row of tabs](#tabs-and-navigation).
+
+### Scenarios that drive the design
+
+| Scenario | Observable result | Recovery check |
+| --- | --- | --- |
+| [Build a new knowledge base](#building-a-new-knowledge-base) | Codex writes new notes from the supplied materials. After review the user can delete old notes and keep original documents alongside the new notes. | Stop midway, reopen Chat and retry without duplicating notes. Verify the inputs remain available through review. After deleting the old notes, check the new notes, links and retained documents. |
+| [Use a document again](#documents-and-images) | The user keeps a PDF alongside their notes. On request, Codex reads the original and writes selected information to a Markdown note. The PDF remains visible in `Files`. | Reopen the workspace and ask about a detail omitted from the note. Verify Codex can consult the same file. Undo the note edit and check that the original file is unchanged. |
+| [Organize an inbox](./mockup.html#chat) | After the user answers the agent's question, the service moves files and edits notes even if the browser closes. On return, `Files` shows the new structure and the original conversation contains a [change card](./mockup.html#changes) for the assignment. | Reopen Space in a fresh tab. Undo one move, use `Undo all`, reopen Space again and use `Redo 4`. The first move stays undone. Also test stopping midway and inspecting only the completed changes. |
+| [Work through daily tasks](./mockup.html) | Postponing a task changes its Markdown line. The task disappears from `Today`. Switch to the source note tab to see `Tomorrow`. Every occurrence in a custom view reflects the same change. | Undo restores the date. Open the source line from `Tasks` and go back to the same filters and scroll position. With the VM running and internet disconnected, reopen the saved view against the latest notes. |
+| [Record decisions during a discussion](./mockup.html#brainstorm) | Browsing another note leaves the agreed target in place. Each recorded decision links to its change. [Search](./mockup.html#overlay) can reopen a specific message and return to the same results. | Undo a decision without losing subsequent writing. Reopen the workspace after restarting Space and continue the conversation with Codex. |
+
+### Invariants for changes
+
+- Every user action in Space has an equivalent in the [internal Space API](#space-api-and-visible-results) available to the integrated Codex. Access through Space is confined to the current workspace. Required human decisions stay with the user.
+- Every Codex edit requires durable history, the information needed for undo and a reliable way to show the change. If Space cannot preserve these, it must withhold the edit. The [guarantee](./product.md#applying-and-undoing-edits) applies even after an interruption. A visible client receives updates immediately. When the browser is absent, the service saves the result for display on return.
+- Edits normally apply immediately. Deletion of a note, folder, attachment or saved view requires confirmation, including on redo. Moving or renaming an item and repairing its links form one undoable change.
+- A [custom view](#view-runtime-and-space-api) can read live data as soon as it opens. Every write from the view must originate in an explicit user action or a specific action invoked by Codex. Opening, restoring or refreshing a view leaves workspace content unchanged.
+- Chat, notifications and [Change history](./mockup.html#change-history) expose the same undo state. Preserve later edits. If the original fragment cannot be located unambiguously, keep the current content and mark the change `Kept`.
+- Record observed versions from other editors. Intermediate versions created between observations may be unavailable. Tab navigation and automatic chat persistence stay out of change history.
+- Chat history belongs to the workspace. One-off overlay requests and ChatGPT exports stay outside it. Codex can consult a retained export again.
+
+### Scope beyond the demo
+
+The first release also covers user-created views, task grouping by due date or heading, attachments, embedded images, complete file versions and comparisons, and operation with or without the Codex CLI installed. The [prototype guide](./product.md#interactive-prototype) identifies the simulated and omitted interactions.
+
+The first release shows one document or view at a time. The [prototype](./mockup.html) explores tab groups and split panes. These and [named window layouts](./product.md#future-window-layouts) are deferred. `Files` and `Chat` remain independent side panels.
+
+Space supports only Codex sessions it starts for [Chat and the overlay](./product.md#working-with-codex). Both entry points provide the [full set of actions](./product.md#shared-actions). External agents, independently launched Codex clients and an agent picker are outside scope.
+
+The [first knowledge base](./product.md#build-a-personal-knowledge-base) starts from selected source materials. The first release has no Obsidian compatibility or migration requirements. Space provides no vault importer, legacy link resolver or conversion of plugin data and settings. The existing [Git history](#one-git-repository) of a Space workspace remains available.
+
+Scheduled work, event-triggered agents, connected personal services, embedded views inside notes, block editing and whole-workspace rollback are outside this release.
+
+## Technology stack
+
+Use TypeScript across the Node.js service, web interface and Space SDK. Share the definition of each action, its argument and result schemas, workspace-relative references and Markdown parsing rules. Validate incoming requests at runtime. The service owns file writes, Git, the search index and Codex processes.
+
+| Component | First-release responsibility |
+| --- | --- |
+| Node.js | Run a single application service in the VM. Serve the built assets, handle the Space API, observe files and supervise assignments. |
+| [React and Vite](https://react.dev/learn/build-a-react-app-from-scratch) | React renders the window, tabs, chat, cards and built-in views. Package the [Vite production build](https://vite.dev/guide/build.html) and SDK assets with the service for offline use. |
+| [CodeMirror 6](https://github.com/codemirror/lang-markdown) | Edit the Markdown source, show link suggestions, track selections and apply targeted changes. Reading mode uses the shared Markdown rules. |
+| [Node.js SQLite](https://nodejs.org/api/sqlite.html) | Keep the derived index in memory. Put parsing and synchronous SQLite work on a dedicated [worker thread](https://nodejs.org/api/worker_threads.html) so searches and rebuilds leave the main server loop available. |
+| Git CLI | Use the workspace repository for commits, comparisons and recovery. Invoke Git with separate arguments and explicit workspace paths. |
+| [Codex App Server and MCP](#codex-integration) | The installed CLI runs assignments. Space manages their lifetime, supplies private tools and renders the conversation in React. |
+| [Custom views](#interactive-custom-views) | Run HTML, CSS and JavaScript inside isolated frames. The optional Space SDK supplies components and examples. A saved view needs no TypeScript compiler or build server. |
+
+**Implementation assumptions.** Use same-origin HTTP for the UI, data requests, file transfers and actions. Use one [WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) per open browser window on the same port for streamed replies, progress, change events and window commands. Bind a window ID and a workspace session ID to each connection. After a disconnect, reconcile with a fresh server snapshot before resuming live updates. Keep the application service independent of browser connections.
+
+Validate the forwarded host and [browser origin](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html#origin-header-validation) on connection. Require the active browser session on mutations and socket upgrades. Reject direct requests from opaque frame origins. Resolve API paths relative to the configured root, reject escapes through links and protect Git internals and recovery records. Serve specific resources by reference. Keep the raw workspace outside the static web root.
+
+## Running Space
+
+The user starts Space manually inside a local Linux VM, forwards one port to the host's loopback interface and opens the forwarded address in a regular browser. The service in the VM serves both the web interface and the Space API on that port. Bundle the interface assets with Space so the local workflow works without internet. No desktop launcher or native host installation is required.
+
+```mermaid
+flowchart LR
+    subgraph Host[Host computer]
+        Browser[React UI and CodeMirror 6]
+        Port[Forwarded local port]
+        Browser <--> Port
+    end
+    subgraph VM[Linux VM]
+        Server[Node.js serving Vite assets and the Space API]
+        Core[Space API for workspace and window actions]
+        Work[Assignment service]
+        Agent[Codex App Server]
+        Tools[Private Space MCP tools]
+        Folder[Workspace files including .space]
+        Index[Worker thread with in-memory SQLite]
+        Repo[Single Git repository at the workspace root]
+        Server <--> Core
+        Core <--> Work
+        Work <-->|JSON-RPC over stdio| Agent
+        Agent <-->|Tool calls and results| Tools
+        Folder -->|Direct read only| Agent
+        Tools <--> Core
+        Core <--> Folder
+        Folder -->|Initial scan and changes| Index
+        Core <-->|Queries and results| Index
+        Core <-->|Git CLI| Repo
+    end
+    Port <-->|HTTP and WebSocket| Server
+    Agent <-->|Model requests| OpenAI[OpenAI]
+```
+
+The browser renders views, reports interaction state, sends user actions and applies window commands. The service resolves paths in the VM, reads and writes workspace files, runs searches, manages history and starts Codex in the VM. The browser does not need a local checkout of the workspace.
+
+### One workspace per instance
+
+The startup path identifies the workspace itself. For example, starting Space with `~/notes` makes `~/notes/Projects` a folder inside that workspace. To use another workspace, restart the service with a different path. The Space API cannot select another root.
+
+On [first launch](./product.md#first-launch), the browser opens directly into the configured workspace. The [launcher demo](./mockup.html#start) explores a folder picker, recent workspaces and a workspace switcher for a later release. The footer in `Files` can display the folder name as plain text.
+
+| Situation | Expected behavior |
+| --- | --- |
+| First start with an existing writable directory | Reuse the repository rooted here or initialize Git in this directory. Initialize missing `.space` files and establish the [initial versions](#one-git-repository) without rewriting existing notes. Show `Files`, an empty document area and collapsed `Chat`. Enable `Open note` once notes are available. |
+| Restart or browser reload | [Restore the open tabs](#restoring-tabs) in order and select the last active tab. Load the current file tree, conversations, assignment status and change cards from the service. Background results remain available regardless of the active tab. |
+| Missing, inaccessible or invalid workspace path | Report the path and cause at startup. Let the user correct the path or mount. Never fall back to another folder or create a new workspace at a mistyped path. |
+| A browser reconnects after the service restarted with a different folder | Discard the old session binding and require a fresh load. Reject stale actions, even if a note has the same relative path in both folders. |
+
+### A task action across the VM boundary
+
+For example, when the user postpones “Choose a faucet”, the browser identifies the task and requests a one-day change. The service checks the current source, edits the [due date in Markdown](#tasks-in-markdown) and records the change. The result updates the open note, every matching task list and the Undo action. If the browser loses its connection before receiving the result, it must reconcile with the service before repeating the action. Blindly retrying could postpone the task twice.
+
+### Future access from multiple devices
+
+The same boundary should allow a future server to host the workspace for multiple devices. The browser receives the content it needs for open views and search results. Full replication to clients is unnecessary. Public network exposure, remote sign-in, device caching policies and concurrent editing across devices are deferred.
+
+## Data ownership
+
+### Portable Markdown workspace
+
+The workspace folder is the source of truth. Space stores current user data and settings in readable `.md` files that the user can open in a plain text editor. Space treats Markdown as data. It never uses Markdown as a source of executable code, including code blocks in notes and conversations. Historical file contents live in [Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects). A previous note can be read through Space or Git. The same rules apply when the service later runs on a separate server.
+
+| Material | Ownership and portability |
+| --- | --- |
+| Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
+| Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. It records the view name, implementation ID, data sources, filters, grouping and other settings. |
+| [Custom view code](#view-files) | Variants of a custom view share one directory of HTML, CSS and JavaScript files under `.space/views/` by default. Track them in the same workspace Git repository. The Space installation supplies the built-in views and SDK. |
+| Workspace settings, instructions and skills | Markdown files under `.space` travel with the workspace. References within the workspace must survive a different absolute path on another machine. |
+| [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.md` on the VM. The file is local to this workspace copy. |
+| Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
+| Change records | Track assignment state, change metadata and the membership of the last group undo in Markdown under `.space`. Keep chat messages and historical note contents out of current notes and task results. |
+| File versions | One `.git` at the workspace root holds the version history. Space and the user share the same branch history. Git internals are excluded from the workspace tree, content search and agent tools. |
+| Inputs and attachments | Preserve original files in place during analysis. After review the user chooses which files to delete. [Retained documents and images](#documents-and-images) stay in their original formats in ordinary workspace folders. |
+| [Search and task indexes](#search-at-the-expected-scale) | A SQLite database in the service's memory is rebuilt from workspace files on every service start. No index file enters the workspace or Git. Losing the index must never lose a task, conversation, version, link target or undo action. |
+
+Users may configure a private remote and synchronize the branch themselves. Space makes local commits. Remote configuration, pulls and pushes remain under user control. Work without a network or remote must be possible.
+
+**Portability check.** With pending writes complete and the service stopped, copy the folder including `.space` and `.git` to a different path in a fresh VM. Open it from a fresh browser without the previous machine's caches. Verify tab order and selection, note links, a saved task view, a conversation with citations, a previous file version and selective undo. In a separate full clone, verify that a user can search old messages, follow a citation and inspect an existing change card before signing in to Codex. Local-only files require a folder copy.
+
+### Folder visibility and search
+
+All ordinary folders follow the same rules. Users can put incoming materials anywhere. Space has no folder designation for sources. Markdown notes and their checkboxes in an ordinary folder participate in note search and task lists, even when Codex uses them as input.
+
+Exclude the root `.space/` tree from the ordinary note and task indexes, including its user-created subfolders. The [folder visibility command](./mockup.html#space-folder) changes only the file tree. Showing `.space` leaves search results and task lists unchanged. Hiding it preserves open tabs and edits. Recognize `*.view.md` as view settings in ordinary folders and omit those files from note and task results.
+
+The [overlay](./product.md#search-and-command-overlay) searches actual Space messages separately under `Chats`. Change history and settings also remain available through their own features. Codex can read a folder such as `.space/Sources/` directly when the user requests it. That name is an example. Space never needs to index those files as notes to process them.
+
+**Check.** Move a note with a unique phrase and a checkbox from an ordinary folder into a user-created subfolder under `.space/`. The phrase and task should disappear from `Notes` and `Tasks` even with the folder visible. Move it back and verify both reappear once. Verify an existing chat message remains searchable throughout.
+
+### Building a new knowledge base
+
+1. The user places previous notes and other selected materials in the workspace. For example, old notes can go in a subfolder of `.space/` to keep them out of [note search and task lists](#folder-visibility-and-search). Documents can go directly beside the notes they support. Starting Space or adding files does not trigger an agent run or rewrite the files.
+2. On the user's [first request](./product.md#first-pass-through-existing-materials), Codex reads the selected materials and illustrates a proposed structure with examples. The user can refine the organizing rules in Chat.
+3. Codex creates folders and writes complete new Markdown notes through the [Space API](#space-api-and-visible-results). It can combine material from several sources into one note or split one source across topics. Write [new links](#internal-note-links) between the resulting notes and reference existing documents in place. Keep the inputs unchanged for review.
+4. Space records the changes under the assignment and shows the actual results in a change card. A retry reconciles completed writes with the current files. Undo applies to the created items under the usual [selective undo rules](#selective-undo-and-redo). Preserve unrelated files added later to a newly created folder.
+5. The user reviews the result. Completing or interrupting the assignment leaves every input in place. The user can then [delete](./product.md#deletion-and-recovery) selected files or a folder with the usual confirmation and undo. Show remaining references before deletion. The same choice applies to [ChatGPT exports](./product.md#chatgpt-exports). Space assigns no retention flags and runs no automatic cleanup.
+
+For example, Codex can use two travel notes and a ChatGPT export to write `Projects/Trip to Kyoto.md` and `Places/Kyoto.md`. The first links to the second with `[[Places/Kyoto]]`. The old folder layout and links impose no constraints on the new notes. A later [inbox assignment](#organizing-the-inbox) can move incoming files and update existing notes according to the user's instructions.
+
+### Documents and images
+
+The user can keep `Health/Lab Results.pdf` beside `Health/Lab Results.md`. These are independent files. When asked, Codex reads the original in the VM and writes the requested details into the note. It can cite the filename and, when available, the page. A later request can refer to the same original. If the file cannot be read, report the limitation and keep it untouched. Removing the note or undoing the extraction leaves the PDF intact.
+
+The first release lists PDFs in `Files` as ordinary documents. Space provides no PDF open or preview action in the file tree, notes or Chat. Codex can read the [original attachment](./product.md#attachments-and-images) for an assignment without a browser viewer.
+
+Embedded images still render in Markdown reading mode. Pasting or dropping an image from the host creates a workspace file. Dragging an existing image from `Files` reuses it. Store a standard Markdown image reference such as `![Whiteboard diagram](board.jpg)` relative to the note. Repair affected paths when moving or renaming the note, image or containing folder, with one undo for the operation.
+
+### Editing and reading Markdown
+
+Open an existing note in reading mode and a new one in the source editor. Retain the same document buffer and selection when switching modes. Share one current buffer across tabs showing the same note, with individual cursor and scroll positions. Reading mode supports links, quotations, checkboxes and dates. Use CodeMirror for editing the actual Markdown.
+
+**Parser assumption.** Use [mdast](https://github.com/syntax-tree/mdast-util-from-markdown) with [GFM task lists](https://github.com/syntax-tree/mdast-util-gfm) and Space extensions for note links and due dates. Derive reading-mode controls, headings, links and task locations from the same source ranges. Treat code examples and raw HTML as inert text. Patch the relevant ranges and preserve untouched text, whitespace and line endings.
+
+Apply the [heading and filename rules](./product.md#filenames-and-headings) when leaving the first H1. If its previous text matched the filename stem, validate the proposed name and save the rename with link repairs in one operation. Use the same rule in reverse for a rename from `Files`. Keep independently named headings unchanged. While a synchronized heading is pending, autosave body edits with the last accepted heading. An [invalid name](./mockup.html#heading-conflict) stays out of the file and history. Cancel or blur restores just that line.
+
+**Save behavior.** Send edits after a short typing pause and flush on blur, Space tab close and explicit save. Each save identifies its base revision. Only show `Saved` after the service acknowledges the [durable change](#saving-and-recovery). Apply incoming changes to clean buffers. When a pending local edit overlaps a newer revision, keep the draft, show the differences and let the user resolve the conflict before retrying. Keep a dirty Space tab open if its save fails.
+
+**Connection loss.** The first release requires a connection to the VM for saving. Keep unacknowledged text in the open browser's memory, show `Unsaved` and warn on exit. On reconnect, check the last request and compare revisions before retrying. An offline browser cannot block independent background work. Closing that browser before a save reaches the VM can lose the unsent text. Restoring tabs recovers committed content.
+
+### Internal note links
+
+The [editor](./product.md#internal-note-links) and Codex write the full path from the workspace root without the Markdown extension. For example, `[[Projects/Apartment]]` appears as `Apartment` in reading mode. Moving the workspace to another absolute path leaves the link valid. The [link suggestions](./mockup.html#links) show the folders of notes with matching names.
+
+Resolve each link by its exact workspace path. `[[Apartment]]` points only to `Apartment.md` at the root. If that file is missing, leave the link unresolved even if a single subfolder contains a note with this name. Short labels in Chat mentions do not change Markdown resolution.
+
+Use the same path rules for navigation, Codex actions, deletion previews and link repairs. Resolve incoming links before a move or rename, while their targets still exist at the old paths. Include repairs to confirmed references in the same undoable operation. Leave unresolved references untouched.
+
+On a file or folder move, update relative attachment links, saved view sources and folder filters, pinned destinations and structured chat citations. Refresh live tab and navigation references from the same change. Preserve original quoted text. Follow recorded moves by change ID and verify the target revision or source fragment before a pending write or undo. If a replacement occupies the old path and identity is uncertain, report a conflict. An ambiguous citation can offer the historical revision.
+
+### Tasks in Markdown
+
+The editor, Codex and custom views use the same [task date format](./product.md#due-dates-and-completion). A task lives in a Markdown list item. Space writes one line per task.
+
+```markdown
+### Kitchen
+- [ ] Choose a faucet 📅 2026-12-25
+- [x] Measure the dishwasher opening
+```
+
+- Read `[ ]` as open and `[x]` or `[X]` as completed. Exclude examples in code blocks. The closest preceding section heading supplies the group when present. A task can have no heading.
+- Recognize a due date only when the final suffix is `📅 YYYY-MM-DD` with a valid calendar date. Ignore trailing whitespace when reading it. An invalid date or a date inside the task description stays literal text. A task without a valid suffix belongs in `No due date`.
+- Toggling completion edits only the checkbox. Setting, changing or clearing the due date edits only the suffix and its separator. Preserve the remaining Markdown, including links and indentation. Postponing an open task adds one calendar day to its existing date. The action is unavailable on completed or undated tasks.
+- Identify the task by the source file, revision and checkbox position. Validate the source before applying a change. If an intervening edit makes the target uncertain, refresh the row and report a conflict. Two identical task descriptions can refer to different checkboxes.
+
+The [Tasks view](./product.md#built-in-tasks-view) filters by folder subtree, date and completion state. `Any date` includes undated tasks. Group by note, due date or heading. Saving `Today` or `Tomorrow` stores the relative filter. Recompute the matching date on open, at local midnight and after reconnecting. This refresh leaves the files and history untouched.
+
+**Calendar assumption.** Follow the browser's local calendar as in the mockup. Provide its time zone to the service for task queries and Codex assignments, including work that continues after the tab closes. Store each due date as a calendar date with no time or offset. A different VM time zone must leave the day on the task unchanged.
+
+**Verification.** With a Moscow browser at 00:15 on 31 December 2026 and a VM still on 30 December in UTC, postpone a task due on 31 December. Verify the line ends in `📅 2027-01-01`, the task leaves `Today` and it appears in `Tomorrow`. Undo and redo from the notification. Reopen the saved `Today` view on 1 January and verify the task appears once.
+
+## Search at the expected scale
+
+Plan for thousands of notes over several years. The Space service in the VM owns one [in-memory SQLite database](https://www.sqlite.org/inmemorydb.html) for the active workspace. The browser, custom views and Codex query it through the Space API. Opening or closing a browser tab has no effect on the index. Restarting the service rebuilds it from Markdown. The cost is a fresh scan on startup and memory proportional to the indexed text and records.
+
+### Building and updating the index
+
+1. A dedicated worker in the Space server process owns one long-lived `:memory:` connection. Start observing filesystem changes before enumerating files. Serve the window and allow direct file access while the worker processes small batches. Interleave interactive queries with these batches.
+2. Record note paths, revisions, titles, text fragments, headings, link targets and task positions with their status and due date. Store chat messages separately by conversation and message ID. Follow the [folder rules](#folder-visibility-and-search). Keep PDF contents, raw exports, Git history and view source code outside the text index.
+3. After a successful Space edit, replace the affected file's records together in a SQLite transaction. Update both sides of a rename and all repaired links together. Refresh the open note, matching task occurrences and active queries. A late scan result for an older revision must never replace a newer edit.
+4. Reconcile changes observed during the scan before declaring it complete. On external edits, replacements, moves and deletions, refresh or remove affected records. Rescan after missed filesystem events or a bulk checkout. The index is disposable. If an update fails after a Git commit, keep the committed edit and repair the index from the files.
+
+### Search results and coverage
+
+The [overlay](./product.md#search-and-command-overlay) searches as the user types. Return title matches before text fragments in `Notes` and keep `Chats` separate. Ignore results for superseded queries. Results carry a short excerpt and a source reference so the browser can open the matching line or message and Codex can request more context.
+
+**Implementation assumption.** Start with indexed columns for structured queries such as task status and due date. For substring matching use [SQLite `instr`](https://www.sqlite.org/lang_corefunc.html#instr) over normalized text in memory. Match case-insensitively and treat Cyrillic yo (U+0451) and ye (U+0435) alike. This scans the candidate text, so measure it with actual note and chat volumes before introducing a full-text index.
+
+| Coverage of the requested scope | Browser and API behavior |
+| --- | --- |
+| Building or catching up | Show available matches and `Indexing… Results may be incomplete.` in search and affected task lists. Refresh without requiring a new query. Mark the response as partial for Codex. |
+| Complete | Allow a definitive empty result for that query. Keep pagination separate from index readiness. |
+| Files could not be read | Identify skipped paths and allow retry. Keep unaffected results available and report incomplete coverage. |
+
+Codex may read a known file while indexing continues. An exhaustive request such as “list all open tasks” needs complete coverage of the requested scope and all result pages. On failure, identify what remains unchecked. Before a move or deletion that depends on incoming links, finish the relevant scan or verify the references directly against the files.
+
+### How Codex finds relevant material
+
+The local overlay matches text and runs structured queries without a model. Only an explicit request through Chat or `Ask Codex` starts a search by meaning. Codex interprets the request and chooses the queries. The first release uses no separate embedding model or vector index.
+
+1. Start with the [context at send time](./product.md#context-at-send-time), including explicit mentions, any quoted text, the active view and its filters. Use stable references to fetch selected passages. Keep the rest of the workspace out of the initial request.
+2. Search titles, note text, tasks and [chat history](./product.md#how-codex-uses-chat-history) as needed. Return bounded pages of excerpts with source references, coverage and a continuation cursor. Group duplicate hits from the same passage. For a known attachment or export outside the index, read the relevant file directly.
+3. Codex can try related terms and word forms, follow links and read surrounding paragraphs or adjacent messages. For example, a question about “bathroom renovation” may lead to queries for “restroom” and “tiles”. Verify the original passages before drawing conclusions. A discussion of an option is insufficient evidence that the user chose it.
+4. Follow the [workspace citation instructions](./product.md#citing-sources-in-replies). Let the user open the matching note fragment or message. If the search is incomplete or inconclusive, state the gap. A complete text index still cannot guarantee discovery of every paraphrase.
+
+For a request to process **every file** in a folder, enumerate that folder directly and track completed files against their observed revisions. Work in batches that fit the current context. Report skipped files and recheck changed ones on retry. Keyword matches alone cannot establish that the whole folder was processed.
+
+### How local note applications handle indexing
+
+| Application | What the documentation or source establishes | Relevance to Space |
+| --- | --- | --- |
+| Obsidian | Markdown files remain editable elsewhere. Obsidian refreshes after external changes, saves a [rebuildable metadata cache in IndexedDB](https://obsidian.md/help/data-storage) and exposes [headings, links and list items](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts#L2308-L2421). Its [Search guide](https://obsidian.md/help/plugins/search) documents text and task queries. | The metadata cache can support structured lookups. The documentation reviewed here leaves the storage of the core full-text search index unspecified. |
+| QOwnNotes 26.4.6 | The desktop app creates a [SQLite database in memory](https://github.com/pbek/QOwnNotes/blob/v26.4.6/src/services/databaseservice.cpp#L96-L106). Its [note search methods](https://github.com/pbek/QOwnNotes/blob/v26.4.6/src/entities/note.cpp#L1345-L1400) query names and text there. | [SQLite's in-memory mode](https://www.sqlite.org/inmemorydb.html) separates the choice of query engine from the decision to save its data between runs. |
+| Zettlr 4.11.1 | It [persists file descriptions](https://github.com/Zettlr/Zettlr/blob/v4.11.1/source/app/service-providers/fsal/fsal-cache.ts#L130-L169). Its [search queue](https://github.com/Zettlr/Zettlr/blob/v4.11.1/source/app/service-providers/search/index.ts#L92-L163) loads each candidate's [contents](https://github.com/Zettlr/Zettlr/blob/v4.11.1/source/app/service-providers/fsal/fsal-file.ts#L136-L142) and reports results progressively. | Caching metadata alone still leaves file reads on the search path. Repeating that work for every keystroke is a concern for the Space overlay. |
+| SilverBullet | The [object index](https://docs.silverbullet.md/Reference/Internals/Indexing%20Internals) lives in the browser and refreshes changed pages. One [Tantivy text index per workspace](https://docs.silverbullet.md/Reference/Internals/ADR/013%20Server-Side%20Search) runs on the server. It [survives restarts and flags incomplete results](https://docs.silverbullet.md/Features/Search) during background updates. | A server can share search across clients and tell them when its results are incomplete. |
+
+### Checks for the Space implementation
+
+- Restart the service and search for a phrase in a note near the end of the scan. Verify the partial indicator, the automatic appearance of the hit and the equivalent coverage status in Codex. A browser reload during the scan must reuse the service's progress.
+- Ask about a decision mentioned in an old conversation using different words. Include both a rejected option and a later decision. Check that Codex cites the deciding message. Remove the decision from the test copy and verify that the answer describes the remaining uncertainty.
+- In the [prototype](./mockup.html#overlay), check that `KY` finds `Kyoto` and `fauc` finds `faucet`. Separately test Russian text with U+0451 in a note and U+0435 in the query, then reverse the two. Normalize both query and searchable text, retaining the original for display and source highlighting. SQLite's [default LIKE](https://www.sqlite.org/lang_expr.html#like) only folds ASCII case. [FTS5 trigram](https://sqlite.org/fts5.html#the_trigram_tokenizer) full-text queries need a separate path for terms shorter than three characters.
+- Check a Space edit, an external editor replacing a file, a rename, deletion, undo and a Git pull. Refresh affected note text, links and tasks together. A move across the `.space/` boundary must update search membership. A stale search hit must never authorize editing the wrong line.
+- Compare results before and after rebuilding from Markdown. Verify that a chat hit opens the correct message and that a task hit opens the correct source line. Measure startup time, memory use and search latency during bulk changes with representative notes and conversations. Performance on the target VM remains unmeasured.
+
+## One Git repository
+
+Space uses the workspace's own Git history. Automatic commits appear alongside the user's commits and can travel with a normal [push](https://git-scm.com/docs/git-push) of that branch. This removes the need to transport a second version store. Disk usage is a low priority.
+
+**Source files.** Old notes, retained documents and generated notes follow the same Git history rules. Excluding a folder from note search has no effect on Git. Previously committed files remain in earlier snapshots after [deletion](https://git-scm.com/docs/git-rm) and travel with that history when the user pushes it. Space never [rewrites history](https://git-scm.com/book/en/v2/Git-Tools-Rewriting-History) to purge them.
+
+### Chat history and credentials
+
+Persist sent messages and agent replies in the original conversation. Commit a transcript update when a turn completes, stops or pauses for input. Save partial output locally during streaming and recover interrupted turns on restart. A transcript-only commit appears in Git and stays out of Space's `Change history`. An edit to a note from that conversation remains independently undoable.
+
+Anyone with read access to a synchronized repository can read the committed messages, including quoted text and any secrets pasted into them. Space must keep its own authentication material and the credentials used by Codex and Git outside the workspace. Do not copy tokens, private keys or authentication responses into chat records, settings, diagnostics or commits. Store only the conversation content and the references needed to render it.
+
+### Version boundaries
+
+- Resolve the selected directory itself. Never attach Space to a repository in an ancestor directory. Preserve the existing branch and history. A new repository gets an initial baseline of eligible files. For an existing repository, record uncommitted starting versions of affected files separately before a Space mutation. Treat pre-existing content as outside the agent's assignment.
+- Respect the user's existing Git exclusions. Check them before creating tracked service records. If a required path such as `.space/changes/` is excluded, name the conflicting rule and withhold operations that depend on it. Reading and searching remain available. Exclude local recovery data and tab state before the initial baseline.
+- Each independently undoable Space action creates one commit. A move, synchronized heading and all link repairs that belong to it share a commit. Group consecutive typing into saved revisions. Serialize edits received by the service and check the base revision again when each writer reaches the front of the queue.
+- Save a Markdown change record under `.space/changes/` with a stable change ID, origin, optional assignment ID, operation, affected paths and any semantic details needed for reversal. Include the change ID in the commit message. Resolve the old and new content from the parent and the commit itself. The record never needs to contain the ID of its own commit.
+- The [inbox example](./mockup.html#changes) yields five content-change commits for three separate moves and two independent edits. The assignment ID groups them into one card and one expandable entry in `Change history`. An unrelated user edit between the moves remains a separate entry.
+- Derive the visible timeline from content changes and their records. Exclude bookkeeping files from the displayed file count. Automatic chat persistence and tab navigation never create visible change entries. Preserve observed changes from other editors, including committed changes pulled by the user, without committing the same version twice.
+
+### Saving and recovery
+
+Serialize Space writes at the workspace level. The following is the proposed Git CLI implementation. Validate it on a disposable repository before enabling unattended writes.
+
+1. Check the current branch, tip, index and paths against the expected revisions. Stop on unresolved conflicts, staged edits to a target, an ignored file that would need tracking or an unexpected branch change. Preserve unrelated staged work. Report the affected paths. Never reset, stash, force-add ignored inputs or rewrite user history automatically.
+2. Use a temporary [Git index](https://git-scm.com/docs/git) based on the observed tip to prepare a candidate commit from the intended bytes and change record. Keep a local Markdown record in `.space/pending/` with the operation ID, change ID, branch, old and candidate commit IDs, and the state of each path before and after the operation. Represent absent paths and empty directories explicitly. Persist it before touching live files. Include directory operations in the permanent change record so undo can recreate an empty folder.
+3. Recheck the affected paths, use temporary files and atomic replacements per path, then verify the resulting contents. Advance the branch with [git update-ref](https://git-scm.com/docs/git-update-ref) conditional on its previous tip. Reconcile only the affected entries in the normal index if they still match their expected state. Preserve any intervening staging. Publish success after the commit is reachable and the change card can be reconstructed.
+4. Recover pending writes before indexing, classifying external edits or serving new mutations. For a reachable candidate, reconcile the index and rebuild the result without applying the operation twice. For an unpublished candidate with an unchanged branch, restore the previous version only for paths still matching Space's intended writes. Preserve intervening changes. If either state is unclear, surface a conflict and keep the recovery record. Resume affected mutations after reconciliation.
+
+External tools can observe intermediate files during a multi-file change. The journal supports recovery across that interval. External programs do not share the Space write queue. Compare detected contents against the operation record before treating filesystem events as Space's own writes.
+
+### Selective undo and redo
+
+Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space applies an inverse operation to the current files and records the result in a new commit linked to the original change. For a task completion, revert only the checkbox and preserve a later date edit. For a move, re-evaluate links against the current files and check that the destination is free. If a fragment is ambiguous, keep the current content and mark it `Kept`.
+
+Process group undo in reverse order. Each successful reversal commit records the group action ID and the original change ID. If interrupted after two steps, reconstruct `Redo 2` from those commits. Replay just those actions in their original order. A previous individual undo stays separate. Recheck deletion confirmation on redo. Neither operation moves the branch back to an earlier commit.
+
+## Tabs and navigation
+
+The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab returns to the empty document area. The user can show or hide `Files` and `Chat` independently. Space saves no window layouts or panel geometry.
+
+- A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
+- Switching tabs preserves the editor mode, cursor, scroll position and filters for each open tab. [Back and Forward](./product.md#tabs-and-navigation) navigate within the current tab. Following a task to its Markdown line and going back restores the filtered list at its previous position.
+- `Save view` saves the view's definition and filters. It records no other tabs or panel settings. Closing a tab leaves the underlying note or saved view intact.
+- When a request calls for an additional document, Codex opens it in a new tab. If the user is editing a note and asks Codex to gather related notes, preserve the editor's focus unless the user asks to switch. A background assignment leaves the active tab alone.
+
+### Restoring tabs
+
+On reload or restart, reopen the last ordered list of restorable Space tabs and activate the previously selected one. Record the active position so two tabs can point to the same note. The list stores workspace-relative paths for notes and saved views and identifiers for built-in views such as `Tasks`. Load current content from the workspace. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session. For [temporary custom views](#saving-and-checking-a-view), offer `Save view` before the session ends.
+
+The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
+
+**Storage assumption.** Keep `.space/tabs.md` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone starts with an empty document area.
+
+**Check.** Open a note, `Tasks` and a saved bookshelf in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the empty document area. Closing every tab and reloading must also leave it empty.
+
+## Workspace model and API
+
+### Logical relationships
+
+A task lives in the Markdown text. A task occurrence is one place where a view shows that line. The [custom task overview](./product.md#custom-task-overview) can show the same task under both a date and a project. One custom implementation can serve several saved variants. Each variant can open in multiple tabs, each with its own view instance, current state and available actions. A built-in or temporary custom view can run without a saved file.
+
+```mermaid
+erDiagram
+    WORKSPACE ||--o{ NOTE : contains
+    WORKSPACE ||--o{ ATTACHMENT : contains
+    NOTE }o--o{ ATTACHMENT : references
+    NOTE ||--o{ TASK : defines
+    WORKSPACE ||--o{ SAVED_VIEW : contains
+    WORKSPACE ||--o| TAB_LIST : remembers
+    TAB_LIST ||--o{ TAB : orders
+    TAB ||--|| VIEW_INSTANCE : displays
+    WORKSPACE ||--o{ CUSTOM_VIEW_CODE : stores
+    CUSTOM_VIEW_CODE o|--o{ SAVED_VIEW : renders
+    SAVED_VIEW o|--o{ VIEW_INSTANCE : configures
+    VIEW_INSTANCE ||--o{ VIEW_ACTION : exposes
+    VIEW_INSTANCE ||--o{ TASK_OCCURRENCE : displays
+    TASK ||--o{ TASK_OCCURRENCE : supplies
+    WORKSPACE ||--o{ CONVERSATION : retains
+    CONVERSATION ||--o{ MESSAGE : contains
+    WORKSPACE ||--o{ ASSIGNMENT : scopes
+    CONVERSATION o|--o{ ASSIGNMENT : includes
+    WORKSPACE ||--o{ HISTORY_ENTRY : records
+    ASSIGNMENT o|--o| HISTORY_ENTRY : groups
+    HISTORY_ENTRY ||--|{ CHANGE : contains
+    GIT_COMMIT }|--o{ CHANGE : records
+    CONVERSATION ||--o{ CHANGE_CARD : displays
+    HISTORY_ENTRY ||--o{ CHANGE_CARD : supplies
+```
+
+A Codex assignment originates in Chat or the overlay. Only chat messages enter conversation history. A read-only assignment has no change history entry. An assignment that makes edits has one grouped entry, even when it stops early. User edits and observed edits from other programs can have history entries without an assignment.
+
+### Space API and visible results
+
+```mermaid
+flowchart LR
+    User[User actions in Space] --> API[Internal Space API]
+    Chat[Codex in Chat and overlay] <--> Tools[Private Space MCP tools]
+    Tools <--> API
+    Files -->|Direct read only| Chat
+    API -->|Content and window commands| Views[Built-in and custom views in the browser]
+    Views -->|State and command results| API
+    API -->|Change saved data| Edit[Reversible change]
+    Edit --> Files[Workspace files]
+    Edit --> Git[Workspace Git commits]
+    Git --> History[Change history grouped by assignment]
+    History -->|Agent edit| Receipt[Card or notification]
+    Receipt -->|Undo or redo| API
+    History -->|Undo or redo| API
+    Files -->|Changed files| Index[SQLite in memory]
+    Index -->|Excerpts, tasks and coverage| API
+```
+
+The browser and Codex use one catalog of Space actions. A menu item, keyboard shortcut, overlay command and Codex tool call for the same operation use the same validation and produce the same result. A card, a notification and a history row refer to the same committed changes. Undoing a change through any of them updates the others.
+
+**Mutation contract.** Each request carries an operation ID, action, targets, expected revisions and arguments. The service derives the origin from the connection and attaches the authenticated window or current assignment attempt. Store the operation ID with the result in the change record. Repeating an identical committed request returns the recorded outcome and current undo state. Reject reusing its ID with different arguments. A pending confirmation binds the exact action, paths and revisions. Recheck these before acting on the user's answer.
+
+| What Codex can do | API behavior |
+| --- | --- |
+| Discover actions | List available actions, their arguments, valid targets and any prerequisites. Each built-in or custom view exposes its actions through this catalog. |
+| Inspect the window | Report the ordered tabs, active tab, visible panels and each view's source, selection and current filters. Include stable target IDs and a revision for the state being inspected. Distinguish the context captured at send time from the live window. |
+| Control the interface | Route commands such as opening a note in a new tab, activating a tab, going back or changing a filter to the window that received the request. Return the resulting state after the browser confirms the action. If the target has changed, return the current state so Codex can reassess the request. Never silently substitute the newly focused tab. |
+| Work with saved data | Use the same actions for notes, tasks, files, views, settings, conversations, history, undo and redo. Return the affected objects and any change IDs. Codex can initiate a deletion. Only the user can confirm it. |
+
+A hidden chat assignment leaves tabs and panels alone. The user can still issue window commands through the overlay. If the window closes, report window actions as unavailable and keep independent workspace operations running. On reconnection, refresh the data and inspect the actual window before reporting success for any unacknowledged command. Never replay a delayed tab switch automatically.
+
+**Coverage check.** For every action exposed by a Space view, verify that Codex can discover and invoke its API equivalent under the same conditions. For actions that require user confirmation, verify that the call returns a pending request and cannot approve it.
+
+**Example.** Start editing a trip plan. Open the book list in a new tab using the file menu, then repeat from the same starting point with a modifier click and a request to Codex. Verify two tabs in each run. Switch back to the plan and check the editor mode and cursor. No run creates an entry in `Change history`. Verify that menus, the overlay and the API expose only the supported tab actions.
+
+### Agent file access
+
+Codex may read workspace materials directly. All changes it makes to the live workspace go through the Space API. This gives Codex familiar search and analysis tools while Space can confirm deletions before they occur, repair links and record each reversible operation.
+
+| Kind of work | First-version behavior |
+| --- | --- |
+| Search and analysis | Give the agent read-only access to the workspace at the OS level. It can search files and run scripts against exports. Give each assignment a writable temporary directory outside the workspace. |
+| Text edits to Markdown or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
+| Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. All entry points share deletion confirmation and history rules, including a deletion expressed in a patch. |
+| Bulk work | A script can prepare files and a list of requested changes in the temporary directory. One API call can submit the batch. Space validates each operation and reports what actually succeeded. A single submission can produce several individually reversible changes in one card. |
+
+Protect the live folder from direct writes by Codex and its child processes. A tool description alone cannot enforce this boundary. Users can still edit the originals in another editor or synchronize them with Git. Space records detected external edits independently.
+
+**Linux isolation assumption.** Start the Codex process and its descendants in a separate mount namespace, for example with [bubblewrap](https://manpages.debian.org/trixie/bubblewrap/bwrap.1.en.html). Mount the workspace read-only, hide Git internals and recovery files, and expose a writable scratch directory outside the workspace. Keep the Codex login available to the runtime. Confine command execution to workspace reads, required tools and scratch writes, without access to credentials, browser sessions or the service's writable mount. If isolation is unavailable, explain the problem and leave manual workspace use available.
+
+Allow patches to user materials, workspace instructions, skills and custom view code. Use dedicated operations for settings, conversation state, change records and confirmations. Never accept a raw patch to service bookkeeping. Resolve file paths again when applying a patch, including paths in attached scripts' output.
+
+## Interactive custom views
+
+The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents of a tab. A view can implement its own layout, drawing, gestures and interaction logic. A timeline with draggable items, for example, needs no timeline component in Space. The [window controls](./product.md#getting-started-and-extending-space), tab management, confirmations and change notifications remain part of Space.
+
+### View files
+
+The [saved view](./product.md#saving-a-view) describes what to display. Its implementation determines how to render it and respond to input. A built-in view refers to an implementation shipped with Space. A custom view refers to a directory in the workspace by a stable identifier. Renaming a saved view or moving it to another folder preserves that reference.
+
+**Example file layout.** Both bookshelf variants refer to the same `bookshelf` implementation. The paths and field names illustrate the proposed naming convention.
+
+```text
+Books/
+    Reading List.md
+    All Books.view.md
+    Want to Read.view.md
+.space/views/bookshelf/
+    index.html
+    styles.css
+    view.js
+```
+
+In a text editor, `Want to Read.view.md` reads as follows.
+
+```markdown
+# Want to Read
+
+- View: bookshelf
+- Source: Books/Reading List.md
+- Filter: Unread
+- Sort by: Title
+```
+
+The book list and reading status stay in the source note. `All Books.view.md` uses the same source with the filter set to `All`. Resolve the `bookshelf` identifier within `.space/views/` independently of the user's absolute workspace path. Keep the required API version with the implementation. Tabs and change records refer to the files without embedding source code. Exclude implementation files from note and task results.
+
+### Shared code and independent settings
+
+| Action | Result |
+| --- | --- |
+| Save another variant | `Save view` writes a new Markdown file with the same implementation ID and the current settings. The existing variant keeps its settings. |
+| Change a filter or sort order | Update the current tab. Other tabs and saved files keep their own values. |
+| Update the shared implementation | Apply the change to every variant using that ID. Record the code update once and identify the affected variants in the change details. Undo or redo updates all of them together and preserves subsequent settings edits. |
+| Delete a variant | After confirmation, remove its settings file. Keep the source notes and shared code. Undoing the creation of the first variant must also preserve any code now used by a later variant. |
+
+### View runtime and Space API
+
+```mermaid
+flowchart LR
+    subgraph Tab[Custom view in an isolated frame]
+        Code[View code]
+        UI[Optional Space UI components]
+        Bridge[View API]
+        Code -->|Optional| UI
+        Code <--> Bridge
+        UI <--> Bridge
+    end
+    User[User] -->|Explicit input| Bridge
+    Bridge <-->|Queries, named actions and results| Host[Space browser UI]
+    Host <-->|Reads and validated actions| API[Space API in the VM]
+    Codex[Integrated Codex] <-->|Discover and invoke specific actions| API
+    Settings[Markdown settings for the selected variant] -->|View ID and options| API
+    Source[Shared code in .space/views] -->|Implementation for that ID| API
+    API <-->|Read and apply changes| Data[Workspace and Git history]
+```
+
+Space supplies a small runtime to every custom view. Using the visual components is optional. Every view, including one drawn entirely on a canvas, participates in the same [action catalog](#space-api-and-visible-results).
+
+**First-version launch behavior.** Opening a custom view runs the current implementation without a trust prompt. This includes code created by Codex, edited outside Space or received through Git. Space keeps no trust records for workspaces, authors or code versions. The same frame isolation, API checks and deletion confirmations apply to every view. [Trust controls](#ideas-for-later-improvements) are deferred.
+
+**When a view can write.** Opening, restoring, rendering and refreshing a view allow reads, calculations and changes to its temporary display state. Timers and subscriptions have the same limits. For example, a bookshelf can recompute reading statistics whenever a note changes. Only choosing `Mark as read` or asking Codex to do so changes the book's Markdown. The edit is immediately undoable.
+
+1. On opening a view, give the instance its settings, current theme and a channel to the host. Let it query current workspace data, request attachments by reference and subscribe to changes. Close subscriptions and unregister actions when the instance closes.
+2. The view publishes its selection, filters and named actions with their parameters. A custom timeline can expose `Reschedule task` with a task reference and a new date. Dragging a task and asking Codex to move it invoke the same operation. Codex can inspect the resulting state without interpreting pixels.
+3. Space validates requests and performs edits through the ordinary workspace operations. Keep the originating user action or Codex assignment attached to the request. Return the committed result or an error to the view. Refresh every affected instance, including after undo, redo or a detected file edit.
+4. If implementation files are missing, fail to load or require an unsupported API version, identify the affected view and files in that tab. Keep the settings and source notes readable. Offer to inspect the settings, open the source notes or restore the implementation from Git when available. Opening ordinary notes, indexing files and previewing historical revisions never execute view code.
+
+**Action dispatch.** The Space runtime handles input for standard controls and fully custom views alike. Keep the channel for submitting changes private to the runtime. Check the original [browser input event](https://developer.mozilla.org/en-US/docs/Web/API/Event/isTrusted) when dispatching a click, keyboard command or completed drag. Capture the selected action and its arguments during that interaction. The host can finish the operation asynchronously through the [ordinary mutation contract](#space-api-and-visible-results). For Codex, bind the invocation to the specific action and current assignment attempt. Opening a view on behalf of Codex gives it read access only.
+
+Reject writes that lack a matching invocation, including attempts to start a new assignment to perform the write. Ignore claims of user input or assignment identity supplied by view code. A completed invocation cannot authorize a second operation. Return the error to the view and leave files and history untouched. These checks constrain when code can act. They cannot establish that an unfamiliar view describes its action honestly.
+
+**Implementation assumption.** Run each instance in a [sandboxed iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe#sandbox) with scripts enabled and a separate opaque origin. Use a dedicated [message channel](https://developer.mozilla.org/en-US/docs/Web/API/Channel_Messaging_API/Using_channel_messaging) for that instance. The host checks the caller, action and arguments and owns the service connection. Keep credentials, raw filesystem access and confirmation controls outside the frame. Verify isolation, resource loading rules and rejected calls from stale instances in the target browsers. The [VS Code webview design](https://code.visualstudio.com/api/extension-guides/webview) provides a reference for messaging and theme variables. Serve the frame with a restrictive [content security policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy). Supply local assets and approved attachments through the host. Block direct network requests and access to the browser's application session. Close the channel and invalidate pending calls when the instance is replaced.
+
+### Optional Space UI SDK and Codex skills
+
+Ship the SDK, examples and [authoring skills](./product.md#instructions-and-skills) with Space. A saved view must work offline with the VM running, including when Codex is disconnected. The installed Space release provides a versioned API reference and the matching component library locally. Users can customize the workspace skills.
+
+| What Space provides | How a view can use it |
+| --- | --- |
+| Theme and icons | Use the same CSS variables for text, backgrounds, dividers, focus, typography and spacing as built-in views. A custom drawing can read the theme without importing any components. |
+| Basic controls | Reuse buttons, icon buttons with accessible names and tooltips, checkboxes, menus, filters, section headings, lists, cards and empty states. Share keyboard behavior and focus styling with the [prototype](./mockup.html). |
+| Workspace controls | Compose a task row with completion, due date, postponement and source navigation, or use a note link and image preview in a custom card. Built-in and custom views share the controls and their underlying actions. |
+| Codex authoring skill | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
+| Codex review skill | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
+
+Include two runnable examples in the SDK. One composes the standard task controls and the other mixes a custom layout with the Space theme. Keep these examples outside user workspaces until the user chooses to save a view.
+
+### Saving and checking a view
+
+Codex can open a temporary view immediately. The first [Save view](./product.md#saving-a-view) for a new custom implementation writes its source files and the first variant's settings in one reversible Git commit. Subsequent saves follow the [shared code rules](#shared-code-and-independent-settings). Opening a saved view reads live data. Navigation restores the tab's temporary filters and selection. Protect the original built-in views.
+
+An unsaved custom view lives in the current session. Label it as temporary. `Save view` switches the tab to the saved variant, which can reopen after restart. Deleting a saved task variant keeps the built-in `Tasks` view with the current filters. For a custom variant keep the running instance as a temporary view until closed.
+
+- **Task overview.** Build [`@1. Open`](./product.md#custom-task-overview) with shared task rows and custom grouping. Completing a task shown under both today and its project changes one Markdown checkbox, removes both occurrences and offers one undo. Reopen offline after adding another task and verify that it appears.
+- **Bookshelf.** Use a custom cover layout with a standard filter and source links. Ask Codex to choose three books from the unread selection. Verify it sees the live filter. Change the layout to a completely custom rendering and verify the same actions still work without the UI library.
+- **Shared update.** Open `All Books` and `Want to Read` in separate tabs. Ask Codex to add sorting by author. Switch between tabs and verify both offer the new option and retain their distinct filters. Select it in one tab and verify the other still sorts by title. Undo the code change once and verify both variants still open with their original filters. Fall back to the saved title order when the temporary author sort becomes unavailable.
+- **Portability.** Open the book list and saved filters in a plain text editor. Copy the workspace including `.space` and `.git` to a new path and reopen the interactive shelf without Codex. In a separate copy, omit the `bookshelf` directory and verify the tab reports the missing code while the book list and filters remain readable.
+- **External update.** With Space closed, pull a bookshelf implementation that tries to mark a book as read on load. Restore the tab, then reopen it from `Files`. Verify that the new code renders without an approval step and that Space rejects the write each time. Repeat on a refresh, a timer and a synthetic click. Check that the book and its history are unchanged. Opening the book list as ordinary Markdown still runs no view code.
+- **Explicit edits.** Choose `Mark as read` and verify one reversible edit, even when the resulting refresh triggers another write request. Undo the edit. Ask Codex to open the shelf and verify the book remains unread. Then ask Codex to mark that book as read and verify one change in the original conversation.
+
+## Codex integration
+
+Space owns the UI, Markdown transcripts, source links, notifications, change cards and undo controls. The assignment service manages the Codex process and binds each request to its originating conversation or overlay and workspace.
+
+### Connection and account
+
+1. Install the Codex CLI separately in the VM. For personal local use, sign in with ChatGPT under the account that will run Codex. On a headless VM, enable device code login where available and run `codex login --device-auth`. Complete the flow in a browser on the host. Check the active mode with `codex login status`. [Codex authentication](https://learn.chatgpt.com/docs/auth)
+2. Discover the executable on first use. Present [Connect Codex](./mockup.html#chat) in Chat or `Connect and ask` in the overlay. Explain access to workspace content and that the [model receives the prompt and relevant tool results](https://openai.com/index/unrolling-the-codex-agent-loop/). Typing a local search never sends it to Codex.
+3. On connection, the service starts `codex app-server` as a child process. Exchange JSON-RPC messages over standard input and output. Only the Space port is forwarded. After `initialize` and `initialized`, call `account/read` to check authentication. Codex manages its login tokens in the VM's credential store or its own `auth.json` outside the workspace. Return only the connection status needed by the browser. A fresh VM needs its own Codex sign-in to send new requests.
+4. Use the user's [ChatGPT plan and available limits](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan). Never silently switch to API-key billing. Missing CLI, expired sign-in, exhausted limits and network errors should explain the remedy and leave notes, search, history and tasks available.
+
+This decision covers a personal installation in a local VM. Before offering a hosted or commercial service, revisit authentication. The [App Server account documentation](https://learn.chatgpt.com/docs/app-server#auth-endpoints) restricts that use. OpenAI documents [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) separately.
+
+### Messages and tools
+
+- On send, capture the active view, current filters, note references, explicit mentions and any attached quotation. Keep the original quote with the chat message. A pinned destination for decisions stays fixed as the user browses. Codex [retrieves additional context](#how-codex-finds-relevant-material) through the same workspace API.
+- Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Map streamed message text and tool progress to the Space UI. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
+- Use temporary Codex threads. Space can reconstruct context from its own Markdown after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
+- Provide private [MCP tools](https://developers.openai.com/codex/mcp/) to the Codex process started by Space. They expose the [full Space action catalog](#space-api-and-visible-results) within the active assignment. Keep this connection local to the VM and out of the user's global Codex configuration. Space offers no public MCP endpoint. Associate each call with its assignment, reject calls from ended runs and return the actual result. A model's description alone cannot establish that a change happened.
+
+**Tool transport assumption.** Launch a private [stdio MCP server](https://developers.openai.com/codex/mcp/) with the Codex runtime. The small server forwards calls over a VM-local Unix socket to Space. Bind that connection to one active attempt on the service side. Use separate connections for concurrent assignments. The caller cannot supply an assignment identity or confirm a deletion. Revoke the binding at completion, failure or Stop.
+
+**Verification remaining.** The installed Codex CLI 0.177.1 exposes the App Server command and the required thread and turn parameters in its generated schema. Validate the selected release in the target VM with a signed-in account, streamed responses, tool execution, interruption and reconnect. No live account or paid model call was used for this design.
+
+## Background assignments
+
+The service owns each accepted assignment for its lifetime. Hiding Chat, switching tabs, closing the browser or losing the forwarded connection leaves the assignment running in the VM. The [background demo](./mockup.html#background) illustrates the hidden chat. The service extends that behavior across browser sessions.
+
+### Organizing the inbox
+
+1. Space saves the user's request in the conversation and assigns the work a stable ID. A clarification and its answer belong to the same assignment. Once the service accepts the answer, the browser can close.
+2. The agent requests each move or edit through the API. Space records the assignment ID, the change ID, the affected files and the information needed for undo. The original conversation can locate the changes by assignment ID even if the agent never sends a final message.
+3. Space builds the report from completed operations. In the example, the report lists three moves and two note updates. The grouped history entry and the card share these five changes. The service saves the final reply in the conversation.
+4. On reconnect, the browser fetches the current file tree, visible documents, assignment status and conversation history. It can render the card again without repeating the request or replaying the agent's tool calls. Refreshing during a run shows progress and the edits already made.
+
+Each conversation keeps its cards in context. Persist the IDs of changes included in a card and read their current undo state from history. After an individual undo followed by `Undo all`, store the exact set successfully undone by that group action. In the example, `Redo 4` replays only those four changes, even after a reload.
+
+### Delivery and interruption
+
+| Situation | Behavior |
+| --- | --- |
+| Original conversation is visible | Update its card as changes become available. |
+| Space is visible with Chat collapsed or another conversation open | Keep the card in the original conversation and show an in-window notification linking to it. Preserve the user's tabs and panels. |
+| Browser is hidden, disconnected or closed | Continue permitted work. On return show the current file tree and make all cards available in their original conversations. No browser acknowledgment is required to apply a change. |
+| Overlay request | Preserve the change in history and deliver its notification when the UI is available. The overlay leaves no chat conversation. |
+| Agent needs an answer or a required deletion confirmation | Save the pending question and pause the dependent action. For a chat request, the Chat indicator leads to the waiting conversation on return. For an overlay request, indicate pending input on `Search Space` and reopen the question there with a cancel action. Keep it outside `Chats`. |
+| User presses Stop or the agent fails | Stop accepting further changes for that run. Preserve completed changes and their cards. `Retry` resumes the interrupted step after checking which operations already succeeded. |
+
+**Stop and retry.** Give each retry a fresh attempt ID under the original assignment. Check that ID for each queued action, including each item in a batch, delayed view calls and pending confirmations. Stop cancels subsequent items. Finish or recover a write already in progress, then report its actual result. Look up completed operations by their original IDs. A lost reply or a user's later undo never causes an automatic reapplication.
+
+Closing a browser and stopping the service have different consequences. The first release assumes the VM and service remain running for unattended work. On a service restart, recover the effects of completed operations and flag interrupted work for review before retrying it.
+
+## Evidence for the write path
+
+Space needs to identify who changed each part of a file, associate related edits with one action, confirm deletions before they occur and support selective undo after reopening a conversation. These checks guide the choice of write path and version storage.
+
+| Comparable implementation | What it captures | Constraint for Space |
+| --- | --- | --- |
+| [Obsidian Copilot 4.2.0](https://github.com/logancyang/obsidian-copilot/blob/4.2.0/docs/agent-mode-and-tools.md#review-what-a-turn-changed) | Its [Codex adapter](https://github.com/logancyang/obsidian-copilot/blob/4.2.0/apps/obsidian/src/agentMode/backends/codex/CodexBackend.ts#L31-L33) requests the turn diff. The [fragment revert](https://github.com/logancyang/obsidian-copilot/blob/4.2.0/apps/obsidian/src/agentMode/ui/renderedDiff/revokeRun.ts#L13-L23) looks for an unambiguous match. | Shell edits can escape review. Cards disappear on reload. Space must retain the change records and handle edits from every supported agent write path. |
+| [OpenCode snapshots](https://opencode.ai/docs/snapshots) | A separate Git object store captures eligible files around model steps and leaves the user's Git index alone. | Snapshots may be unavailable. Restoring an affected file can overwrite later changes. |
+| [Aider](https://aider.chat/docs/git.html) | By default it commits existing changes separately from its own edits. Its [undo command](https://github.com/Aider-AI/aider/blob/main/aider/commands.py#L509-L590) checks the most recent commit. | The user controls repository commits. A change from an older assignment must remain individually reversible. |
+| [Claude Code checkpoints](https://code.claude.com/docs/en/checkpointing#limitations) | Checkpoints cover files changed with built-in editing tools. | Changes made only through shell commands can fall outside the checkpoint. |
+
+Two checks on disposable files with Git 2.53.0 illustrate the distinction. Rename detection recognized a byte-identical move but classified a heavily rewritten move as deletion and creation. A three-way reverse merge with `git merge-file` conflicted when the agent checked a task and the user subsequently changed its date on the same line. Space must undo just the checkbox and retain the new date. Git [infers file moves](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository). Linux [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) events do not identify the process responsible for a write.
+
+### Agent quality and tool design
+
+Codex already uses tools to edit files. The [agent loop](https://openai.com/index/unrolling-the-codex-agent-loop/) gives the model tool descriptions, arguments and results. Moving the write behind a service can change the model's choices if the available operations, their format, required steps or error feedback change.
+
+- A [Codex CLI experiment with GPT-5.5](https://arxiv.org/html/2607.10569v1) found no statistically significant change in pass rate on 100 SWE-bench Mini tasks when using an MCP code execution tool instead of the default tools. The difference was +0.33 percentage points, with p = 0.70. Python and Bash could still write files, and the restriction on native tools was instruction-based. This does not establish parity for a restricted Markdown editor.
+- In [OpenAI's GPT-5.1 tests](https://developers.openai.com/cookbook/examples/gpt-5/gpt-5-1_prompting_guide#using-apply_patch), the dedicated freeform patch tool reduced patch failures by 35% relative to the comparison format. This measured individual calls. It gives no percentage estimate for completed Space assignments. The [Codex guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide#tools) recommends preserving the familiar patch format.
+
+## Checks for the first working build
+
+Run the [five design scenarios](#scenarios-that-drive-the-design) in a Linux VM with a disposable workspace and the host browser connected through the forwarded port. The following checks require the working service.
+
+- Drop the connection after a task reschedule commits and before the browser receives the reply. Retry the request. Verify the date moved once and there is one change to undo.
+- Stop the service during a move that also updates links. Test interruption after the first file replacement and again immediately after the branch advances. Restart and check the files, links, Git index and change card. Repeat with an intervening external edit and verify Space preserves it and reports any conflict.
+- Disconnect while typing. Check that the open tab retains the draft and warns before closing. Reconnect after editing the same note externally. Verify the user can compare both versions before saving.
+- Close the browser while Codex organizes a folder. Reopen it after a required deletion confirmation is pending. Check the completed changes, the untouched source and the prompt in the original conversation. Stop the assignment and verify that a late confirmation cannot delete the file.
+
+## Ideas for later improvements
+
+**Trust controls for custom views.** Revisit whether Space should ask before running unfamiliar code, particularly after a Git pull or a workspace copy. Compare a [workspace-level choice like VS Code](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust) with remembering individual versions locally, inspired by [Jupyter's handling of stored outputs](https://jupyter-server.readthedocs.io/en/latest/operators/security.html#the-details-of-trust). In the latter approach, one decision could cover all variants sharing the same implementation. Ordinary note edits and filter changes would leave that decision intact.
+
+**Compare Codex editing quality after the full first version is complete.** Use the finished Space integration and identical disposable copies of a workspace to compare direct file writes with [writes through Space](#agent-file-access). Keep the model, reasoning effort and requests the same. Try recording a decision, moving a linked note and updating tasks in bulk. Compare correctness, unintended edits, retries, time and token use. This experiment is outside the first-version release criteria.
