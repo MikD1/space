@@ -1,0 +1,172 @@
+:root {
+  color-scheme: light;
+  --ink: #20232c;
+  --subtle: #636b7a;
+  --dim: #757c89;
+  --line: #e6e8ed;
+  --hover: #f3f5f9;
+  --blue: #405bcc;
+  --wash: #edf1ff;
+  font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+button, input, textarea, select { font: inherit; color: inherit }
+button {
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 5px 9px;
+  min-height: 30px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+button:hover:enabled { color: var(--ink); background: var(--hover) }
+button:disabled { color: #969eb0; cursor: default }
+:focus-visible { outline: 2px solid #536cde; outline-offset: -2px }
+.lucide { width: 17px; height: 17px; flex: none; stroke-width: 1.75 }
+.square { width: 30px; height: 30px; flex: none; padding: 0 }
+.ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; flex: 1 }
+.window {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  background: #fff;
+}
+main, .panel { display: flex; flex-direction: column; min-width: 0 }
+main { flex: 1; position: relative }
+.panel { background: #f5f7fb; flex: 0 0 clamp(230px,18%,350px); z-index: 3 }
+.files { border-right: 1px solid var(--line) }
+.chat { border-left: 1px solid var(--line); flex-basis: clamp(280px,26%,470px) }
+.chat > p { margin: 18px; color: var(--subtle) }
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 54px;
+  padding: 0 12px;
+  flex: none;
+  color: var(--subtle);
+  font-size: 13px;
+  box-shadow: inset 0 -1px var(--line);
+  background: #f7f8fb;
+}
+.panel .toolbar { padding: 0 10px 0 18px; background: inherit }
+.toolbar strong { margin-right: auto; font-weight: 580 }
+.files footer {
+  border-top: 1px solid var(--line);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #515c70;
+  font-size: 13px;
+  font-weight: 560;
+}
+.tree { padding: 13px 10px; color: #3e4656; letter-spacing: -.015em }
+.tree button { justify-content: flex-start; width: 100%; min-height: 33px }
+.tree button:hover:enabled, .panel .toolbar button:hover { background: #e9edf5 }
+.tree button[aria-expanded] { font-weight: 560; gap: 6px; padding-left: 4px }
+.tree button[aria-current=page] { background: #e7edff; color: var(--blue) }
+.tree button[aria-expanded] svg:first-child { width: 14px; height: 14px }
+.tree :is(.empty, form) { padding: 4px 10px; color: var(--dim) }
+.tree form input { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px }
+.tree form [role=alert] { font-size: 13px; color: #a13924 }
+.tabstrip { display: flex; min-width: 0; overflow-x: auto; height: 100%; padding-top: 5px; scrollbar-width: none }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 212px;
+  min-width: 0;
+  padding: 0 10px 4px 14px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: white;
+  color: var(--ink);
+  font-weight: 590;
+}
+.tab > .lucide { color: var(--blue) }
+.tab .square { width: 22px; min-height: 22px; height: 22px; color: var(--dim) }
+.tab .square svg { width: 14px; height: 14px }
+.tools { margin-left: auto; display: flex; align-items: center; gap: 3px }
+.nav {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 16px;
+  height: 40px;
+  flex: none;
+  color: var(--subtle);
+  font-size: 13px;
+}
+.nav .tools { margin-left: auto }
+.note {
+  display: block;
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 28px 7% 48px;
+  font-size: 16px;
+  letter-spacing: -.014em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+textarea.note { resize: none; border: none; outline: none }
+.welcome { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 5px; padding: 15px }
+.welcome h1 { font-size: 23px; letter-spacing: -.035em; font-weight: 640; max-width: min(100%,520px); text-align: center; overflow-wrap: anywhere; margin: 0 0 12px }
+.welcome button { width: min(145px,100%); color: #4a5872; padding: 9px 16px; gap: 12px; font-size: 14px; font-weight: 510; justify-content: flex-start }
+.welcome button:hover:enabled { color: var(--blue); background: var(--wash) }
+.welcome button:enabled svg { color: var(--blue) }
+.welcome button:disabled { color: #969eb0 }
+.banner { font-size: 13px; color: #803817; background: #fff6db; padding: 8px 16px; overflow-wrap: anywhere }
+.toast {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 7px 10px 7px 15px;
+  gap: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 26px #1626451f;
+  border-radius: 10px;
+  max-width: calc(100% - 24px);
+}
+.toast button:not(.square), .action { color: var(--blue); font-weight: 540 }
+dialog {
+  width: min(540px,94vw);
+  max-height: 80dvh;
+  padding: 0 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 60px #2531492e;
+}
+dialog::backdrop { background: #222c451f }
+dialog h2 { font-size: 17px; letter-spacing: -.02em; margin: 0 }
+dialog header, .entry { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0 }
+dialog header { position: sticky; top: 0; background: #fff }
+dialog .option { width: 100%; justify-content: flex-start }
+dialog .entry { border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.entry small { color: var(--subtle); display: block }
+.backdrop { display: none }
+@media (max-width: 800px) {
+  .panel { position: fixed; top: 0; bottom: 0; width: min(86vw,340px); box-shadow: 0 5px 40px #22305521 }
+  .files { left: 0 }
+  .chat { right: 0 }
+  .backdrop { display: block; position: fixed; inset: 0; background: #222c451f; z-index: 2 }
+  .toolbar { padding: 0 6px }
+  .nav { gap: 5px; padding: 0 10px }
+  .note { padding: 20px 5vw 46px; font-size: 15px }
+}
+dialog pre { white-space: pre-wrap; overflow-wrap: anywhere }

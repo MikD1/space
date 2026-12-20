@@ -1,0 +1,18 @@
+views {
+  view index {
+    title 'C1 · System context'
+    include *
+  }
+  view containers of space {
+    title 'C2 · Containers'
+    include *
+  }
+  view service of space.api {
+    title 'C3 · VM service'
+    include *, space.web, space.files, space.git
+  }
+  deployment view personal {
+    title 'Deployment · Personal installation'
+    include local.**
+  }
+}

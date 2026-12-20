@@ -1,0 +1,177 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { createServer, type IncomingMessage } from 'node:http'
+import { basename, extname, join, relative } from 'node:path'
+import { WebSocket, WebSocketServer } from 'ws'
+import { clientEvent, envelope, sessionSchema, validate, type Request, type WindowState } from '../shared/api.ts'
+import { Workspace, checkPath } from './workspace.ts'
+
+const dist = join(import.meta.dirname, '..', 'dist')
+const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
+
+function asset(url: string) {
+  const name = url === '/' || url === '/index.html' ? 'index.html' : url.slice(1)
+  if (name !== 'index.html' && !/^assets\/[\w.-]+\.(js|css)$/.test(name)) return
+  const path = join(dist, name)
+  if (!existsSync(path) || realpathSync(path) !== path) return
+  return { type: mime[extname(path)], data: readFileSync(path) }
+}
+
+async function body(req: IncomingMessage) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw Error('Expected JSON')
+  const buffers: Buffer[] = []
+  let length = 0
+  for await (const chunk of req) {
+    length += chunk.length
+    if (length > 32 * 1024 * 1024) throw Error('Request too large')
+    buffers.push(chunk)
+  }
+  try { return JSON.parse(Buffer.concat(buffers).toString()) }
+  catch { throw Error('Invalid JSON') }
+}
+
+type WindowRequest = Extract<Request, {action:'command'|'inspect'}>
+type Client = {
+  socket?: WebSocket
+  state?: WindowState
+  pending?: { id: string, resolve: (value: WindowState) => void, reject: (error: Error) => void }
+}
+
+async function dispatch(client: Client, request: WindowRequest) {
+  if (client.socket?.readyState !== WebSocket.OPEN || !client.state) throw Error('Window unavailable')
+  if (request.action === 'inspect') return client.state
+  if (client.pending || client.state.revision !== request.args.revision)
+    throw Error('Window changed. Inspect it again.')
+  if (request.args.action === 'open') checkPath(request.args.args.path)
+  const socket = client.socket
+  const id = randomUUID()
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await new Promise<WindowState>((resolve, reject) => {
+      timer = setTimeout(() => reject(Error('Command unacknowledged. Inspect the window again.')), 5000)
+      client.pending = { id, resolve, reject }
+      socket.send(JSON.stringify({ type: 'command', id, ...request.args }))
+    })
+  } finally {
+    clearTimeout(timer)
+    delete client.pending
+  }
+}
+
+function connect(client: Client, socket: WebSocket) {
+  client.socket = socket
+  socket.on('error', () => socket.terminate())
+  socket.on('close', () => {
+    if (client.socket !== socket) return
+    delete client.socket
+    delete client.state
+    client.pending?.reject(Error('Window disconnected'))
+  })
+  socket.on('message', data => {
+    try {
+      const event = clientEvent.parse(JSON.parse(data.toString()))
+      if (event.type === 'ack' && client.pending?.id !== event.id) return
+      if (!client.state || client.state.revision <= event.state.revision) client.state = event.state
+      if (event.type === 'ack') {
+        if (event.error) client.pending?.reject(Error(event.error))
+        else client.pending?.resolve(client.state)
+      }
+    } catch { socket.close(1008) }
+  })
+  socket.send(JSON.stringify({ type:'refresh' }))
+}
+
+export async function start(root: string, port = 4317) {
+  if (!root || !Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected a workspace path and valid port')
+  const selected = realpathSync(root)
+  if (!relative(selected, dist).startsWith('../') || !relative(dist, selected).startsWith('../'))
+    throw Error('Workspace must be separate from the application assets')
+  const workspace = new Workspace(selected)
+  const session = randomUUID()
+  const identity = createHash('sha256').update(workspace.store.root).digest('hex')
+  const clients = new Map<string, Client>()
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
+
+  function allowed(req: IncomingMessage, requireOrigin = true) {
+    const { host, origin } = req.headers
+    if (host !== '127.0.0.1:' + port && host !== 'localhost:' + port) return false
+    return origin === 'http://' + host || (!requireOrigin && origin === undefined)
+  }
+
+  const server = createServer(async (req, res) => {
+    const url = req.url ?? ''
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+    function json(value: unknown, status = 200) {
+      res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+    }
+    try {
+      if (!allowed(req, req.method !== 'GET')) return json({ error: 'Bad host or origin' }, 403)
+      if (req.method === 'GET') {
+        const file = asset(url)
+        if (!file) return json({ error: 'Asset unavailable' }, 404)
+        return res.writeHead(200, { 'Content-Type': file.type }).end(file.data)
+      }
+      if (req.method !== 'POST' || !['/api/session','/api'].includes(url)) return json({ error:'Unavailable' }, 404)
+      const input = await body(req)
+      if (url === '/api/session') {
+        const window = randomUUID()
+        clients.set(window, {})
+        return json(sessionSchema.parse({ session, window, root: identity, name: basename(workspace.store.root) }))
+      }
+      const parsed = envelope.safeParse(input)
+      if (!parsed.success) throw Error('Invalid request')
+      const data = parsed.data
+      const client = clients.get(data.window)
+      if (!client || data.session !== session) return json({ error:'Session expired. Reload Space.' }, 403)
+      const result = await execute(data.window, data.action, data.args, data.op)
+      json({ result })
+    } catch (error) {
+      if (!res.headersSent) json({ error: error instanceof Error ? error.message : 'Request failed' }, 400)
+    }
+  })
+
+  async function execute(window: string, action: string, args: unknown, op?: string, assignment?: string) {
+    if (action === 'inspect' || action === 'command') {
+      const client = clients.get(window)
+      if (!client) throw Error('Window unavailable')
+      return dispatch(client, validate(action, args) as WindowRequest)
+    }
+    return workspace.execute(action, args, op, { window, assignment })
+  }
+
+  server.on('upgrade', (req, socket, head) => {
+    if (!allowed(req) || !req.url?.startsWith('/events?')) return socket.destroy()
+    const params = new URLSearchParams(req.url.slice(8))
+    const client = clients.get(params.get('window') ?? '')
+    if (!client || client.socket || params.get('session') !== session) return socket.destroy()
+    sockets.handleUpgrade(req, socket, head, ws => connect(client, ws))
+  })
+  workspace.notify = () => {
+    for (const ws of sockets.clients) if (ws.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({ type:'refresh' }))
+  }
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('Port unavailable')
+  port = address.port
+  const timer = setInterval(() => workspace.poll(), 1200)
+  return {
+    url: 'http://127.0.0.1:' + port, workspace, execute,
+    async close() {
+      clearInterval(timer)
+      for (const ws of sockets.clients) ws.terminate()
+      sockets.close()
+      await new Promise<void>(resolve => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      })
+    }
+  }
+}

@@ -43,9 +43,9 @@ Pending implementation.
 
 ## Plan
 
-- [ ] Bootstrap locked dependencies, shared types, the VM service, bundled UI and automated test harness.
-- [ ] Implement root validation, initial versions, session binding, action dispatch and reconnect.
-- [ ] Implement durable writes, recovery, change records, notifications, selective undo and redo.
+- [x] Bootstrap locked dependencies, shared types, the VM service, bundled UI and automated test harness.
+- [x] Implement root validation, initial versions, session binding, action dispatch and reconnect.
+- [x] Implement durable writes, recovery, change records, notifications, selective undo and redo.
 - [ ] Exercise the end-to-end note path and failure cases with real Git and browser tests.
 - [ ] Publish tested commands in README, AGENTS and operations. Use af-architecture to create and validate C4 views and document the implemented data model from actual file formats and schemas.
 - [ ] Run project checks, review against this spec, fix issues and record the Outcome.
@@ -53,3 +53,9 @@ Pending implementation.
 ## Log
 
 The [design](../docs/architecture/design.md#one-git-repository) proposes a Git implementation. Verify it on disposable repositories before relying on it for unattended work.
+
+- Pinned Node 26.13.0 with native TypeScript stripping and bundled React. The exact version simplifies reproduction and requires updating the runtime with its dependencies.
+- Serial synchronous publication avoids interleaved writes. It can delay other requests during a large change. The worker task measures that cost.
+- Store operation metadata in pretty JSON in Markdown files with Git as the source of before and after bytes. First-parent history avoids duplicate rows on merge. An external merge is shown as a combined change.
+- Use session-specific window references and rebind on a matching root after reconnect. A service restart invalidates outstanding window commands and confirmation tokens.
+- The initial check-ignore invocation rejected literal pathspecs. Restrict that option to Git commands that support it. Chromium confirmed creation, save, undo and restart with a conflicting disconnected draft.

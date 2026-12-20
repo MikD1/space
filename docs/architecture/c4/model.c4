@@ -1,0 +1,38 @@
+model {
+  user = person 'Workspace owner' 'Edits files in one local workspace'
+  space = system 'Space' 'Personal Markdown workspace' {
+    web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
+      technology 'React, Vite'
+    }
+    api = container 'VM service' 'Serves one folder and reconciles each window' {
+      technology 'Node.js, TypeScript'
+      http = component 'Transport' 'Validates hosts, origins, sessions and window bindings' {
+        technology 'HTTP, WebSocket'
+      }
+      actions = component 'Workspace actions' 'Validates requests and confirms destructive actions' {
+        technology 'TypeScript, Zod'
+      }
+      history = component 'History' 'Derives the timeline and selective reversals from commits' {
+        technology 'TypeScript, Git CLI'
+      }
+      store = component 'Store' 'Observes external changes and journals atomic replacements' {
+        technology 'Node.js, Git CLI'
+      }
+    }
+    files = database 'Workspace' 'User files and local recovery state' {
+      technology 'Linux filesystem, Markdown'
+    }
+    git = database 'Repository' 'Version history and portable change records' {
+      technology 'Git'
+    }
+    web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
+    http -> actions 'dispatches requests'
+    actions -> history 'finds operations and plans reversals'
+    actions -> store 'reads and commits changes'
+    history -> store 'reads versions'
+    store -> files 'checks and replaces files'
+    store -> git 'advances the current branch' { technology 'Git CLI' }
+  }
+  user -> web 'uses Space'
+  user -> files 'edits files externally'
+}

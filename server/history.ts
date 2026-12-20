@@ -1,0 +1,211 @@
+import { diffChars } from 'diff'
+import { z } from 'zod'
+import { isUtf8 } from 'node:buffer'
+import type { Change, Edit, Move, Row } from '../shared/model.ts'
+import type { Store } from './store.ts'
+
+type Content = Edit['data']
+const equal = (a: Content, b: Content) => a === b || Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.equals(b)
+const readable = (b: Content) => Buffer.isBuffer(b) && isUtf8(b) && !b.includes(0)
+const display = (b: Content) => b === null ? null : b === 'dir' ? '[Folder]' :
+  readable(b) ? b.toString() : `[Binary file, ${b.length} bytes]`
+
+// Invert just the changed spans. Require a unique location in both snapshots.
+// Context around a small token may identify it even when the rest of the line changed.
+export function patch(from: string, to: string, live: string): string | undefined {
+  if (from === live) return to
+  if (from === to) return live
+  const delta = diffChars(from, to, {maxEditLength: 4096})
+  if (!delta) return
+  let offset = 0, end = 0, result = ''
+  for (let i = 0; i < delta.length;) {
+    const part = delta[i]
+    if (!part.removed && !part.added) {
+      offset += part.value.length
+      i++
+      continue
+    }
+    const before = delta[i - 1]?.value ?? ''
+    let out = '', insert = ''
+    while (i < delta.length && (delta[i].removed || delta[i].added)) {
+      if (delta[i].removed) out += delta[i].value
+      else insert += delta[i].value
+      i++
+    }
+    const after = delta[i]?.value ?? ''
+    let at = -1
+    const unique = (s: string, needle: string) => needle && s.indexOf(needle) === s.lastIndexOf(needle) && s.includes(needle)
+    if (out.trim().length >= 4 && unique(from, out) && unique(live, out)) at = live.indexOf(out)
+    // An inserted passage that is now duplicated cannot be safely removed.
+    else if (!insert && out.trim().length >= 4 && live.includes(out)) return
+    else {
+      const positions = new Set<number>()
+      for (const n of [64, 32, 16, 8, 4, 2, 1]) {
+        const left = before.slice(-n), right = after.slice(0, n)
+        for (const [prefix, suffix] of [[left, right], [left, ''], ['', right]]) {
+          const key = prefix + out + suffix
+          if (!out && key.length < 3 || !prefix && !suffix) continue
+          if (unique(from, key) && unique(live, key)) {
+            const pos = live.indexOf(key) + prefix.length
+            // A pure deletion needs an intact boundary or two anchors.
+            if (!out && ((before && !prefix) || (after && !suffix))) continue
+            positions.add(pos)
+          }
+        }
+        if (positions.size) break
+      }
+      if (positions.size !== 1) return
+      at = [...positions][0]
+    }
+    if (at < end || from.slice(offset, offset + out.length) !== out) return
+    result += live.slice(end, at) + insert
+    end = at + out.length
+    offset += out.length
+  }
+  return result + live.slice(end)
+}
+
+function apply(from: Content, to: Content, live: Content) {
+  if (equal(from, live)) return to
+  if (!readable(from) || !readable(to) || !readable(live)) return
+  const value = patch(String(from), String(to), String(live))
+  return value === undefined ? undefined : Buffer.from(value)
+}
+
+const internal = /^\.space\/(?:changes|pending|assignments|chats|tabs\.md)(?:\/|$)/
+const key = z.string().min(1).max(160)
+const paths = z.array(z.string().min(1).max(4096))
+const recordSchema = z.looseObject({
+  id: key, op: key, hash: z.string(), action: key, time: z.string(), origin: z.string(),
+  paths, assignment: key.optional(), moves: z.array(z.object({from:z.string(), to:z.string()})).optional(),
+  dirsBefore: paths.optional(), dirsAfter: paths.optional(), inverse:key.optional(),
+  group:key.optional(), members:paths.optional(), kept:z.boolean().optional(), hidden:z.boolean().optional()
+})
+type Plan = { edits: Edit[], moves?: Move[], kept?: boolean }
+export class History {
+  store: Store
+  private roots = new Set<string>()
+  private tip = ''
+  private records = new Map<string, Row>()
+  private operations = new Map<string, Row>()
+  private cache = new Map<string, Change>()
+  constructor(store: Store) { this.store = store }
+
+  private refresh() {
+    let head: string
+    try { head = this.store.git(['rev-parse', '--verify', 'HEAD']).toString().trim() }
+    catch { this.records.clear(); this.operations.clear(); this.tip = ''; return }
+    if (head === this.tip) return
+    const log = this.store.git(['log', '--first-parent', '--diff-merges=first-parent', '--no-renames',
+      '--format=%x00%H %aI (%P) %s', '--name-only', '-z', head]).toString()
+    const rows = new Map<string, Row>(), ops = new Map<string, Row>()
+    for (const block of log.slice(1).split('\0\0').reverse()) {
+      const [header, ...files] = block.replace('\0\n', '\0').split('\0')
+      const [commit, time, ...message] = header.replace(/\(.*?\) /, '').split(' ')
+      if (header.startsWith(commit + ' ' + time + ' () ')) this.roots.add(commit)
+      if (message.join(' ') === 'Space baseline') continue
+      const record = files.find(p => /^\.space\/changes\/[\w-]+\.md$/.test(p))
+      let change = this.cache.get(commit)
+      if (!change && record && message.join(' ') === 'Space ' + record.slice(15, -3)) {
+        try {
+          const data = recordSchema.parse(JSON.parse(this.store.git(['cat-file', 'blob', commit + ':' + record]).toString()))
+          if (record === `.space/changes/${data.id}.md` && Array.isArray(data.paths) &&
+            data.paths.every((p: unknown) => typeof p === 'string') && typeof data.op === 'string') {
+            change = data as Change
+            this.cache.set(commit, change)
+          }
+        } catch { /* An external commit may remove a record. */ }
+      }
+      if (!change) {
+        const paths = files.filter(path => path && !internal.test(path))
+        if (!paths.length) continue
+        change = {id: commit, op: commit, hash: commit, action:'external', origin:'External', paths, time}
+      }
+      const row: Row = {...change, commit, state:'Applied'}
+      const original = row.inverse && rows.get(row.inverse)
+      if (original) {
+        original.state = row.kept ? 'Kept' : row.action === 'undo' ? 'Undone' : 'Applied'
+        original.redoGroup = original.state === 'Undone' ? row.group : undefined
+      }
+      rows.set(row.id, row)
+      ops.set(row.op, row)
+    }
+    for (const row of ops.values()) {
+      const target = row.inverse && rows.get(row.inverse)
+      if (target) row.state = target.state
+    }
+    this.records = rows
+    this.operations = ops
+    this.tip = head
+  }
+
+  rows() {
+    this.refresh()
+    return [...this.records.values()].reverse().filter(row => !row.inverse && !row.hidden)
+  }
+
+  findOp(op: string) { this.refresh(); return this.operations.get(op) }
+
+  members(assignment: string, redo: boolean) {
+    const all = this.rows().filter(row => row.assignment === assignment)
+    if (!redo) return all.filter(row => row.state === 'Applied').map(row => row.id)
+    const groups = [...this.records.values()].reverse()
+    const last = groups.find(r => r.group && r.action === 'undo' && all.some(t => t.id === r.inverse))
+    return last ? all.reverse().filter(row => row.redoGroup === last.group).map(row => row.id) : []
+  }
+
+  private get(id: string) {
+    this.refresh()
+    const row = this.records.get(id)
+    if (!row || row.hidden || row.inverse) throw new Error('Change unavailable')
+    return row
+  }
+
+  private version(row: Row, path: string, prior: boolean): Content {
+    if (prior && this.roots.has(row.commit)) return null
+    if ((prior ? row.dirsBefore : row.dirsAfter)?.includes(path)) return 'dir'
+    const ref = row.commit + (prior ? '^' : '') + ':' + path
+    try { return this.store.git(['cat-file', 'blob', ref]) }
+    catch {
+      if (this.store.git(['ls-tree', '-z', row.commit + (prior ? '^' : ''), '--', path]).length)
+        throw new Error('Cannot recover file version')
+      return null
+    }
+  }
+
+  detail(id: string) {
+    const row = this.get(id)
+    return row.paths.map(path => ({
+      path, before: display(this.version(row, path, true)), after: display(this.version(row, path, false))
+    }))
+  }
+
+  inverse(id: string, redo: boolean): Plan {
+    const row = this.get(id)
+    if (row.state !== (redo ? 'Undone' : 'Applied')) throw new Error('Change state has changed')
+    const edits: Edit[] = []
+    const moves = row.moves?.map(({from, to}) => redo ? {from, to} : {from:to, to:from})
+    const paths = new Set(row.paths)
+    const add = (path: string, data: Content) => edits.push({path, base:this.store.revision(path), data})
+    const kept = {edits:[], kept:true}
+    for (const {from,to} of moves ?? []) {
+      if (this.store.read(to) !== null) throw new Error('Name already taken: ' + to)
+      const live = this.store.read(from)
+      const value = apply(this.version(row, from, redo), this.version(row, to, !redo), live)
+      if (value === undefined || value === null) return kept
+      add(to, value)
+      add(from, null)
+      paths.delete(to)
+      paths.delete(from)
+    }
+    for (const path of paths) {
+      const from = this.version(row, path, redo), to = this.version(row, path, !redo)
+      const live = this.store.read(path)
+      if (from === null && live !== null) throw new Error('Name already taken: ' + path)
+      const value = apply(from, to, live)
+      if (value === undefined) return kept
+      add(path, value)
+    }
+    return {edits, moves}
+  }
+}

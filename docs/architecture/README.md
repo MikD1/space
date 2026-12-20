@@ -1,19 +1,14 @@
 # Architecture
 
-The [prototype](../product/mockup.html) is a self-contained HTML file. Its browser script renders the window, handles interactions and simulates workspace data and replies in memory. URL fragments select examples. There is no application server, persistent schema or deployment in this checkout.
+The VM serves the bundled browser app and a single workspace on a loopback port. [C4 views](c4/README.md) show the running components. The [design](design.md) defines the full v1 scope. The [prototype](../product/mockup.html) runs separately.
 
-## First-release design
-
-The [agreed design](design.md) defines the implementation target. Its [runtime diagram](design.md#running-space) and [logical relationships](design.md#logical-relationships) describe the design. The first implementation task owns the C4 views and data model based on working code.
-
-| Part | Responsibility in the design | Technology |
+| Part | Responsibility | Technology |
 |---|---|---|
-| Host browser | Display one active document, edit Markdown, show search results, changes and Chat | React, Vite, CodeMirror 6 |
-| VM service | Serve the UI, validate workspace and window actions, supervise assignments | Node.js, TypeScript, HTTP and WebSocket |
-| Workspace | Keep files, settings, conversations and undoable versions portable | Markdown, original attachments, Git CLI |
-| Search worker | Rebuild derived note, task and message records without blocking the service | Worker thread, in-memory SQLite |
-| Custom views | Render live data and expose actions through the host | Sandboxed frames, JavaScript, local SDK |
-| Optional Codex process | Read sources and request changes for a specific assignment | App Server over stdio, private MCP tools |
+| Host browser | Display files, hold drafts and acknowledge window commands | React, Vite |
+| VM service | Issue session and window references, serve updates and validate actions | Node.js, TypeScript, HTTP, WebSocket, Zod |
+| Workspace | Preserve current files, commit each edit and recover interrupted writes | Linux filesystem, Git CLI |
+
+Each window reconciles a snapshot after connecting. The service validates actions against [shared schemas](../../shared/api.ts). The write section runs synchronously. An operation ID and an argument digest distinguish lost replies from new edits. An approval authorizes one deletion against specific revisions. [Change records](data-model.md) describe what succeeded. Git holds the bytes before and after the edit.
 
 ## Where to look
 

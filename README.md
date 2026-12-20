@@ -4,11 +4,25 @@ Space is a personal Markdown workspace for writing notes, finding past decisions
 
 ## Run locally
 
-The [interactive prototype](docs/product/mockup.html) is the runnable artifact today. Open the file directly in a browser. It works offline and simulates the filesystem and Codex. Reloading resets the demo.
+Use Linux, Node.js 26.13.0 and Git 2.53.0. Install dependencies once and start the bundled app in a disposable workspace.
 
-Try postponing “Choose a faucet” in `Tasks`, then open “Apartment” and undo the change. The [prototype guide](docs/product/README.md#interactive-prototype) also walks through organizing an inbox and recording decisions in Chat.
+```sh
+npm ci
+npm run build
+notes=$(mktemp -d)
+npm start -- "$notes"
+```
 
-The service is specified in the [technical design](docs/architecture/design.md). The first task adds the Linux VM build, start and test commands.
+Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name, write and save. Inspect the result in **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space creates Git commits in this directory, including observed external edits. See [operations](docs/operations/README.md) before opening an existing folder.
+
+For tests install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and run the following from the repository root. Tests use disposable files and a local Chromium browser.
+
+```sh
+npx playwright install chromium
+bk check && npm test && npm run build
+```
+
+The [interactive prototype](docs/product/mockup.html) is an offline reference with simulated data. The [technical design](docs/architecture/design.md) defines the release scope.
 
 ## Develop the first release
 
@@ -25,6 +39,6 @@ Use `bk ls` in the active checkout for progress, `bk show 3vgy --full` for the f
 ## Docs
 
 - [Product](docs/product/README.md) covers the user workflows, release boundaries and interface.
-- [Architecture](docs/architecture/README.md) distinguishes the prototype from the agreed design.
+- [Architecture](docs/architecture/README.md) explains the running components and data model.
 - [Operations](docs/operations/README.md) covers the local environment, data, credentials and recovery.
 - [Backlog](backlog/) contains the implementation tasks.

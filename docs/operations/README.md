@@ -5,12 +5,14 @@
 | Environment | Current status | How to use it |
 |---|---|---|
 | Browser prototype | Available offline | Open [mockup.html](../product/mockup.html) directly. Use `Reset demo` to restore the example. |
-| Personal Linux VM | Service specified in the [design](../architecture/design.md#running-space) | The repository has no service build or installer yet. |
+| Personal Linux VM | Local service | See [setup](../../README.md#run-locally). |
 | Hosted or production environment | Outside the first release | No remote deployment, CI pipeline or managed backups are configured. |
 
 ## Deploy and verify
 
-There is no service to deploy today. The [first task](../../backlog/3vgy-workspace.md) supplies the reproducible local build, start, stop and test commands. The [release task](../../backlog/vwht-release.md) verifies a clean installation, recovery and restart from the host browser. Keep the commands here in sync with the working build.
+Use the pinned Node version in `.node-version`, Git 2.53.0 and the lockfile. Install dependencies and build in the application checkout. Run `npm start -- /absolute/path/to/notes` there. Set `PORT` to change 4317. Forward the same port on 127.0.0.1. Open that address in the host browser. Keep the terminal running. Verify a save by reopening the note and running `git -C /absolute/path/to/notes log -2 --oneline`. Stop with Ctrl+C and restart with the same argument. Use a fresh browser load when changing roots.
+
+Run only one service per workspace. Use a trusted folder dedicated to your notes. Starting Space initializes Git if needed and records eligible files on the local branch. Changes by other programs can also enter Git automatically. Check ignore rules, secrets and backups first. Leave synchronization and branch changes until Space has stopped.
 
 ## Configuration and secrets
 
@@ -27,4 +29,8 @@ The prototype stores no durable work. For a service workspace, the [portability 
 
 ## Monitoring and recovery
 
-No monitoring or service logs exist yet. The [write recovery protocol](../architecture/design.md#saving-and-recovery) and [interruption checks](../architecture/design.md#checks-for-the-first-working-build) specify the runbooks to verify. Preserve drafts in open tabs during disconnects. Preserve pending records and intervening edits during recovery. Reconcile operation IDs before retrying. Never reset a user's repository to recover a single edit.
+Check startup errors in the VM terminal and recovery warnings in the window. An inaccessible or missing folder stops startup. A stale revision requires comparing your draft with disk. Keep the window open until the service acknowledges a save.
+
+When writes are blocked, stop Space, preserve a complete copy and inspect `git status`, `git diff --cached` and `git check-ignore -v .space/changes/probe.md` in the workspace. Resolve conflicts or finish your own staged work. Allow tracking of change records and affected inputs. Restart to reconcile the branch and pending operations.
+
+A journal in `.space/pending/` can indicate interrupted publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. Never reset a branch or discard a journal to recover an individual change.

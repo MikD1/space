@@ -1,0 +1,65 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { start } from '../server/http.ts'
+
+test('offline first launch, commit, undo, reload and conflicting draft', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-ui-'))
+  t.after(() => rmSync(root, {recursive: true, force: true}))
+  const service = await start(root, 0)
+  t.after(() => service.close())
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(7000)
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.origin === new URL(service.url).origin) return route.continue()
+    errors.push('Remote resource ' + url.origin)
+    return route.abort()
+  })
+  const button = (name: string) => page.getByRole('button', {name, exact: true})
+  await page.goto(service.url)
+  await page.getByText('No files yet').waitFor()
+  assert.ok(await button('Open note').isDisabled())
+  await button('New note').click()
+  await page.getByLabel('Note name').fill('Работа')
+  await page.getByLabel('Note name').press('Enter')
+  const editor = page.getByRole('textbox', {name: 'Markdown'})
+  const path = join(root, 'Работа.md')
+  await editor.fill('# Работа\nCafé')
+  await button('Save').click()
+  await page.getByText('Saved', {exact: true}).waitFor()
+  assert.equal(readFileSync(path, 'utf8'), '# Работа\nCafé')
+  await button('Undo').click()
+  await button('Redo').waitFor()
+  await page.waitForFunction(() => document.querySelector('textarea')?.value === '')
+  assert.equal(readFileSync(path, 'utf8'), '')
+
+  await page.reload()
+  await button('Change history').click()
+  await button('Redo').click()
+  await page.getByRole('dialog').getByRole('button', {name: 'Redo'}).waitFor({state: 'detached'})
+  assert.equal(readFileSync(path, 'utf8'), '# Работа\nCafé')
+  await button('Close').click()
+  await button('Работа').click()
+  assert.equal(await editor.inputValue(), '# Работа\nCafé')
+  await service.close()
+  await page.getByText(/Disconnected|Cannot reach/).waitFor()
+  await editor.fill('Local text')
+  await page.getByText('Unsaved', {exact: true}).waitFor()
+  writeFileSync(path, 'Changed elsewhere')
+  const restarted = await start(root, Number(new URL(service.url).port))
+  t.after(() => restarted.close())
+  await button('Compare').click()
+  const dialog = page.getByRole('dialog')
+  assert.match(await dialog.innerText(), /Changed elsewhere/)
+  assert.match(await dialog.innerText(), /Local text/)
+  assert.equal(readFileSync(path, 'utf8'), 'Changed elsewhere')
+  assert.deepEqual(errors, [])
+})
