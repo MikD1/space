@@ -192,3 +192,20 @@ test('index notifications and both queries follow a move across the hidden folde
   assert.equal(hits[0].path,path)
   socket.close()
 })
+
+test('undo and redo leave a different task at the same checkbox position intact', t => {
+  for (const redo of [false,true]) {
+    const root = folder(t), actor = {window:'test'}
+    const original = '- [ ] Buy tools 📅 2028-07-26\n'
+    writeFileSync(join(root,path),original)
+    const app = new Workspace(root)
+    const {change} = app.execute('task',{path,base:app.store.revision(path),box:2,edit:{done:true}},'done',actor) as {change:Row}
+    if (redo) app.execute('undo',{id:change.id},'undo',actor)
+    const other = redo ? '- [ ] Sell house\n- [x] Buy tools\n' : '- [x] Sell house 📅 2029-03-26\n' + original
+    writeFileSync(join(root,path),other)
+    app.poll()
+    app.execute(redo ? 'redo' : 'undo',{id:change.id},'reverse',actor)
+    assert.equal(String(app.store.read(path)),other)
+    assert.equal(app.history.findOp('done')?.state,'Kept')
+  }
+})

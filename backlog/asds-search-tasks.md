@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -17,7 +17,7 @@ Find a passage as you type or open a list of tasks for today. Postpone or comple
 
 ## Outcome
 
-Pending implementation.
+Local search, keyboard commands and daily tasks run against a worker-owned in-memory index. Saved lists store relative filters. The browser shows partial results and skipped files. Conversation fixtures exercise message IDs and excerpts. Opening a live conversation and sending an explicit request belong to tqap. On 5,000 synthetic files the complete index took 2.37 seconds and the process peaked at 303 MiB.
 
 ---
 
@@ -48,8 +48,8 @@ Pending implementation.
 - [x] Implement the overlay, action discovery, result highlighting and transcript fixture contract.
 - [x] Complete task actions, calendar handling, grouping, filters and source navigation.
 - [x] Add saved task variants and integrate their references with file moves, tabs and undo.
-- [ ] Automate the acceptance cases and record reproducible measurements.
-- [ ] Document the actual index schema and behavior, update operations, run checks, review and record the Outcome.
+- [x] Automate the acceptance cases and record reproducible measurements.
+- [x] Document the actual index schema and behavior, update operations, run checks, review and record the Outcome.
 
 ## Log
 
@@ -62,3 +62,5 @@ The [search design](../docs/architecture/design.md#search-at-the-expected-scale)
 - The browser suite exercised a delayed response, rapid query changes, Cyrillic matching and original text selection. Reloaded during indexing of 1,600 notes, retried an initially invalid UTF-8 source and observed the live result.
 - Task tests cover a lost HTTP reply after rescheduling, a UTC instant just after Moscow midnight, a second midnight across New Year, stored Today, grouping, exact scroll restoration and offline additions.
 - Measured with `node test/bench.ts` on this 8 CPU Linux arm64 VM (7.7 GiB RAM), Node 26.13.0. Disposable 7,139,680-byte workload with 3,000 notes, 18,000 tasks and 2,000 transcripts (12,000 messages). HTTP listening at 384 ms, ready at 2,372 ms, 1,000 replacements searchable in 729 ms. Process RSS 123 MiB initially and 303 MiB peak, excluding Git subprocesses. HTTP p50 / p95 / max in ms for 20-item pages during scan 5.6 / 8.8 / 141 (68 requests), idle 6 / 7 / 7.8 (30), during replacement 9.2 / 11.3 / 14.5 (20). Retain SQLite substring scans for this workload.
+- Independent review found six issues. Fixed private query leakage into window state, hidden source matches, incomplete reference scans, date dialogs surviving source replacement, out-of-range pagination and wrong-task undo. Added targeted regression tests in each case.
+- bk check, npm test (67 passing), npm run build and LikeC4 validation and export passed. Verified scan interruption, a bulk Git checkout, retry, worker rebuild, stale revisions, live updates and a 390 px window. The benchmark excludes other processes and the host port forward.

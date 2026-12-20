@@ -2,6 +2,7 @@ import { diffChars, diffLines } from 'diff'
 import { z } from 'zod'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
+import { parseMarkdown } from '../shared/markdown.ts'
 import { planMove } from './files.ts'
 import { rev, type Store } from './store.ts'
 
@@ -84,6 +85,31 @@ export function patch(from: string, to: string, live: string): string | undefine
     offset += out.length
   }
   return result + live.slice(end)
+}
+
+// A checkbox character alone cannot identify a task. Match the description,
+// group and field being reversed. Never replace the other field.
+function reverseTask(from: Content, to: Content, live: Content) {
+  if (equal(from,live)) return to
+  if (!Buffer.isBuffer(from) || !Buffer.isBuffer(to) || !Buffer.isBuffer(live) || !readable(live)) return
+  const [a,b,c] = [from,to,live].map(buf => buf.toString())
+  const [before,after,now] = [a,b,c].map(text => parseMarkdown(text).tasks)
+  if (before.length !== after.length) return
+  const index = before.findIndex((t,i) => t.done !== after[i].done || t.due !== after[i].due)
+  if (index < 0) return
+  const original = before[index], desired = after[index]
+  const toggle = original.done !== desired.done
+  const matches = now.filter(t => t.text === original.text && t.heading === original.heading &&
+    (toggle ? t.done === original.done : t.due === original.due))
+  if (matches.length !== 1) return
+  const target = matches[0]
+  if (before.filter(t => t.text === original.text && t.heading === original.heading).length > 1 &&
+      (now.length !== before.length || now[index] !== target ||
+        !now.every((task,i) => task.text === before[i].text && task.heading === before[i].heading))) return
+  const start = toggle ? target.box : target.dateFrom
+  const end = toggle ? target.box + 3 : target.dateTo
+  const replacement = toggle ? b.slice(desired.box,desired.box+3) : b.slice(desired.dateFrom,desired.dateTo)
+  return Buffer.from(c.slice(0,start) + replacement + c.slice(end))
 }
 
 function apply(from: Content, to: Content, live: Content) {
@@ -273,7 +299,7 @@ export class History {
       if (from !== null) this.checkIdentity(row,path)
       const live = this.store.read(current)
       if (from === null && live !== null) throw new Error('Name already taken: ' + current)
-      const value = apply(from, to, live)
+      const value = row.action === 'task' ? reverseTask(from,to,live) : apply(from, to, live)
       if (value === undefined) return kept
       add(current, live, value)
     }
