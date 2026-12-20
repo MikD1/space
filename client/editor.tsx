@@ -65,13 +65,13 @@ function offsets(text: string) {
 }
 
 function suggest(app: SpaceWindow, context: CompletionContext) {
-  const match = context.matchBefore(/\[\[[^\[\]\r\n]*$/)
+  const match = context.matchBefore(/\[\[(?:(?!\[\[|\]\])[^\r\n])*$/)
   if (!match) return null
   const query = match.text.slice(2).toLowerCase()
   const options = app.data.tree.filter(entry => !entry.dir && notePath(entry.path)
     && entry.path.slice(0, -3).toLowerCase().includes(query))
     .map(({path}) => ({
-      label: title(path), detail: parent(path) || '/', type: 'text', apply: path.slice(0, -3) + ']]'
+      label: title(path), detail: parent(path) || '/', type: 'text', apply: destination({kind: 'wiki'}, '', path) + ']]'
     }))
   const trailing = context.state.sliceDoc(context.pos, context.pos + 2).match(/^\]{0,2}/)![0]
   return {from: match.from + 2, to: context.pos + trailing.length, options, filter: false}

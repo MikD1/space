@@ -196,7 +196,10 @@ export class SpaceWindow {
     const drafts = new Map<string, Draft>()
     for (const draft of this.drafts.values()) {
       draft.path = moved(draft.path)
-      drafts.set(draft.path, draft)
+      // A replacement may arrive while the editor is disconnected. Keep
+      // the unsaved draft so reconciliation can compare it with the new file.
+      const prior = drafts.get(draft.path)
+      if (!prior || !changed(prior)) drafts.set(draft.path, draft)
     }
     this.drafts = drafts
   }

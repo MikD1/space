@@ -23,6 +23,12 @@ declare module 'mdast' {
 // A wiki path is literal, even if it contains Markdown punctuation. Micromark
 // handles escapes, code spans, fenced examples and HTML blocks before this rule.
 const tokenize: Tokenizer = (effects, ok, fail) => {
+  let nested = 0
+  const escaped: State = code => {
+    if (code !== 91 && code !== 93) return fail(code)
+    effects.consume(code)
+    return body
+  }
   const close: State = code => {
     if (code !== 93) return body(code)
     effects.consume(code)
@@ -30,9 +36,15 @@ const tokenize: Tokenizer = (effects, ok, fail) => {
     return ok
   }
   const body: State = code => {
-    if (code === null || code < 0 || code === 91) return fail(code)
+    if (code === null || code < 0) return fail(code)
     effects.consume(code)
-    return code === 93 ? close : body
+    if (code === 92) return escaped
+    if (code === 91) nested++
+    if (code === 93) {
+      if (!nested) return close
+      nested--
+    }
+    return body
   }
   return code => {
     effects.enter('wiki')
@@ -46,7 +58,7 @@ const tokenize: Tokenizer = (effects, ok, fail) => {
 }
 
 const wiki: Handle = function (token) {
-  const url = this.sliceSerialize(token).slice(2, -2)
+  const url = this.sliceSerialize(token).slice(2, -2).replace(/\\([\[\]])/g, '$1')
   const destination = {from: token.start.offset + 2, to: token.end.offset - 2}
   this.enter({type: 'link', url, children: [], data: {destination, wiki: true}}, token)
   this.exit(token)
@@ -82,7 +94,17 @@ function relativeTarget(source: string, url: string) {
 }
 
 export function destination(link: Pick<Link, 'kind' | 'suffix'>, source: string, target: string) {
-  if (link.kind === 'wiki') return target.replace(/\.md$/i, '')
+  if (link.kind === 'wiki') {
+    const name = target.replace(/\.md$/i, '')
+    // Keep balanced names like [[Plan [A]]] readable. Escape unmatched
+    // brackets so the parser can distinguish them from the closing pair.
+    let depth = 0
+    for (const char of name) {
+      if (char === '[') depth++
+      if (char === ']' && --depth < 0) break
+    }
+    return depth === 0 ? name : name.replace(/[\[\]]/g, '\\$&')
+  }
   const directory = source.split('/').slice(0, -1)
   const parts = target.split('/')
   while (directory.length && directory[0] === parts[0]) {

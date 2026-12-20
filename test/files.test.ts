@@ -163,3 +163,29 @@ test('undo preserves an unrelated unresolved target while repairing references a
   w.commit('redo',{id})
   assert.equal(String(w.read('Refs.md')),'Prefix\n[[New]] and [[New]]\nAnother [[New]]')
 })
+
+test('undo does not synchronize a previously independent heading matching a later name', t => {
+  const w = setup(t, {'Old.md':'# New\nFirst'})
+  const {id} = w.move('Old.md','New.md')
+  w.commit('undo',{id})
+  assert.equal(String(w.read('Old.md')),'# New\nFirst')
+  w.commit('redo',{id})
+  assert.equal(String(w.read('New.md')),'# New\nFirst')
+})
+
+test('links to bracketed titles survive rename and reversal', t => {
+  const w = setup(t, {'Old.md':'# Old','Ref.md':'[[Old]]'})
+  const {id} = w.move('Old.md','Plan [A].md')
+  assert.deepEqual(w.run('references',{path:'Plan [A].md'}),{references:['Ref.md']})
+  w.commit('undo',{id})
+  assert.equal(String(w.read('Ref.md')),'[[Old]]')
+})
+
+test('undo restores the exact spelling of an image link and preserves appended prose', t => {
+  const note = '![My Image](<./My Image.png> "title")'
+  const w = setup(t, {'My Image.png':'pixels','Ref.md':note})
+  const {id} = w.move('My Image.png','Photo.png')
+  w.save('Ref.md',String(w.read('Ref.md')) + '\nAfter')
+  w.commit('undo',{id})
+  assert.equal(String(w.read('Ref.md')),note + '\nAfter')
+})

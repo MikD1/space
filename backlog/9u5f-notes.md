@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -17,7 +17,7 @@ Use Space as an everyday notebook without an agent. Open several notes, edit Mar
 
 ## Outcome
 
-Pending implementation.
+The notebook now opens multiple tabs, autosaves shared Markdown drafts and compares complete versions. Moves update links, images and local tab references together. A disconnected draft survives a replacement at the same path. Space verifies incoming references directly, so an unreadable Markdown file can block a move or deletion preview. The image transfer limit is 32 MiB for the JSON request.
 
 ---
 
@@ -49,7 +49,7 @@ Pending implementation.
 - [x] Add file operations, link and image repairs, synchronized headings and deletion previews.
 - [x] Wire the complete history UI and notifications to the shared API and test external edits.
 - [x] Automate the browser and filesystem acceptance cases. Compare wide and narrow layouts with the prototype.
-- [ ] Update product, architecture and recovery docs, run checks, complete review and record the Outcome.
+- [x] Update product, architecture and recovery docs, run checks, complete review and record the Outcome.
 
 ## Log
 
@@ -61,3 +61,5 @@ The [prototype guide](../docs/product/README.md#interactive-prototype) distingui
 
 - Compared production and prototype in Chromium at 1240 and 390 CSS pixels. Kept the single tab row and overlay panels. Kept explicit save status and a button alongside automatic saves.
 - Browser checks cover duplicate restoration, independent Back, closing all tabs, scoped comparison and selective undo, image drop and reuse, raw HTML, invalid heading recovery and narrow-screen folder deletion preview. One run missed Compare when blur changed its position. Keep the comparison action stable during a conflict.
+- Independent review found five defects. Added regressions and fixes for undo after deletion and recreation, bracketed link targets, independent headings matching a later filename, exact image destination spelling and a dirty draft displaced during reconnect.
+- bk check, npm test (48 passing) and npm run build passed with Chromium and disposable Git workspaces. Repeated the reconnect flow. Checked link suggestions, keyboard rename, drag, icons, missing targets, duplicate tabs, heading validation, selection, mixed line endings, attachment reuse and change comparisons. Validated and exported LikeC4. The prototype remains unchanged.

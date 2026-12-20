@@ -86,29 +86,28 @@ type MoveVersions = (source: string, target: string) => {previous: string, curre
 // An unresolved link can start resolving when another file moves into its path.
 // Undo leaves that original occurrence alone. Map unchanged destination tokens
 // through later prose edits, so a link added after the move can still follow it.
-function unchangedLinks(versions: MoveVersions, path: string, target: string, text: string) {
+function originalDestinations(versions: MoveVersions, path: string, target: string, text: string) {
   const saved = versions(path,target)
-  const untouched = new Set<number>()
-  if (!saved) return untouched
+  const originals = new Map<number,string>()
+  if (!saved) return originals
   const { previous, current } = saved
   const a = parseMarkdown(previous,target).links, b = parseMarkdown(current,path).links
-  if (a.length !== b.length) return untouched
+  if (a.length !== b.length) return originals
   const retained = diffChars(current,text,{maxEditLength:4096})
-  if (!retained) return untouched
+  if (!retained) return originals
   let before = 0, after = 0, index = 0
   for (const part of retained) {
     if (!part.removed && !part.added) {
       while (index < b.length && b[index].from < before + part.value.length) {
         const old = a[index], link = b[index++]
         if (link.from < before || link.to > before + part.value.length || old.kind !== link.kind) continue
-        if (previous.slice(old.from,old.to) === current.slice(link.from,link.to))
-          untouched.add(link.from + after - before)
+        originals.set(link.from + after - before, previous.slice(old.from,old.to))
       }
     }
     if (!part.added) before += part.value.length
     if (!part.removed) after += part.value.length
   }
-  return untouched
+  return originals
 }
 
 function rewrite(path: string, text: string, targets: Map<string,string>, existing: Set<string>,
@@ -118,7 +117,7 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
   const source = targets.get(path) ?? path
   const references: string[] = []
   const replacements = []
-  let untouched: Set<number> | undefined
+  let originals: Map<number,string> | undefined
   for (const link of parseMarkdown(text, path).links) {
     if (!existing.has(link.path)) continue
     references.push(link.path)
@@ -126,8 +125,12 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
     if (target === link.path && (link.kind === 'wiki' || dirname(source) === dirname(path))) continue
     if (link.kind !== 'wiki' && destination(link, path, link.path) === destination(link, source, target)) continue
     if (versions) {
-      untouched ??= unchangedLinks(versions,path,source,text)
-      if (untouched.has(link.from)) continue
+      originals ??= originalDestinations(versions,path,source,text)
+      const original = originals.get(link.from)
+      if (original !== undefined) {
+        replacements.push({ from: link.from, to: link.to, insert: original })
+        continue
+      }
     }
     replacements.push({ from: link.from, to: link.to, insert: destination(link, source, target) })
   }
@@ -191,7 +194,10 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
       let body = path === from && text !== undefined ? text : readText(data, path)
       if (target && isNote(path) && stem(path) !== stem(target)) {
         const heading = firstHeading(body)
-        if (heading && heading.text === stem(path)) body = patch(body, [
+        const previous = versions?.(path,target)
+        const synced = !versions || previous && firstHeading(previous.previous)?.text === stem(target)
+          && firstHeading(previous.current)?.text === stem(path)
+        if (synced && heading && heading.text === stem(path)) body = patch(body, [
           { from: heading.from, to: heading.to, insert: stem(target) }
         ])
       }
