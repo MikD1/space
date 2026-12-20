@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,6 +13,8 @@ test('invert only identified spans, keep ambiguous writing', () => {
   assert.equal(patch('- [x] A 📅 2026-01-01', '- [ ] A 📅 2026-01-01', '- [x] A 📅 2026-01-02'), '- [ ] A 📅 2026-01-02')
   assert.equal(patch('Books\nSolaris\n', 'Books\n', 'Books\nSolaris\nReview'), 'Books\nReview')
   assert.equal(patch('Books\nSolaris\n', 'Books\n', 'Books\nSolaris\nSolaris\n'), undefined)
+  assert.equal(patch('- [x] Paint\n- [ ] Read\n', '- [ ] Paint\n- [ ] Read\n', '- [ ] Paint\n- [x] Read\n'), undefined)
+  assert.equal(patch('One: urgent\nTwo: pending\n', 'One: \nTwo: pending\n', 'One: cancel\nTwo: urgent\n'), undefined)
   assert.equal(patch('Chosen', 'Rejected', 'Changed'), undefined)
 })
 
@@ -49,4 +52,25 @@ test('interrupted group undo survives restart and skips a separate undo', t => {
   reverse(ids[1])
   assert.equal(history.findOp(ids[1])?.state, 'Kept')
   assert.equal(store.read(notes[1])?.toString(), 'Draft\nSolaris\nSolaris\n')
+})
+
+test('existing initial commit is readable and external history survives a full clone', t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-clone-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  execFileSync('git',['init','-q',root])
+  const path = 'Draft.md'
+  writeFileSync(join(root, path),'outside')
+  execFileSync('git',['-C',root,'add',path])
+  execFileSync('git',['-C',root,'-c','user.name=Tester','-c','user.email=t@example.org','commit','-qm','Initial'])
+  const store = new Store(root)
+  const actor = 'You'
+  store.commit({id:'c',op:'o',hash:'h',time:'2026-12-21',origin:actor,action:'save',paths:[path]},
+    [{path,base:store.revision(path),data:Buffer.from('change')}])
+  const clone = join(root,'copy')
+  execFileSync('git',['clone','-q','--no-local',root,clone])
+  const reopened = new History(new Store(clone))
+  assert.equal(reopened.rows().length,2)
+  assert.deepEqual(reopened.detail(reopened.rows()[1].id),[{path,before:null,after:'outside'}])
+  assert.deepEqual(reopened.detail('c'),[{path,before:'outside',after:'change'}])
+  assert.equal(reopened.inverse('c',false).edits[0].data?.toString(),'outside')
 })

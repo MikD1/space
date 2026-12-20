@@ -1,8 +1,8 @@
-import { diffChars } from 'diff'
+import { diffChars, diffLines } from 'diff'
 import { z } from 'zod'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
-import type { Store } from './store.ts'
+import { rev, type Store } from './store.ts'
 
 type Content = Edit['data']
 const equal = (a: Content, b: Content) => a === b || Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.equals(b)
@@ -15,8 +15,26 @@ const display = (b: Content) => b === null ? null : b === 'dir' ? '[Folder]' :
 export function patch(from: string, to: string, live: string): string | undefined {
   if (from === live) return to
   if (from === to) return live
+  const lines = diffLines(from, to, {maxEditLength: 1024})
+  if (lines && lines.some(p => p.removed) && lines.some(p => p.added)) {
+    const changed = lines.filter(p => p.removed)
+    if (changed.every(p => p.value.trim() && live.includes(p.value) &&
+        live.indexOf(p.value) === live.lastIndexOf(p.value) && from.indexOf(p.value) === from.lastIndexOf(p.value)) &&
+        from && live.indexOf(from) >= 0 && live.indexOf(from) === live.lastIndexOf(from)) {
+      return live.replace(from, () => to)
+    }
+  }
   const delta = diffChars(from, to, {maxEditLength: 4096})
-  if (!delta) return
+  const later = diffChars(from, live, {maxEditLength: 4096})
+  if (!delta || !later) return
+  const retained: {start:number, end:number, shift:number}[] = []
+  let original = 0, current = 0
+  for (const part of later) {
+    if (!part.added && !part.removed)
+      retained.push({start:original, end:original + part.value.length, shift:current - original})
+    if (!part.added) original += part.value.length
+    if (!part.removed) current += part.value.length
+  }
   let offset = 0, end = 0, result = ''
   for (let i = 0; i < delta.length;) {
     const part = delta[i]
@@ -58,6 +76,8 @@ export function patch(from: string, to: string, live: string): string | undefine
       at = [...positions][0]
     }
     if (at < end || from.slice(offset, offset + out.length) !== out) return
+    // A unique occurrence elsewhere cannot substitute for an overwritten span.
+    if (!retained.some(r => r.start <= offset && r.end >= offset + out.length && offset + r.shift === at)) return
     result += live.slice(end, at) + insert
     end = at + out.length
     offset += out.length
@@ -109,8 +129,7 @@ export class History {
       if (!change && record && message.join(' ') === 'Space ' + record.slice(15, -3)) {
         try {
           const data = recordSchema.parse(JSON.parse(this.store.git(['cat-file', 'blob', commit + ':' + record]).toString()))
-          if (record === `.space/changes/${data.id}.md` && Array.isArray(data.paths) &&
-            data.paths.every((p: unknown) => typeof p === 'string') && typeof data.op === 'string') {
+          if (record === `.space/changes/${data.id}.md`) {
             change = data as Change
             this.cache.set(commit, change)
           }
@@ -186,15 +205,15 @@ export class History {
     const edits: Edit[] = []
     const moves = row.moves?.map(({from, to}) => redo ? {from, to} : {from:to, to:from})
     const paths = new Set(row.paths)
-    const add = (path: string, data: Content) => edits.push({path, base:this.store.revision(path), data})
+    const add = (path: string, live: Content, data: Content) => edits.push({path, base:rev(live), data})
     const kept = {edits:[], kept:true}
     for (const {from,to} of moves ?? []) {
       if (this.store.read(to) !== null) throw new Error('Name already taken: ' + to)
       const live = this.store.read(from)
       const value = apply(this.version(row, from, redo), this.version(row, to, !redo), live)
       if (value === undefined || value === null) return kept
-      add(to, value)
-      add(from, null)
+      add(to, null, value)
+      add(from, live, null)
       paths.delete(to)
       paths.delete(from)
     }
@@ -204,7 +223,7 @@ export class History {
       if (from === null && live !== null) throw new Error('Name already taken: ' + path)
       const value = apply(from, to, live)
       if (value === undefined) return kept
-      add(path, value)
+      add(path, live, value)
     }
     return {edits, moves}
   }

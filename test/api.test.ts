@@ -1,0 +1,175 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { once } from 'node:events'
+import { request } from 'node:http'
+import { WebSocket } from 'ws'
+import { start } from '../server/http.ts'
+import { Workspace } from '../server/workspace.ts'
+import type { Row } from '../shared/model.ts'
+
+function folder(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'space-api-'))
+  t.after(() => rmSync(root, { force:true, recursive:true }))
+  return root
+}
+
+async function post(origin: string, data?: object, header = origin) {
+  return fetch(origin + (data ? '/api' : '/api/session'), {
+    method:'POST', headers:{ 'Content-Type':'application/json', Origin: header },
+    body: JSON.stringify(data ?? {})
+  })
+}
+async function binding(origin: string) {
+  const { session, window } = await (await post(origin)).json()
+  return { session, window }
+}
+
+test('host, origin, session and window are mandatory and confined to this workspace', async t => {
+  const first = await start(folder(t), 0)
+  t.after(() => first.close())
+  const { url } = first
+  const forbidden = request(url, {headers:{ Host: 'bad.example' }})
+  forbidden.end()
+  assert.equal((await once(forbidden, 'response'))[0].statusCode, 403)
+  for (const origin of ['null', '', 'https://other.invalid']) {
+    assert.equal((await post(url, undefined, origin)).status, 403)
+  }
+  const credentials = await binding(url)
+  const data = { ...credentials, action: 'save', args: { path:'A.md', text:'ok', base:'absent' }, op:'write' }
+  for (const field of ['session','window']) assert.equal((await post(url,{...data,[field]:'no'})).status,403)
+  assert.equal((await post(url, { ...data, args: { ...data.args, assignment:'fake' } })).status, 400)
+  assert.equal((await post(url, { ...data, op:undefined })).status, 400)
+  assert.equal(first.workspace.store.read('A.md'), null)
+  assert.equal((await post(url,data)).status, 200)
+  assert.equal((await fetch(url + '/A.md')).status, 404)
+  const {result: actions} = await (await post(url,{ ...credentials,action:'actions',args:{} })).json()
+  assert.ok(actions.find((a:{name:string}) => a.name === 'save').requiresOperationId)
+  assert.ok(!actions.find((a:{name:string}) => a.name === 'confirm'))
+  const next = await start(folder(t), 0)
+  t.after(() => next.close())
+  assert.equal((await post(next.url,data)).status,403)
+  assert.equal(next.workspace.store.read('A.md'), null)
+})
+
+test('only the addressed window can acknowledge a command, without replay after reconnect', async t => {
+  const app = await start(folder(t), 0)
+  t.after(() => app.close())
+  const key = await binding(app.url)
+  const endpoint = app.url.replace('http:', 'ws:') + '/events?' + new URLSearchParams(key)
+  for (const [url, origin] of [[endpoint, 'null'], [endpoint+'x', app.url]]) {
+    const bad = new WebSocket(url, {origin})
+    await assert.rejects(once(bad, 'open'), /socket hang up|ECONNRESET/)
+  }
+  const ws = new WebSocket(endpoint, {origin:app.url})
+  const receive = async () => JSON.parse((await once(ws,'message'))[0].toString())
+  assert.equal((await receive()).type, 'refresh')
+  ws.send(JSON.stringify({type:'state', state:{revision:1,files:false}}))
+  const roundtrip = once(ws,'pong')
+  ws.ping()
+  await roundtrip
+  assert.deepEqual(await app.execute(key.window, 'inspect', {}), {revision:1,files:false})
+  const command = {revision:1,action:'files',args:{show:true}}
+  await assert.rejects(app.execute(key.window,'command',{...command, revision:0}), /changed/)
+  await assert.rejects(app.execute((await binding(app.url)).window, 'command', command), /unavailable/)
+  const run = app.execute(key.window,'command',command)
+  const event = await receive()
+  assert.equal(event.type,'command')
+  ws.send(JSON.stringify({type:'ack',id:'stale',state:{revision:2,files:false}}))
+  ws.send(JSON.stringify({type:'ack',id:event.id,state:{revision:2,files:true}}))
+  assert.deepEqual(await run, {revision:2,files:true})
+  const interrupted = assert.rejects(app.execute(key.window,'command',{...command, revision:2}), /disconnected/)
+  await receive()
+  ws.close()
+  await interrupted
+  const replacement = new WebSocket(endpoint,{origin:app.url})
+  assert.equal(JSON.parse((await once(replacement,'message'))[0].toString()).type,'refresh')
+  await assert.rejects(app.execute(key.window, 'inspect', {}), /unavailable/)
+  replacement.close()
+})
+
+test('a committed operation survives a lost reply and restart, with current undo state', t => {
+  const root = folder(t), actor = {window:'me'}
+  const args = {path:'A.md',base:'absent',text:'intro'}
+  const first = new Workspace(root)
+  first.execute('save',args,'op',actor)
+  const app = new Workspace(root)
+  const replay = () => app.execute('save',args,'op',actor) as {change:Row}
+  const {change} = replay()
+  assert.equal(app.history.rows().length,1)
+  assert.equal(change.origin,'You')
+  assert.throws(() => app.execute('save',{...args,text:'different'},'op',actor), /reused/)
+  assert.throws(() => app.execute('save',args,'op2',actor), /Stale/)
+  const {token} = app.execute('undo',{id:change.id},'reverse',actor) as {token:string}
+  app.execute('confirm',{token},undefined,actor)
+  assert.equal(replay().change.state,'Undone')
+  assert.equal(app.store.read('A.md'),null)
+})
+
+test('deletion and redo require a fresh exact user decision, even for nested and empty folders', t => {
+  const root = folder(t), actor = {window:'me'}
+  const app = new Workspace(root)
+  const execute = (action:string,args:object,op?:string) => app.execute(action,args,op,actor)
+  execute('mkdir',{path:'folder/empty'},'empty')
+  execute('save',{path:'folder/A.md',base:'absent',text:'first'},'first')
+  const ask = () => execute('delete',{path:'folder',base:'dir'},'delete') as {token:string,targets:unknown[]}
+  const confirm = (token:string) => execute('confirm',{token}) as {change:Row}
+  const preview = ask()
+  assert.equal(preview.targets.length,3)
+  for (const wrong of [{window:'other'}, {window:'me',assignment:'agent'}])
+    assert.throws(() => app.execute('confirm',{token:preview.token},undefined,wrong), /unavailable/)
+  writeFileSync(join(root,'folder/A.md'),'outside')
+  assert.throws(() => confirm(preview.token),/changed/)
+  assert.ok(existsSync(join(root,'folder/empty')))
+  const {change} = confirm(ask().token)
+  assert.ok(!existsSync(join(root,'folder')))
+  execute('undo',{id:change.id},'undo')
+  assert.equal(app.store.read('folder/empty'),'dir')
+  assert.equal(String(app.store.read('folder/A.md')),'outside')
+  const pending = execute('redo',{id:change.id},'redo') as {token:string}
+  assert.ok(existsSync(join(root,'folder')))
+  assert.throws(() => confirm(preview.token))
+  confirm(pending.token)
+  assert.ok(!existsSync(join(root,'folder')))
+})
+
+test('record paths, aliases and symlinks are inaccessible through text and binary actions', t => {
+  const root = folder(t)
+  const app = new Workspace(root)
+  symlinkSync(tmpdir(),join(root,'link'))
+  for (const path of ['.git/HEAD','.space/changes/x.md','.space/pending/write.md','.space/chats/x.md',
+    '.space/assignments/x.md','.space/tabs.md','.space/../x.md','/x.md','./x.md','link/x.md']) {
+    for (const [action,args] of Object.entries({
+      save:{path,base:'absent',text:'x'}, resource:{path,base:'absent'}, read:{path}
+    })) assert.throws(() => app.execute(action,args,'test',{window:'me'}))
+  }
+  assert.equal(app.history.rows().length,0)
+})
+
+test('group retry resumes the recorded set, preserving unrelated changes and individual undos', t => {
+  const root = folder(t), actor = {window:'me'}, assignment = 'organize'
+  for (const path of ['A.md','B.md','C.md']) writeFileSync(join(root,path),'Before\n')
+  let app = new Workspace(root)
+  const ids = ['A.md','B.md','C.md'].map(path => {
+    const args = {path,base:app.store.revision(path),text:'After\n'}
+    const saved = app.execute('save',args,path,{...actor,assignment}) as {change:Row}
+    return saved.change.id
+  })
+  app.execute('undo',{id:ids[0]},'separate',actor)
+  app.notify = () => { throw Error('Disconnect') }
+  assert.throws(() => app.execute('undoGroup',{assignment},'batch',actor),/Disconnect/)
+  app = new Workspace(root)
+  assert.deepEqual(app.history.members(assignment,true),ids.slice(2))
+  app.execute('undoGroup',{assignment},'batch',actor)
+  assert.deepEqual(app.history.members(assignment,true),ids.slice(1))
+  writeFileSync(join(root,'C.md'),'Before\nLater\n')
+  app.poll()
+  app.execute('redoGroup',{assignment},'restore',actor)
+  app.execute('undoGroup',{assignment},'batch',actor)
+  app.execute('redoGroup',{assignment},'restore',actor)
+  assert.equal(app.store.read('A.md')?.toString(),'Before\n')
+  assert.equal(app.store.read('B.md')?.toString(),'After\n')
+  assert.equal(app.store.read('C.md')?.toString(),'After\nLater\n')
+})

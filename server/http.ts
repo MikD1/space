@@ -31,7 +31,15 @@ async function body(req: IncomingMessage) {
 }
 
 type WindowRequest = Extract<Request, {action:'command'|'inspect'}>
+class WindowChanged extends Error {
+  state: WindowState
+  constructor(message: string, state: WindowState) {
+    super(message)
+    this.state = state
+  }
+}
 type Client = {
+  updated: number
   socket?: WebSocket
   state?: WindowState
   pending?: { id: string, resolve: (value: WindowState) => void, reject: (error: Error) => void }
@@ -41,7 +49,7 @@ async function dispatch(client: Client, request: WindowRequest) {
   if (client.socket?.readyState !== WebSocket.OPEN || !client.state) throw Error('Window unavailable')
   if (request.action === 'inspect') return client.state
   if (client.pending || client.state.revision !== request.args.revision)
-    throw Error('Window changed. Inspect it again.')
+    throw new WindowChanged('Window changed. Inspect it again.', client.state)
   if (request.args.action === 'open') checkPath(request.args.args.path)
   const socket = client.socket
   const id = randomUUID()
@@ -63,6 +71,7 @@ function connect(client: Client, socket: WebSocket) {
   socket.on('error', () => socket.terminate())
   socket.on('close', () => {
     if (client.socket !== socket) return
+    client.updated = Date.now()
     delete client.socket
     delete client.state
     client.pending?.reject(Error('Window disconnected'))
@@ -73,7 +82,7 @@ function connect(client: Client, socket: WebSocket) {
       if (event.type === 'ack' && client.pending?.id !== event.id) return
       if (!client.state || client.state.revision <= event.state.revision) client.state = event.state
       if (event.type === 'ack') {
-        if (event.error) client.pending?.reject(Error(event.error))
+        if (event.error) client.pending?.reject(new WindowChanged(event.error, client.state))
         else client.pending?.resolve(client.state)
       }
     } catch { socket.close(1008) }
@@ -119,7 +128,7 @@ export async function start(root: string, port = 4317) {
       const input = await body(req)
       if (url === '/api/session') {
         const window = randomUUID()
-        clients.set(window, {})
+        clients.set(window, {updated: Date.now()})
         return json(sessionSchema.parse({ session, window, root: identity, name: basename(workspace.store.root) }))
       }
       const parsed = envelope.safeParse(input)
@@ -127,10 +136,14 @@ export async function start(root: string, port = 4317) {
       const data = parsed.data
       const client = clients.get(data.window)
       if (!client || data.session !== session) return json({ error:'Session expired. Reload Space.' }, 403)
+      client.updated = Date.now()
       const result = await execute(data.window, data.action, data.args, data.op)
       json({ result })
     } catch (error) {
-      if (!res.headersSent) json({ error: error instanceof Error ? error.message : 'Request failed' }, 400)
+      if (!res.headersSent) json({
+        error: error instanceof Error ? error.message : 'Request failed',
+        state: error instanceof WindowChanged ? error.state : undefined
+      }, 400)
     }
   })
 
@@ -161,7 +174,11 @@ export async function start(root: string, port = 4317) {
   const address = server.address()
   if (!address || typeof address === 'string') throw Error('Port unavailable')
   port = address.port
-  const timer = setInterval(() => workspace.poll(), 1200)
+  const timer = setInterval(() => {
+    for (const [id, client] of clients)
+      if (!client.socket && Date.now() - client.updated > 600_000) clients.delete(id)
+    workspace.poll()
+  }, 1200)
   return {
     url: 'http://127.0.0.1:' + port, workspace, execute,
     async close() {

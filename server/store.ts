@@ -35,7 +35,11 @@ function check(condition: unknown, why: string): asserts condition {
 }
 
 function ordinary(path: string) {
-  check(!privateFile.test(path), 'Protected workspace record')
+  const lower = path.toLowerCase()
+  check(!(lower.startsWith('.space/') && !path.startsWith('.space/'))
+    && !(/^\.space\/(chats|assignments|settings\.md)(\/|$)/.test(lower) &&
+      !/^\.space\/(chats|assignments|settings\.md)(\/|$)/.test(path))
+    && !privateFile.test(lower), 'Protected workspace record')
 }
 
 function flushDir(path: string) {
@@ -59,8 +63,11 @@ export class Store {
   constructor(root: string, fault?: (point: string) => void) {
     check(root?.trim(), 'Supply an existing workspace path')
     this.root = realpathSync(resolve(root))
-    this.fault = fault
     check(stat(this.root)?.isDirectory(), 'Not a workspace directory: ' + root)
+    check(!/\/(?:\.git|\.space\/(?:changes|pending))(?:\/|$)/i.test(this.root), 'Protected workspace root: ' + root)
+    check(!(stat(join(this.root, 'HEAD')) && stat(join(this.root, 'objects')) && stat(join(this.root, 'refs'))),
+      'Cannot use a bare repository as a workspace: ' + root)
+    this.fault = fault
     accessSync(this.root, constants.R_OK | constants.W_OK | constants.X_OK)
     const git = stat(join(this.root, '.git'))
     check(!git || git.isDirectory(), 'Expected a repository directory at ' + this.root + '/.git')
@@ -182,7 +189,7 @@ export class Store {
       try { names = readdirSync(folder) } catch { return }
       for (const name of names) {
         const path = relative ? relative + '/' + name : name
-        if (name.toLowerCase() === '.git' || privateFile.test(path) || /[\\\x00-\x1f]/.test(name)) continue
+        if (name.toLowerCase() === '.git' || privateFile.test(path.toLowerCase()) || /[\\\x00-\x1f]/.test(name)) continue
         try {
           const s = lstatSync(join(folder, name), { bigint: true })
           if (s.isDirectory()) {
@@ -309,14 +316,19 @@ export class Store {
     const next = this.scan()
     const paths = new Set([...this.observed.keys(), ...next.keys()])
     const changed = [...paths].filter(path => this.observed.get(path) !== next.get(path))
-    this.observed = next
-    if (this.blocked) return !!changed.length
+    if (this.blocked) {
+      this.observed = next
+      return !!changed.length
+    }
     const previous = this.tip
     const warning = this.warning
     try {
       check(this.symbolic() === this.branch, 'Branch changed. Restart Space on the selected branch.')
       this.tip = this.head()
       if (changed.length) this.capture('Space external', changed)
+      // Retry the same observation on a transient Git failure. Advancing
+      // earlier would lose the version as soon as the index lock is gone.
+      this.observed = next
       this.warning = ''
     } catch (e) {
       this.warning = message(e)
@@ -494,6 +506,7 @@ export class Store {
     const fd = openSync(lock, 'wx', 0o600)
     closeSync(fd)
     const temp = index + '.' + randomUUID()
+    let locked = true
     try {
       if (stat(index)) {
         check(stat(index)?.isFile(), 'Invalid Git index')
@@ -513,12 +526,13 @@ export class Store {
         this.update(temp, update)
         writeFileSync(lock, readFileSync(temp), { flush: true })
         renameSync(lock, index)
+        locked = false
         flushDir(dirname(index))
       }
       check(!conflicts.length, 'Intervening staging at ' + conflicts.join(', '))
     } finally {
       if (stat(temp)) unlinkSync(temp)
-      if (stat(lock)) unlinkSync(lock)
+      if (locked) unlinkSync(lock)
     }
   }
 
@@ -528,11 +542,17 @@ export class Store {
     check(Buffer.isBuffer(raw), 'Invalid pending record')
     const journal: Journal = JSON.parse(raw.toString())
     const { branch, old, candidate, rows } = journal
-    check(branch === this.branch && /^[a-f0-9]{40,64}$/.test(candidate)
+    check(branch === this.branch && this.symbolic() === branch && /^[a-f0-9]{40,64}$/.test(candidate)
       && this.text(['show', '-s', '--format=%P', candidate]) === old,
     'Recovery conflict: unexpected branch or candidate')
-    const published = this.text(['rev-list', '--count', candidate, '--not', 'HEAD']) === '0'
-    check(published || this.tip === old, 'Recovery conflict: Git tip changed')
+    const actual = this.head()
+    const published = !!actual && this.text(['rev-list', '--count', candidate, '--not', 'HEAD']) === '0'
+    check(published || actual === old, 'Recovery conflict: Git tip changed')
+    if (published && actual !== candidate) {
+      const current = this.treeAt(actual)
+      check(rows.every(row => (current.get(row.path) ?? absent) === tracked(row.after)),
+        'Recovery conflict: newer changes to pending paths')
+    }
     const before = this.treeAt(old)
     const after = this.treeAt(candidate)
     for (const row of rows) {
@@ -558,5 +578,6 @@ export class Store {
     }
     check(!conflicts.length, 'Recovery conflict at ' + conflicts.join(', ') + '. Preserved outside changes and ' + pending)
     this.clear()
+    this.tip = actual
   }
 }
