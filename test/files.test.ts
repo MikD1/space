@@ -150,3 +150,16 @@ test('protected destinations and hidden links inside a folder block all replacem
   assert.equal(String(w.read('Index.md')),'[[A/X]]')
   assert.equal(w.snapshot().history.length,0)
 })
+
+test('undo preserves an unrelated unresolved target while repairing references added later', t => {
+  const w = setup(t, {
+    'Old.md':'# Old', 'Refs.md':'[[Old]] and [[New]]\n', 'Original.md':'[[New]]'
+  })
+  const {id} = w.move('Old.md','New.md')
+  w.save('Refs.md','Prefix\n[[New]] and [[New]]\nAnother [[New]]')
+  w.commit('undo',{id})
+  assert.equal(String(w.read('Refs.md')),'Prefix\n[[Old]] and [[New]]\nAnother [[Old]]')
+  assert.equal(String(w.read('Original.md')),'[[New]]')
+  w.commit('redo',{id})
+  assert.equal(String(w.read('Refs.md')),'Prefix\n[[New]] and [[New]]\nAnother [[New]]')
+})

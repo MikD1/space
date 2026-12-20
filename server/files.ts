@@ -1,6 +1,7 @@
 import { basename, dirname } from 'node:path'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
+import { diffChars } from 'diff'
 import type { Entry, Edit, Move } from '../shared/model.ts'
 import { parseMarkdown, destination, patch, firstHeading } from '../shared/markdown.ts'
 import { rev, type Store } from './store.ts'
@@ -80,18 +81,54 @@ type ReferenceHandler = {
 // while keeping free text (for example a quoted passage) byte-for-byte intact.
 export const referenceHandlers: ReferenceHandler[] = []
 
-function rewrite(path: string, text: string, targets: Map<string,string>, existing: Set<string>) {
+type MoveVersions = (source: string, target: string) => {previous: string, current: string} | undefined
+
+// An unresolved link can start resolving when another file moves into its path.
+// Undo leaves that original occurrence alone. Map unchanged destination tokens
+// through later prose edits, so a link added after the move can still follow it.
+function unchangedLinks(versions: MoveVersions, path: string, target: string, text: string) {
+  const saved = versions(path,target)
+  const untouched = new Set<number>()
+  if (!saved) return untouched
+  const { previous, current } = saved
+  const a = parseMarkdown(previous,target).links, b = parseMarkdown(current,path).links
+  if (a.length !== b.length) return untouched
+  const retained = diffChars(current,text,{maxEditLength:4096})
+  if (!retained) return untouched
+  let before = 0, after = 0, index = 0
+  for (const part of retained) {
+    if (!part.removed && !part.added) {
+      while (index < b.length && b[index].from < before + part.value.length) {
+        const old = a[index], link = b[index++]
+        if (link.from < before || link.to > before + part.value.length || old.kind !== link.kind) continue
+        if (previous.slice(old.from,old.to) === current.slice(link.from,link.to))
+          untouched.add(link.from + after - before)
+      }
+    }
+    if (!part.added) before += part.value.length
+    if (!part.removed) after += part.value.length
+  }
+  return untouched
+}
+
+function rewrite(path: string, text: string, targets: Map<string,string>, existing: Set<string>,
+  versions?: MoveVersions) {
   const handler = referenceHandlers.find(handler => handler.accepts(path))
   if (handler) return handler.repair(path,text,targets)
   const source = targets.get(path) ?? path
   const references: string[] = []
   const replacements = []
+  let untouched: Set<number> | undefined
   for (const link of parseMarkdown(text, path).links) {
     if (!existing.has(link.path)) continue
     references.push(link.path)
     const target = targets.get(link.path) ?? link.path
     if (target === link.path && (link.kind === 'wiki' || dirname(source) === dirname(path))) continue
     if (link.kind !== 'wiki' && destination(link, path, link.path) === destination(link, source, target)) continue
+    if (versions) {
+      untouched ??= unchangedLinks(versions,path,source,text)
+      if (untouched.has(link.from)) continue
+    }
     replacements.push({ from: link.from, to: link.to, insert: destination(link, source, target) })
   }
   return { references, text: patch(text, replacements) }
@@ -119,7 +156,8 @@ export function references(store: Store, targets: Set<string>, outside = true) {
   return incoming
 }
 
-export function planMove(store: Store, from: string, to: string, text?: string, base?: string) {
+export function planMove(store: Store, from: string, to: string, text?: string, base?: string,
+  versions?: MoveVersions) {
   checkPath(from)
   checkPath(to)
   const tree = store.tree()
@@ -157,7 +195,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
           { from: heading.from, to: heading.to, insert: stem(target) }
         ])
       }
-      body = rewrite(path,body,targets,existing).text
+      body = rewrite(path,body,targets,existing,versions).text
       data = Buffer.from(body)
     }
     if (target) {

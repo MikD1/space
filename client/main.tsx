@@ -1,102 +1,23 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ChevronDown, ChevronRight, File, FilePlus2, FileText, Folder, FolderPlus,
-  History, MessageSquare, PanelLeftClose, PanelLeftOpen, PanelRightClose,
-  Plus, Save, X, type LucideIcon
+  ArrowLeft, ArrowRight, BookOpen, FileText, History, MessageSquare, PanelLeftOpen,
+  PanelRightClose, Pencil, Plus, Save, X
 } from 'lucide-react'
-import type { Entry, Row } from '../shared/model.ts'
+import type { Row } from '../shared/model.ts'
 import { SpaceWindow, narrow, notePath, regular, title } from './window.ts'
+import { Files, Icon, start, closePanel } from './files.tsx'
+import { HistoryView } from './history.tsx'
+import { Editor } from './editor.tsx'
 import './style.css'
 
 const app = new SpaceWindow()
-
-function Icon({label, icon: Glyph, click, disabled}: {
-  label: string, icon: LucideIcon, click: () => void, disabled?: boolean
-}) {
-  return <button className="square" title={label} aria-label={label} onClick={click} disabled={disabled}>
-    <Glyph aria-hidden/>
-  </button>
-}
-
-function start(kind: 'folder' | 'note') {
-  app.creating = kind
-  app.error = ''
-  app.panel('files', true)
-}
-
-function Tree({files, parent = ''}: {files: Map<string, Entry[]>, parent?: string}) {
-  const [expanded, setExpanded] = useState(new Set<string>())
-  return files.get(parent)?.map(({path, dir}) => {
-    const open = expanded.has(path)
-    const note = !dir && notePath(path)
-    const click = () => {
-      if (!dir) app.run(() => app.open(path))
-      else {
-        const next = new Set(expanded)
-        if (open) next.delete(path)
-        else next.add(path)
-        setExpanded(next)
-      }
-    }
-    return <div key={path}>
-      <button onClick={click} title={path} disabled={!dir && !note}
-        aria-current={app.draft?.path === path ? 'page' : undefined}
-        aria-expanded={dir ? open : undefined}>
-        {dir ? <>{open ? <ChevronDown/> : <ChevronRight/>}<Folder/></> : note ? <FileText/> : <File/>}
-        <span className="ellipsis">{note ? title(path) : path.split('/').at(-1)}</span>
-      </button>
-      {open && <div style={{paddingLeft: 15}}><Tree files={files} parent={path}/></div>}
-    </div>
-  })
-}
-
-function closePanel(name: 'chat' | 'files') {
-  app.panel(name, false)
-  document.querySelector<HTMLElement>('main textarea, main .welcome button')?.focus()
-}
-
-function Files({entries}: {entries: Entry[]}) {
-  const folders = new Map<string, Entry[]>()
-  for (const item of entries) {
-    const parent = item.path.split('/').slice(0, -1).join('/')
-    if (!folders.has(parent)) folders.set(parent, [])
-    folders.get(parent)!.push(item)
-  }
-  for (const group of folders.values()) {
-    group.sort((a, b) => Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path, 'en'))
-  }
-  return <aside aria-label="Files" className="panel files">
-    <header className="toolbar">
-      <strong>Files</strong>
-      <Icon label="New note at root" icon={FilePlus2} click={() => start('note')}/>
-      <Icon label="New folder" icon={FolderPlus} click={() => start('folder')}/>
-      <Icon label="Hide Files" icon={PanelLeftClose} click={() => closePanel('files')}/>
-    </header>
-    <div className="tree scroll">
-      {app.creating && <form key={app.creating} onSubmit={event => {
-        event.preventDefault()
-        const name = new FormData(event.currentTarget).get('name') as string
-        app.run(() => app.create(name))
-      }}>
-        <input autoFocus aria-label={app.creating === 'note' ? 'Note name' : 'Folder name'} name="name"
-          placeholder={'New ' + app.creating} required autoComplete="off"
-          onKeyDown={e => {
-            if (e.key === 'Escape') { app.creating = undefined; app.error = ''; app.changed() }
-          }}/>
-        {app.error && <div role="alert">{app.error}</div>}
-      </form>}
-      {!app.creating && !entries.length && app.link.connected && <div className="empty">No files yet</div>}
-      <Tree files={folders}/>
-    </div>
-    <footer><Folder/><strong className="ellipsis">{app.link.session?.name}</strong></footer>
-  </aside>
-}
 
 function Modal({name, children}: {name: string, children: ReactNode}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current!.showModal() }, [])
   return <dialog ref={ref} aria-label={name} onClose={() => {
+    app.confirmation?.answer(false)
     app.dialog = undefined
     app.changed()
   }}>
@@ -109,6 +30,53 @@ function Modal({name, children}: {name: string, children: ReactNode}) {
   </dialog>
 }
 
+function Confirm() {
+  const {targets, references, answer} = app.confirmation!
+  const root = targets.reduce((a,b) => a.path.length <= b.path.length ? a : b)
+  const folders = targets.filter(t => t.dir && t !== root).length
+  const notes = targets.filter(t => !t.dir && notePath(t.path)).length
+  const others = targets.filter(t => !t.dir && !notePath(t.path)).length
+  return <Modal name="Confirm deletion">
+    <strong>Delete {root.path}?</strong>
+    {(root.dir || targets.length > 1) && <details>
+      <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
+      <ul>{targets.map(t => <li key={t.path}>{t.path}</li>)}</ul>
+    </details>}
+    {references.length ? <>
+      <p>Links from these notes will stop working</p>
+      <ul>{references.map(path => <li key={path}>{path}</li>)}</ul>
+    </> : <p>No incoming references found.</p>}
+    <footer>
+      <button onClick={() => answer(false)}>Cancel</button>
+      <button className="danger" onClick={() => answer(true)}>Delete</button>
+    </footer>
+  </Modal>
+}
+
+function Conflict() {
+  const draft = app.draft!
+  const disk = draft.conflict
+  return <Modal name="Compare">
+    <h3>On disk</h3><pre>{disk?.text ?? 'Missing file'}</pre>
+    <h3>Unsaved draft</h3><pre>{draft.text}</pre>
+    <button onClick={() => {
+      if (disk) Object.assign(draft, disk, {saved: disk.text, conflict: undefined})
+      else draft.text = draft.saved
+      app.error = ''
+      app.dialog = undefined
+      app.changed()
+      void app.link.refresh()
+    }}>Discard draft</button>
+    {disk && <button onClick={() => {
+      draft.rev = disk.rev
+      draft.saved = disk.text
+      draft.conflict = undefined
+      app.dialog = undefined
+      app.run(() => app.save())
+    }}>Save draft over disk</button>}
+  </Modal>
+}
+
 function Reversal({row}: {row: Row}) {
   return row.state === 'Kept' ? <span>Kept</span> :
     <button className="action" disabled={app.busy || !app.link.connected} onClick={() => app.reverse(row)}>
@@ -116,15 +84,100 @@ function Reversal({row}: {row: Row}) {
     </button>
 }
 
+function Divider({panel}: {panel: 'files' | 'chat'}) {
+  const label = panel === 'files' ? 'Resize Files' : 'Resize Chat'
+  const width = (x: number) => panel === 'files' ? x : innerWidth - x
+  return <div role="separator" aria-label={label} title={label} aria-orientation="vertical" tabIndex={0}
+    className="divider"
+    onDoubleClick={() => app.resize(panel, 0)}
+    onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+    onPointerMove={e => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) app.resize(panel, Math.max(1,width(e.clientX)))
+    }}
+    onKeyDown={e => {
+      if (e.key === 'Enter' || e.key === 'Home') app.resize(panel, 0)
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        app.resize(panel, width(e.currentTarget.getBoundingClientRect().x + (e.key === 'ArrowLeft' ? -16 : 16)))
+      }
+    }}/>
+}
+
+function Tabs() {
+  const key = 'application/x-space-tab'
+  const {tab, page, draft} = app
+  useEffect(() => {
+    document.querySelector('.tab[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }, [tab?.id, app.active])
+  return <>
+    <header className="toolbar">
+      {!app.files && <Icon label="Show Files" icon={PanelLeftOpen} click={() => app.panel('files', true)}/>}
+      <div className="tabstrip" role="tablist" aria-label="Documents"
+        onDragOver={e => { if (e.dataTransfer.types.includes(key)) e.preventDefault() }}
+        onDrop={e => {
+          const id = e.dataTransfer.getData(key)
+          const before = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab
+          if (id) app.run(() => app.reorder(id, before))
+        }}>
+        {app.tabs.map((item, index) => {
+          const path = item.stack[item.index].path
+          const name = title(path)
+          const selected = item === tab
+          return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
+            draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
+            <button role="tab" title={path.startsWith(':') ? name : path} aria-selected={selected}
+              onClick={() => app.run(() => app.activate(item.id))}
+              onKeyDown={e => {
+                if (e.key === 'Delete') app.run(() => app.close(item.id))
+                if (e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key)) return
+                const next = app.tabs[(index + (e.key === 'ArrowLeft' ? -1 : 1) + app.tabs.length) % app.tabs.length]
+                app.run(async () => {
+                  await app.activate(next.id)
+                  closePanelFocus()
+                })
+              }}>
+              {path === ':history' ? <History/> : <FileText/>}<span className="ellipsis">{name}</span>
+            </button>
+            <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
+          </div>
+        })}
+      </div>
+      <div className="tools">
+        <Icon label="Change history" icon={History} disabled={!app.link.connected}
+          click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
+        {!app.chat && <button title="Chat" onClick={() => app.panel('chat', true)}><MessageSquare/>Chat</button>}
+      </div>
+    </header>
+    {page && <nav className="nav">
+      <div className="arrows">
+        <Icon label="Back" icon={ArrowLeft} disabled={!tab.index} click={() => app.run(() => app.go(-1))}/>
+        <Icon label="Forward" icon={ArrowRight} disabled={!tab.stack[tab.index+1]} click={() => app.run(() => app.go(1))}/>
+      </div>
+      <span className="ellipsis">{page.path.startsWith(':') ? title(page.path) : page.path}</span>
+      {draft && <div className="tools">
+        {page.edit && <>
+          <span role="status">{draft.text !== draft.saved ? 'Unsaved' : 'Saved'}</span>
+          <Icon label="Save" icon={Save} click={() => app.run(() => app.save())} disabled={!app.link.connected}/>
+        </>}
+        <Icon label={page.edit ? 'Read note' : 'Edit Markdown'} icon={page.edit ? BookOpen : Pencil}
+          click={() => app.run(() => app.mode(!page.edit))}/>
+      </div>}
+    </nav>}
+  </>
+}
+
+function closePanelFocus() {
+  document.querySelector<HTMLElement>('main [aria-selected=true]')?.focus()
+}
+
 function Workspace() {
   useSyncExternalStore(app.subscribe, app.snapshot)
-  const {draft, data, link, toast} = app
-  const files = data.tree.filter(regular)
+  const {draft, page, data, link, toast} = app
+  const files = app.space ? data.tree : data.tree.filter(regular)
   const notes = files.filter(e => !e.dir && notePath(e.path))
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)
 
-  useEffect(() => { document.title = (draft ? title(draft.path) : workspace || 'Files') + ' · Space' }, [draft?.path, workspace])
+  useEffect(() => { document.title = (page ? title(page.path) : workspace || 'Files') + ' · Space' }, [page?.path, workspace])
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => { app.toast = undefined; app.changed() }, 7000)
@@ -132,89 +185,47 @@ function Workspace() {
   }, [toast])
 
   return <div className="window">
-    {app.files && <Files entries={files}/>}
-    {(app.files || app.chat) && <div className="backdrop" onClick={() => closePanel(app.files ? 'files' : 'chat')}/>}
+    {app.files && <><Files app={app} entries={files}/><Divider panel="files"/></>}
+    {(app.files || app.chat) && <div className="backdrop" onClick={() => closePanel(app, app.files ? 'files' : 'chat')}/>}
     <main>
-      <header className="toolbar">
-        {!app.files && <Icon label="Show Files" icon={PanelLeftOpen} click={() => app.panel('files', true)}/>}
-        <div className="tabstrip">
-          {draft && <div className="tab">
-            <FileText/><span className="ellipsis">{title(draft.path)}</span>
-            <Icon label="Close tab" icon={X} click={() => app.run(() => app.open())}/>
-          </div>}
-        </div>
-        <div className="tools">
-          <Icon label="Change history" icon={History} click={() => { app.dialog = 'history'; app.changed() }}/>
-          {!app.chat && <button title="Chat" onClick={() => app.panel('chat', true)}><MessageSquare/>Chat</button>}
-        </div>
-      </header>
+      <Tabs/>
       {link.error && <div className="banner" role="alert">{link.error}</div>}
       {data.warning && <div className="banner" role="alert">{data.warning}</div>}
-      {app.error && !app.creating && !app.dialog && <div className="banner" role="alert">{app.error}</div>}
-      {draft ? <>
-        <nav className="nav">
-          <span className="ellipsis">{draft.path}</span>
-          <div className="tools">
-            <span role="status">{app.dirty ? 'Unsaved' : 'Saved'}</span>
-            <Icon label="Save" icon={Save} click={() => app.save()} disabled={!app.dirty || app.busy || !link.connected}/>
-          </div>
-        </nav>
-        {draft.conflict !== undefined && <div role="alert" className="banner">
-          The file changed on disk.
-          <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
-        </div>}
-        <textarea className="note scroll" aria-label="Markdown" autoFocus key={draft.path}
-          placeholder="Write a note…" value={draft.text}
-          onChange={event => {
-            draft.text = draft.text.includes('\r\n') ? event.target.value.replaceAll('\n', '\r\n') : event.target.value
-            app.changed()
-          }}/>
-      </> : <section className="welcome scroll">
-        <h1>{workspace || 'Space'}</h1>
-        <button onClick={() => start('note')} disabled={!link.connected}><Plus/>New note</button>
-        <button disabled={!notes.length} onClick={() => { app.dialog = 'open'; app.changed() }}><FileText/>Open note</button>
-      </section>}
-      {notice && <div role="status" className="toast">
+      {app.error && draft?.conflict === undefined && !app.creating && !app.dialog && <div className="banner" role="alert">{app.error}</div>}
+      {draft?.conflict !== undefined && <div role="alert" className="banner">
+        The file changed on disk.
+        <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
+      </div>}
+      {page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
+        draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
+        <section className="welcome scroll">
+          <h1>{workspace || 'Space'}</h1>
+          <button onClick={() => start(app, 'note')} disabled={!link.connected}><Plus/>New note</button>
+          <button disabled={!notes.length} onClick={() => { app.dialog = 'open'; app.changed() }}><FileText/>Open note</button>
+        </section>}
+      {notice && page?.path !== ':history' && <div role="status" className="toast">
         <span className="ellipsis">{notice.paths.join(', ')}</span>
         <Reversal row={notice}/>
         <Icon label="Dismiss" icon={X} click={() => {app.toast = undefined; app.changed()}}/>
       </div>}
     </main>
-    {app.chat && <aside aria-label="Chat" className="panel chat">
-      <header className="toolbar"><strong>Chat</strong>
-        <Icon label="Hide Chat" icon={PanelRightClose} click={() => closePanel('chat')}/>
-      </header>
-      <p>Codex is not connected.</p>
-    </aside>}
+    {app.chat && <>
+      <Divider panel="chat"/>
+      <aside aria-label="Chat" className="panel chat" style={{flexBasis: app.chatWidth || undefined}}>
+        <header className="toolbar"><strong>Chat</strong>
+          <Icon label="Hide Chat" icon={PanelRightClose} click={() => closePanel(app, 'chat')}/>
+        </header>
+        <p>Codex is not connected.</p>
+      </aside>
+    </>}
     {app.dialog === 'open' && <Modal name="Open note">
-      {notes.map(e => <button key={e.path} className="option" onClick={() => app.run(() => app.open(e.path))}>
+      {notes.map(e => <button key={e.path} className="option" onClick={event => app.run(() =>
+        app.open(e.path, event.ctrlKey || event.metaKey))}>
         <FileText/><span className="ellipsis">{e.path}</span>
       </button>)}
     </Modal>}
-    {app.dialog === 'history' && <Modal name="Change history">
-      {!data.history.length && <p>No changes yet</p>}
-      {data.history.map(row => <div key={row.id} className="entry">
-        <div>{row.paths.join(', ')}<small>{row.action} · {row.origin} · {new Date(row.time).toLocaleString('en')}</small></div>
-        <Reversal row={row}/>
-      </div>)}
-    </Modal>}
-    {app.dialog === 'conflict' && draft && <Modal name="Compare">
-      <h3>On disk</h3><pre>{draft.conflict?.text ?? 'Missing file'}</pre>
-      <h3>Unsaved draft</h3><pre>{draft.text}</pre>
-      <button onClick={() => {
-        const disk = draft.conflict
-        app.draft = disk ? {...disk, saved: disk.text} : undefined
-        app.dialog = undefined
-        app.changed()
-      }}>Discard draft</button>
-      {draft.conflict && <button onClick={() => {
-        draft.rev = draft.conflict!.rev
-        draft.saved = draft.conflict!.text
-        draft.conflict = undefined
-        app.dialog = undefined
-        app.save()
-      }}>Save draft over disk</button>}
-    </Modal>}
+    {app.dialog === 'conflict' && draft && <Conflict/>}
+    {app.confirmation && <Confirm/>}
   </div>
 }
 
@@ -222,12 +233,18 @@ window.addEventListener('beforeunload', e => {
   if (app.dirty) { e.preventDefault(); e.returnValue = true }
 })
 window.addEventListener('keydown', e => {
+  if (app.dialog || app.confirmation) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    app.save()
+    app.run(() => app.save())
   }
-  if (e.key === 'Escape' && !app.dialog && !app.creating && narrow()) {
-    if (app.files || app.chat) closePanel(app.files ? 'files' : 'chat')
+  if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault()
+    const delta = e.key === 'ArrowLeft' ? -1 : 1
+    if (app.tab?.stack[app.tab.index + delta]) app.run(() => app.go(delta))
+  }
+  if (e.key === 'Escape' && !app.creating && narrow()) {
+    if (app.files || app.chat) closePanel(app, app.files ? 'files' : 'chat')
   }
 })
 

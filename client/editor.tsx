@@ -1,0 +1,418 @@
+import { Fragment, createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CalendarDays, Check, ClockArrowUp } from 'lucide-react'
+import { EditorState, Prec, Transaction } from '@codemirror/state'
+import { EditorView, keymap, placeholder } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import type { Nodes } from 'mdast'
+import type { Entry } from '../shared/model.ts'
+import {
+  addDays, changeTask, destination, firstHeading, localDate, parseMarkdown, patch,
+  type Task, type TaskEdit
+} from '../shared/markdown.ts'
+import { join, notePath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
+import './editor.css'
+
+type Props = {app: SpaceWindow, page: Page, draft: Draft}
+const imageType = /\.(png|jpe?g|gif|webp|avif|bmp)$/i
+const dragType = 'application/x-space-path'
+
+const accepted = new WeakMap<Draft, {saved: string, heading: ReturnType<typeof firstHeading>}>()
+
+export function pendingHeading(draft: Draft, tree: Entry[]) {
+  const {saved, text, path} = draft
+  if (saved === text) return
+  if (accepted.get(draft)?.saved !== saved) accepted.set(draft, {saved, heading: firstHeading(saved)})
+  const before = accepted.get(draft)!.heading
+  if (!before || before.text !== title(path)) return
+  if (text.startsWith(saved.slice(0, before.lineTo)) && !/[^\r\n]/.test(text[before.lineTo] ?? '')) return
+  const after = firstHeading(text)
+  if (!after || after.text === before.text) return
+  const name = after.text
+  const next = join(parent(path), name + '.md')
+  let error = ''
+  if (!name.trim()) error = 'Enter a name for this note.'
+  else if (/^\.|[\\/:*?"<>|\x00-\x1f]/.test(name)) error = 'A name cannot begin with a dot or contain \\ / : * ? " < > |.'
+  else if (!notePath(next)) error = 'The .view.md extension is reserved for views.'
+  else if (tree.some(entry => entry.path !== path && entry.path.toLowerCase() === next.toLowerCase())) {
+    error = 'That name is already in use.'
+  }
+  const restored = patch(text, [{from: after.lineFrom, to: after.lineTo, insert: saved.slice(before.lineFrom, before.lineTo)}])
+  return {restored, error, after}
+}
+
+// CodeMirror counts one character per line break. Only translate edited ranges,
+// so a mixed LF/CRLF file keeps the original endings on all untouched lines.
+function offsets(text: string) {
+  const crlf = Array.from(text.matchAll(/\r\n/g), match => match.index)
+  const newline = /\r\n?|\n/.exec(text)?.[0] ?? '\n'
+  return {
+    text, newline,
+    source(position: number) {
+      for (const index of crlf) {
+        if (index >= position) break
+        position++
+      }
+      return position
+    },
+    editor(position: number) {
+      position = Math.min(text.length, position)
+      return position - crlf.filter(index => index < position).length
+    }
+  }
+}
+
+function suggest(app: SpaceWindow, context: CompletionContext) {
+  const match = context.matchBefore(/\[\[[^\[\]\r\n]*$/)
+  if (!match) return null
+  const query = match.text.slice(2).toLowerCase()
+  const options = app.data.tree.filter(entry => !entry.dir && notePath(entry.path)
+    && entry.path.slice(0, -3).toLowerCase().includes(query))
+    .map(({path}) => ({
+      label: title(path), detail: parent(path) || '/', type: 'text', apply: path.slice(0, -3) + ']]'
+    }))
+  const trailing = context.state.sliceDoc(context.pos, context.pos + 2).match(/^\]{0,2}/)![0]
+  return {from: match.from + 2, to: context.pos + trailing.length, options, filter: false}
+}
+
+function base64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve(String(reader.result).split(',')[1])
+    reader.readAsDataURL(file)
+  })
+}
+
+function insertImage(app: SpaceWindow, view: EditorView, event: ClipboardEvent | DragEvent) {
+  const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+  if (!data) return false
+  const path = data.getData(dragType)
+  const file = [...data.files].find(item => imageType.test(item.name))
+  if (!path && !file && !data.files.length) return false
+  const page = app.page!
+  if ('clientX' in event) {
+    const anchor = view.posAtCoords({x: event.clientX, y: event.clientY}, false)
+    view.dispatch({selection: {anchor}})
+  }
+  app.run(async () => {
+    let target = path
+    if (path) {
+      if (!imageType.test(path) || !app.data.tree.some(e => !e.dir && e.path === path)) throw Error('Drop an image from Files.')
+    } else {
+      if (!file) throw Error('Choose a PNG, JPEG, GIF, WebP, AVIF or BMP image.')
+      const extension = file.name.match(imageType)![0]
+      const stem = file.name.slice(0, -extension.length).replace(/[\\/:*?"<>|]/g, '-').replace(/^\.+/, '') || 'image'
+      const names = new Set(app.data.tree.map(e => e.path.toLowerCase()))
+      target = join(parent(page.path), stem + extension)
+      for (let count = 2; names.has(target.toLowerCase()); count++) {
+        target = join(parent(page.path), stem + ' ' + count + extension)
+      }
+      await app.mutate('upload', {path: target, base64: await base64(file)})
+    }
+    if (page !== app.page || !view.dom.isConnected) throw Error('Reopen the note and drag the image from Files.')
+    const alt = target.split('/').at(-1)!.replace(imageType, '').replace(/[\[\]\\]/g, '\\$&')
+    const url = destination({kind: 'image'}, page.path, target)
+    view.dispatch(view.state.replaceSelection('![' + alt + '](' + url + ')'))
+    view.focus()
+    await app.save()
+  })
+  return true
+}
+
+function Source({app, page, draft}: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const sync = useRef<() => void>(() => {})
+
+  useLayoutEffect(() => {
+    let buffer = offsets(draft.text)
+    const [anchor, head] = page.selection ?? [0, 0]
+    const flush = () => {
+      if (app.page === page && draft.text !== draft.saved) app.run(() => app.save())
+    }
+    const blocked = () => Boolean(draft.headingPending && pendingHeading(draft, app.data.tree)?.error)
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: draft.text,
+        selection: {anchor: buffer.editor(anchor), head: buffer.editor(head)},
+        extensions: [
+          EditorView.contentAttributes.of({'aria-label': 'Markdown', spellcheck: 'false', autocapitalize: 'off'}),
+          EditorView.lineWrapping, placeholder('Start writing…'), history(),
+          markdown({base: markdownLanguage, completeHTMLTags: false, pasteURLAsLink: false}),
+          syntaxHighlighting(defaultHighlightStyle),
+          autocompletion({override: [context => suggest(app, context)], activateOnTypingDelay: 50, icons: false}),
+          Prec.highest(EditorView.domEventHandlers({
+            paste: (event, view) => insertImage(app, view, event),
+            drop: (event, view) => insertImage(app, view, event),
+            dragover(event) {
+              if (event.dataTransfer?.types.some(type => type === dragType || type === 'Files')) {
+                event.dataTransfer.dropEffect = 'copy'
+                return true
+              }
+              return false
+            },
+            blur() { flush() },
+            beforeinput(event) {
+              return /^(insertLineBreak|insertParagraph)$/.test(event.inputType) && blocked()
+            },
+            keydown(event) {
+              if (event.isComposing || !draft.headingPending) return false
+              if (event.key === 'Enter' || event.key === 'Tab') return blocked()
+              if (event.key !== 'Escape') return false
+              const pending = pendingHeading(draft, app.data.tree)
+              if (!pending) return false
+              event.stopPropagation()
+              draft.headingPending = false
+              app.edit(pending.restored)
+              return true
+            }
+          })),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          EditorView.updateListener.of(update => {
+            if ((!update.docChanged && !update.selectionSet) || app.page !== page) return
+            const external = update.transactions.some(t => t.isUserEvent('sync'))
+            if (update.docChanged && !external) {
+              const edits: {from: number, to: number, insert: string}[] = []
+              update.changes.iterChanges((from, to, _a, _b, inserted) => edits.push({
+                from: buffer.source(from), to: buffer.source(to), insert: inserted.sliceString(0, undefined, buffer.newline)
+              }))
+              buffer = offsets(patch(buffer.text, edits))
+              draft.text = buffer.text
+            }
+            const {anchor, head} = update.state.selection.main
+            const caret = buffer.source(head)
+            page.selection = [buffer.source(anchor), caret]
+            if (external) return
+            const heading = pendingHeading(draft, app.data.tree)
+            draft.headingPending = !!heading && (update.view.composing ||
+              caret >= heading.after.lineFrom && caret <= heading.after.lineTo)
+            if (update.docChanged) app.edit(buffer.text)
+            else app.changed()
+            if (heading && !draft.headingPending) flush()
+          })
+        ]
+      })
+    })
+    view.scrollDOM.scrollTop = page.scroll
+    view.scrollDOM.addEventListener('scroll', () => { page.scroll = view.scrollDOM.scrollTop })
+    view.focus()
+    if (page.selection && !page.scroll) view.dispatch({scrollIntoView: true})
+    sync.current = () => {
+      if (draft.text !== buffer.text) {
+        const previous = view.state.doc.toString()
+        buffer = offsets(draft.text)
+        const next = draft.text.replace(/\r\n?/g, '\n')
+        let from = 0, tail = 0
+        while (from < previous.length && previous[from] === next[from]) from++
+        while (tail < Math.min(previous.length, next.length) - from &&
+          previous.at(-1 - tail) === next.at(-1 - tail)) tail++
+        view.dispatch({
+          changes: {from, to: previous.length - tail, insert: next.slice(from, next.length - tail)},
+          annotations: [Transaction.userEvent.of('sync'), Transaction.addToHistory.of(false)]
+        })
+      }
+      view.contentDOM.setAttribute('aria-invalid', String(blocked()))
+    }
+    return () => view.destroy()
+  }, [app, page, draft])
+  useLayoutEffect(() => sync.current())
+  const error = draft.headingPending && pendingHeading(draft, app.data.tree)?.error
+  return <>
+    {error && <div role="alert" className="banner">{error} Press Escape to restore the previous heading.</div>}
+    <div className="source" ref={host}/>
+  </>
+}
+
+function Image({app, file, alt}: {app: SpaceWindow, file: Entry, alt: string}) {
+  const [src, setSrc] = useState('')
+  const {path, rev} = file
+  useEffect(() => {
+    let active = true
+    const format = path.match(imageType)![1].toLowerCase().replace(/^jpg$/, 'jpeg')
+    app.link.call<{base64: string}>('resource', {path, base: rev}).then(data => {
+      if (active) setSrc('data:image/' + format + ';base64,' + data.base64)
+    }).catch(() => { if (active) setSrc('') })
+    return () => { active = false }
+  }, [app, path, rev, app.link.connected])
+  return src ? <img src={src} alt={alt}/> : <span>{alt || path}</span>
+}
+
+export function dateLabel(date: string, today = localDate()) {
+  if (date === today) return 'Today'
+  if (date === addDays(today)) return 'Tomorrow'
+  return new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
+    day: 'numeric', month: 'short', year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
+  })
+}
+
+export function DateControls({task, change}: {task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const {due, done} = task
+  const today = localDate()
+  function apply(due: string | null) {
+    dialog.current!.close()
+    change({due})
+  }
+  return <div className="calendar">
+    <button className={'calendar-day' + (!due ? ' empty-date' : due < today ? ' late' : due === today ? ' today' : '')}
+      title={due ?? 'Set due date'} aria-label={due ? 'Change due date' : 'Set due date'}
+      onClick={() => dialog.current!.showModal()}>
+      <CalendarDays/>{due && dateLabel(due, today)}
+    </button>
+    {!done && due && <button className="square" title="Postpone one day" aria-label="Postpone one day"
+      onClick={() => change({postpone: true})}><ClockArrowUp/></button>}
+    <dialog ref={dialog} aria-label="Set due date" onClick={e => {
+      if (e.target === dialog.current) dialog.current!.close()
+    }}>
+      <form onSubmit={e => {
+        e.preventDefault()
+        apply(String(new FormData(e.currentTarget).get('date')))
+      }}>
+        <button type="button" onClick={() => apply(today)}>Today</button>
+        <button type="button" onClick={() => apply(addDays(today))}>Tomorrow</button>
+        {due && <button type="button" onClick={() => apply(null)}>Remove date</button>}
+        <footer>
+          <input required type="date" name="date" aria-label="Due date" key={due} defaultValue={due ?? today}
+            min="0001-01-01" max="9999-12-31"/>
+          <button type="submit" className="square" aria-label="Apply date" title="Apply date"><Check/></button>
+        </footer>
+        <button type="button" onClick={() => dialog.current!.close()}>Cancel</button>
+      </form>
+    </dialog>
+  </div>
+}
+
+function point(node: Node | null, offset: number, container: HTMLElement) {
+  const span = node?.parentElement?.closest<HTMLElement>('[data-from]')
+  if (!span || !container.contains(span) || node?.nodeType !== Node.TEXT_NODE) return
+  return Number(span.dataset.from) + offset
+}
+
+function Reader({app, draft, page}: Props) {
+  const {text, path} = draft
+  const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
+  const files = useMemo(() => new Map(app.data.tree.filter(file => !file.dir).map(file => [file.path, file])), [app.data.tree])
+  const host = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const element = host.current!
+    element.scrollTop = page.scroll
+    if (!page.selection) return
+    const [start, end] = page.selection.toSorted((a, b) => a - b)
+    const spans = [...element.querySelectorAll<HTMLElement>('[data-from]')].filter(span =>
+      Number(span.dataset.from) <= end && Number(span.dataset.from) + span.textContent.length >= start)
+    if (!spans.length) return
+    const first = spans[0], last = spans.at(-1)!
+    if (!page.scroll) first.scrollIntoView({block: 'center'})
+    if (start === end) return
+    const range = document.createRange()
+    range.setStart(first.firstChild!, Math.max(0, start - Number(first.dataset.from)))
+    range.setEnd(last.firstChild!, Math.min(last.textContent.length, end - Number(last.dataset.from)))
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }, [page])
+
+  function selected() {
+    const selection = window.getSelection()
+    if (!selection || selection.isCollapsed) return
+    const anchor = point(selection.anchorNode, selection.anchorOffset, host.current!)
+    const head = point(selection.focusNode, selection.focusOffset, host.current!)
+    if (anchor !== undefined && head !== undefined) {
+      page.selection = [anchor, head]
+      app.changed()
+    }
+  }
+
+  function change(task: Task, edit: TaskEdit) {
+    app.run(async () => {
+      if (app.page !== page || draft.text !== text) throw Error('Task changed. Refresh the note.')
+      app.edit(changeTask(text, task.box, edit))
+      await app.save()
+    })
+  }
+
+  function render(node: Nodes, task?: Task): ReactNode {
+    const from = node.position!.start.offset!, to = node.position!.end.offset!
+    function span(value: string, offset = from) {
+      return value && <span data-from={offset}>{value}</span>
+    }
+    function children() {
+      if ('children' in node) return node.children.map((child, i) => <Fragment key={i}>{render(child, task)}</Fragment>)
+    }
+    switch (node.type) {
+      case 'root': return children()
+      case 'heading': return createElement('h' + node.depth, null, children())
+      case 'paragraph': return <p>{children()}</p>
+      case 'strong': return <strong>{children()}</strong>
+      case 'emphasis': return <em>{children()}</em>
+      case 'delete': return <del>{children()}</del>
+      case 'blockquote': return <blockquote>{children()}</blockquote>
+      case 'inlineCode': return <code>{span(node.value, from + /^`+/.exec(text.slice(from))![0].length)}</code>
+      case 'code': return <pre><code>{span(node.value, text.indexOf(node.value, from) < 0 ? from : text.indexOf(node.value, from))}</code></pre>
+      case 'html': return span(node.value)
+      case 'break': return <br/>
+      case 'thematicBreak': return <hr/>
+      case 'text': {
+        let value = node.value
+        if (task?.due && from < task.dateTo && to >= task.dateTo) {
+          value = value.replace(/[ \t]?📅 \d{4}-\d{2}-\d{2}(?=[ \t]*(?:\r|\n|$))/u, '')
+        }
+        return span(value)
+      }
+      case 'list':
+        return node.ordered ? <ol start={node.start ?? 1}>{children()}</ol> : <ul>{children()}</ul>
+      case 'listItem': {
+        const item = node.data?.task
+        if (!item) return <li>{children()}</li>
+        return <li className="note-task">
+          <div className="task-line">
+            <input type="checkbox" checked={item.done} aria-label={(item.done ? 'Reopen ' : 'Complete ') + item.text}
+              onChange={() => change(item, {done: !item.done})}/>
+            <div className="task-copy">{render(node.children[0], item)}</div>
+            <DateControls task={item} change={edit => change(item, edit)}/>
+          </div>
+          {node.children.slice(1).map((child, i) => <Fragment key={i}>{render(child)}</Fragment>)}
+        </li>
+      }
+      case 'image': case 'imageReference': case 'link': case 'linkReference': {
+        const definition = 'identifier' in node ? definitions.get(node.identifier) : undefined
+        const url = 'url' in node ? node.url : definition?.url ?? ''
+        const target = node.data?.target ?? definition?.target
+        const file = target && files.get(target.path)
+        if ('alt' in node) {
+          if (!file || !imageType.test(file.path)) return <span>{node.alt || url}</span>
+          return <Image key={file.rev} app={app} file={file} alt={node.alt ?? ''}/>
+        }
+        const label = node.data?.wiki ? span(url.split('/').at(-1)!, from + 3 + url.lastIndexOf('/')) : children()
+        if (file && notePath(file.path)) {
+          return <a href="#" title={file.path} onClick={e => {
+            e.preventDefault()
+            app.run(() => app.open(file.path, e.ctrlKey || e.metaKey))
+          }}>{label}</a>
+        }
+        if (!node.data?.wiki && /^(?:https?:\/\/|mailto:)/i.test(url)) {
+          return <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+        }
+        return <span className="unresolved" title={(file ? 'Attachment: ' : 'Missing note: ') + (target?.path ?? url)}>{label}</span>
+      }
+      case 'table': return <table><tbody>{children()}</tbody></table>
+      case 'tableRow': return <tr>{children()}</tr>
+      case 'tableCell': return <td>{children()}</td>
+      case 'definition': return null
+      default: return span(text.slice(from, to))
+    }
+  }
+  return <article className="note scroll" aria-label="Reading mode" ref={host} tabIndex={0}
+    onScroll={e => { page.scroll = e.currentTarget.scrollTop }}
+    onPointerUp={selected} onKeyUp={selected}>
+    {render(root)}
+  </article>
+}
+
+export function Editor(props: Props) {
+  return props.page.edit ? <Source key={props.page.id} {...props}/> : <Reader key={props.page.id} {...props}/>
+}

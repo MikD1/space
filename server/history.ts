@@ -236,7 +236,11 @@ export class History {
         if (!Buffer.isBuffer(result)) return kept
         text = result.toString()
       }
-      const plan = planMove(this.store, from, to, text)
+      const plan = planMove(this.store, from, to, text, undefined, (source,target) => {
+        const previous = this.version(row,target,!redo), changed = this.version(row,source,redo)
+        return Buffer.isBuffer(previous) && Buffer.isBuffer(changed)
+          ? {previous:previous.toString(), current:changed.toString()} : undefined
+      })
       if (plan.edits.find(e => e.path === from)?.base !== rev(live)) throw Error('Move source changed')
       return plan
     }

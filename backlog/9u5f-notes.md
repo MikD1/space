@@ -44,11 +44,11 @@ Pending implementation.
 
 ## Plan
 
-- [ ] Implement the window, tree, keyboard and pointer navigation, panels and local tab restoration.
-- [ ] Deliver the shared Markdown parser, source editor, reading mode and draft reconciliation.
+- [x] Implement the window, tree, keyboard and pointer navigation, panels and local tab restoration.
+- [x] Deliver the shared Markdown parser, source editor, reading mode and draft reconciliation.
 - [x] Add file operations, link and image repairs, synchronized headings and deletion previews.
-- [ ] Wire the complete history UI and notifications to the shared API and test external edits.
-- [ ] Automate the browser and filesystem acceptance cases. Compare wide and narrow layouts with the prototype.
+- [x] Wire the complete history UI and notifications to the shared API and test external edits.
+- [x] Automate the browser and filesystem acceptance cases. Compare wide and narrow layouts with the prototype.
 - [ ] Update product, architecture and recovery docs, run checks, complete review and record the Outcome.
 
 ## Log
@@ -58,3 +58,6 @@ The [prototype guide](../docs/product/README.md#interactive-prototype) distingui
 - Local tabs keep the last observed move ID with the ordered targets. The next load can follow a move committed before a crash without replaying a window command. A clone starts with no tabs.
 - Direct Markdown scans verify incoming links before changes, including while search is unavailable. This adds latency to moves in large folders. Undo rescans for links added after publication.
 - History follows recorded moves to compare current text. It refuses to modify a replacement at a reused old path. A separate regression exercises a rename, new incoming link, undo and redo with subsequent writing.
+
+- Compared production and prototype in Chromium at 1240 and 390 CSS pixels. Kept the single tab row and overlay panels. Kept explicit save status and a button alongside automatic saves.
+- Browser checks cover duplicate restoration, independent Back, closing all tabs, scoped comparison and selective undo, image drop and reuse, raw HTML, invalid heading recovery and narrow-screen folder deletion preview. One run missed Compare when blur changed its position. Keep the comparison action stable during a conflict.
