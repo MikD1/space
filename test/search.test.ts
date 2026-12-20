@@ -52,6 +52,7 @@ test('substring ranking, one excerpt per line or message, Unicode source offsets
   const source = '# Guide\r\nİ 🦉 Ёлка на зеленой улице. Kyoto Kyoto\r\n- [ ] Faucet'
   write('A.md',source)
   write('Kyoto.md','# Kyoto\nNo duplicate title')
+  write('Osaka.md','Osaka')
   write('Z.md','# Kyoto itinerary')
   const transcript = writeTranscript(discussion)
   assert.deepEqual(readTranscript(transcript),discussion)
@@ -70,6 +71,9 @@ test('substring ranking, one excerpt per line or message, Unicode source offsets
   const last = await index.execute('search',{query:'KY',limit:2,cursor:first.next})
   assert.deepEqual([...first.items,...last.items],all.items)
   assert.equal(last.next,undefined)
+  const osaka = await index.execute('search',{query:'Osaka',scope:'notes'})
+  assert.equal(osaka.items.length,1)
+  assert.equal(osaka.items[0].to,5)
   await assert.rejects(index.execute('search',{query:'ky',limit:201}))
   for (const [query, expected] of [['елка','Ёлка'],['ЗЕЛЁНОЙ','зеленой'],['fauc','Fauc']]) {
     const {items} = await index.execute('search',{query,scope:'notes'})

@@ -69,12 +69,16 @@ function prepare(path: string, data: Buffer) {
     file.run(path, revision, title)
     // Each line or message is one passage, even if it matches repeatedly.
     // A title from the filename alone has no highlight in the source buffer.
-    if (!first || fold(first.text) !== fold(title)) passage.run(path, -1, 1, title, fold(title))
+    const foldedTitle = fold(title)
+    let hasTitle = first && fold(first.text) === foldedTitle
     for (const match of text.matchAll(/[^\r\n]+/g)) {
       const start = match.index
-      const isTitle = !!first && first.lineFrom <= start && first.lineTo > start
-      passage.run(path, start, Number(isTitle), match[0], fold(match[0]))
+      const folded = fold(match[0])
+      const isTitle = first ? first.lineFrom <= start && first.lineTo > start : !hasTitle && folded === foldedTitle
+      if (!first && isTitle) hasTitle = true
+      passage.run(path, start, Number(isTitle), match[0], folded)
     }
+    if (!hasTitle) passage.run(path, -1, 1, title, foldedTitle)
     for (const item of parsed.headings) heading.run(path, item.from, item.to, item.depth, item.text)
     for (const item of parsed.links) link.run(path, item.from, item.to, item.path)
     for (const item of parsed.tasks)
@@ -105,7 +109,8 @@ function coverage(scope: 'all'|'notes'|'chats' = 'all', {folder,note}: TasksArgs
   }
   const paths = [...skipped].filter(includes)
   for (const dir of inaccessible) {
-    if (!dir || dir.startsWith('.space') && scope !== 'notes' || !dir.startsWith('.space') && scope !== 'chats' &&
+    const chats = dir === '.space' || dir === '.space/chats'
+    if (!dir || chats && scope !== 'notes' || !chats && scope !== 'chats' &&
         (!folder || folder === dir || folder.startsWith(dir + '/') || dir.startsWith(folder + '/')) &&
         (!note || note.startsWith(dir + '/'))) paths.push(dir || '.')
   }
@@ -308,7 +313,7 @@ function excerpt(row: Match, term: string): SearchHit {
 }
 
 const matches = db.prepare(`
-  SELECT f.path, f.rev, f.title, m.* FROM (
+  SELECT f.rev, f.title, m.* FROM (
     SELECT path, 1-title AS rank, start, 0 AS position, original, NULL AS conversation, NULL AS message
     FROM passages p
     WHERE :scope != 'chats' AND instr(folded,:term)
