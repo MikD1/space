@@ -166,6 +166,18 @@ export class Store {
     return this.contents(path)
   }
 
+  localTabs(data?: Buffer): Buffer | null {
+    const path = '.space/tabs.md'
+    if (data) {
+      this.checkBranch()
+      this.replace(path, data)
+      return data
+    }
+    const content = this.contents(path)
+    check(content !== directory, 'Invalid tab state')
+    return content
+  }
+
   private digest(data: Buffer) {
     return createHash(this.zero.length === 64 ? 'sha256' : 'sha1')
       .update('blob ' + data.length + '\0').update(data).digest('hex')
@@ -371,8 +383,10 @@ export class Store {
           check(items.get(path + '/' + name)?.data === null, 'Directory contents changed: ' + path)
         }
       }
+      const source = change.moves?.find(move => move.to === path)?.from
+      const executable = source ? !!((stat(this.file(source))?.mode ?? 0) & 0o100) : before.startsWith('100755')
       const after = Buffer.isBuffer(data)
-        ? (before.startsWith('100755') ? '100755 ' : '100644 ') + this.writeBlob(data)
+        ? (executable ? '100755 ' : '100644 ') + this.writeBlob(data)
         : data ?? absent
       rows.push({ path, before, after })
     }
