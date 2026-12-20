@@ -117,3 +117,21 @@ test('undo of an earlier move cannot take a replacement at an intermediate path'
   assert.equal(String(app.store.read('B.md')),'Replacement')
   assert.equal(String(app.store.read('C.md')),'Original')
 })
+
+test('undo cannot relocate a replacement after a confirmed deletion', async t => {
+  const { Workspace } = await import('../server/workspace.ts')
+  const root = mkdtempSync(join(tmpdir(), 'space-replacement-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  writeFileSync(join(root,'Old.md'),'# Old')
+  writeFileSync(join(root,'Ref.md'),'[[Old]]')
+  const app = new Workspace(root)
+  const execute = (action:string,args:object) => app.execute(action,args,randomUUID(),{window:'test'}) as {change:Change,token:string}
+  const {change} = execute('move',{path:'Old.md',to:'New.md',base:app.store.revision('Old.md')})
+  const {token} = execute('delete',{path:'New.md',base:app.store.revision('New.md')})
+  execute('confirm',{token})
+  execute('save',{path:'New.md',base:'absent',text:'# New\nReplacement'})
+  assert.throws(() => execute('undo',{id:change.id}),/deleted path/)
+  assert.equal(String(app.store.read('New.md')),'# New\nReplacement')
+  assert.equal(String(app.store.read('Ref.md')),'[[New]]')
+  assert.equal(app.store.read('Old.md'),null)
+})

@@ -109,6 +109,7 @@ export class History {
   private tip = ''
   private records = new Map<string, Row>()
   private operations = new Map<string, Row>()
+  private deletions = new Map<string, Set<string>>()
   private cache = new Map<string, Change>()
   constructor(store: Store) { this.store = store }
 
@@ -118,13 +119,16 @@ export class History {
     catch { this.records.clear(); this.operations.clear(); this.tip = ''; return }
     if (head === this.tip) return
     const log = this.store.git(['log', '--first-parent', '--diff-merges=first-parent', '--no-renames',
-      '--format=%x00%H %aI (%P) %s', '--name-only', '-z', head]).toString()
+      '--format=%x00%H %aI (%P) %s', '--name-status', '-z', head]).toString()
+    this.deletions.clear()
     const rows = new Map<string, Row>(), ops = new Map<string, Row>()
     for (const block of log.slice(1).split('\0\0').reverse()) {
-      const [header, ...files] = block.replace('\0\n', '\0').split('\0')
+      const [header, ...changes] = block.replace('\0\n', '\0').split('\0')
       const [commit, time, ...message] = header.replace(/\(.*?\) /, '').split(' ')
       if (header.startsWith(commit + ' ' + time + ' () ')) this.roots.add(commit)
       if (message.join(' ') === 'Space baseline') continue
+      const files = changes.filter((_,i) => i % 2 === 1)
+      const removed = files.filter((_,i) => changes[2*i] === 'D')
       const record = files.find(p => /^\.space\/changes\/[\w-]+\.md$/.test(p))
       let change = this.cache.get(commit)
       if (!change && record && message.join(' ') === 'Space ' + record.slice(15, -3)) {
@@ -142,6 +146,10 @@ export class History {
         change = {id: commit, op: commit, hash: commit, action:'external', origin:'External', paths, time}
       }
       const row: Row = {...change, commit, state:'Applied'}
+      const moved = new Set(row.moves?.map(m => m.from))
+      const gone = [...removed, ...(row.dirsBefore ?? []).filter(p => !row.dirsAfter?.includes(p))]
+        .filter(p => !moved.has(p))
+      if (gone.length) this.deletions.set(commit, new Set(gone))
       if (row.moves?.length) {
         const map = new Map(row.moves.map(m => [m.from,m.to]))
         for (const prior of [...rows.values(), row]) {
@@ -213,6 +221,19 @@ export class History {
     }))
   }
 
+  // A reused name does not transfer the previous file's history to a new file.
+  private checkIdentity(row: Row, path: string) {
+    let found = false
+    for (const event of this.records.values()) {
+      if (event === row) { found = true; continue }
+      if (!found) continue
+      const deletion = this.deletions.get(event.commit)?.has(path)
+      if (deletion && event.inverse !== row.id && event.state !== 'Undone')
+        throw Error('A different file may occupy the deleted path: ' + path)
+      path = event.moves?.find(move => move.from === path)?.to ?? path
+    }
+  }
+
   inverse(id: string, redo: boolean): Plan {
     const row = this.get(id)
     if (row.state !== (redo ? 'Undone' : 'Applied')) throw new Error('Change state has changed')
@@ -222,6 +243,7 @@ export class History {
     const add = (path: string, live: Content, data: Content) => edits.push({path, base:rev(live), data})
     const kept = {edits:[], kept:true}
     if (moves?.length) {
+      for (const pair of row.moves!) this.checkIdentity(row, pair.to)
       const {from,to} = moves[0]
       const current = row.currentPaths?.[row.paths.indexOf(from)]
       if (current && current !== from) throw new Error('Move target has moved again: ' + current)
@@ -248,6 +270,7 @@ export class History {
       const current = row.currentPaths?.[row.paths.indexOf(path)] ?? path
       const from = this.version(row, path, redo), to = this.version(row, path, !redo)
       if (current !== path && this.store.read(path) !== null) throw Error('Original path has been reused: ' + path)
+      if (from !== null) this.checkIdentity(row,path)
       const live = this.store.read(current)
       if (from === null && live !== null) throw new Error('Name already taken: ' + current)
       const value = apply(from, to, live)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { start } from '../server/http.ts'
+import { windowTest } from './browser.ts'
 
 test('offline first launch, commit, undo, reload and conflicting draft', async t => {
   const root = mkdtempSync(join(tmpdir(), 'space-ui-'))
@@ -66,4 +67,35 @@ test('offline first launch, commit, undo, reload and conflicting draft', async t
   assert.match(await dialog.innerText(), /Local text/)
   assert.equal(readFileSync(path, 'utf8'), 'Changed elsewhere')
   assert.deepEqual(errors, [])
+})
+
+test('folder icons, F2 and drag moves follow every duplicate tab and repair links', async t => {
+  const {page, file, button, tab, read} = await windowTest(t, {
+    'Trips/Tokyo.md': '# Tokyo\n\nFine.', 'Ideas/Notes.md': '', 'Intro.md': '# Intro\n\n[[Trips/Tokyo]]'
+  })
+  await file('Trips').click()
+  await file('Tokyo').click()
+  await file('Tokyo').hover()
+  await button('Actions for Trips/Tokyo.md').click()
+  await button('Open in new tab').click()
+  await tab('Tokyo').nth(1).waitFor()
+  await file('Trips').hover()
+  await button('Actions for Trips').click()
+  await button('Change icon').click()
+  await button('Heart').click()
+  await page.locator('.tree .lucide-heart').waitFor()
+  await file('Trips').focus()
+  await page.keyboard.press('F2')
+  await page.getByLabel('Rename').fill('Travel')
+  await page.keyboard.press('Enter')
+  await file('Travel').waitFor()
+  await file('Tokyo').dragTo(file('Ideas'))
+  await page.locator('nav').getByText('Ideas/Tokyo.md', {exact:true}).waitFor()
+  await page.reload()
+  await tab('Tokyo').nth(1).waitFor()
+  const restored = JSON.parse(read('.space/tabs.md'))
+  assert.deepEqual(restored.targets, ['Ideas/Tokyo.md', 'Ideas/Tokyo.md'])
+  assert.equal(restored.active, 1)
+  assert.equal(read('Intro.md'), '# Intro\n\n[[Ideas/Tokyo]]')
+  await page.locator('.tree .lucide-heart').waitFor()
 })
