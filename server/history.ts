@@ -225,6 +225,21 @@ export class History {
       if (value === undefined) return kept
       add(path, live, value)
     }
+    // A nested create also owns parents that did not previously exist.
+    // Leave them in place if someone has since added another child.
+    if (!redo) {
+      const implicit = row.dirsAfter?.filter(path => !row.paths.includes(path)) ?? []
+      if (implicit.length) {
+        const tree = this.store.tree()
+        const removed = new Set(edits.filter(e => e.data === null).map(e => e.path))
+        for (const dir of implicit.sort((a,b) => b.length - a.length)) {
+          if (this.store.read(dir) === 'dir' && tree.every(e => !e.path.startsWith(dir + '/') || removed.has(e.path))) {
+            add(dir, 'dir', null)
+            removed.add(dir)
+          }
+        }
+      }
+    }
     return {edits, moves}
   }
 }

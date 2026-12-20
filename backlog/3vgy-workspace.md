@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -17,7 +17,7 @@ Start Space in a Linux VM, open one folder from the host browser and save a real
 
 ## Outcome
 
-Pending implementation.
+The local app opens one existing folder and saves notes with a durable Git history. Undo and retry survive restart. An ambiguous reversal preserves the current content. Unsafe Git state leaves the workspace readable. Use the pinned runtime and loopback address in the README. Large-workspace responsiveness remains to be measured in asds.
 
 ---
 
@@ -46,9 +46,9 @@ Pending implementation.
 - [x] Bootstrap locked dependencies, shared types, the VM service, bundled UI and automated test harness.
 - [x] Implement root validation, initial versions, session binding, action dispatch and reconnect.
 - [x] Implement durable writes, recovery, change records, notifications, selective undo and redo.
-- [ ] Exercise the end-to-end note path and failure cases with real Git and browser tests.
-- [ ] Publish tested commands in README, AGENTS and operations. Use af-architecture to create and validate C4 views and document the implemented data model from actual file formats and schemas.
-- [ ] Run project checks, review against this spec, fix issues and record the Outcome.
+- [x] Exercise the end-to-end note path and failure cases with real Git and browser tests.
+- [x] Publish tested commands in README, AGENTS and operations. Use af-architecture to create and validate C4 views and document the implemented data model from actual file formats and schemas.
+- [x] Run project checks, review against this spec, fix issues and record the Outcome.
 
 ## Log
 
@@ -59,3 +59,5 @@ The [design](../docs/architecture/design.md#one-git-repository) proposes a Git i
 - Store operation metadata in pretty JSON in Markdown files with Git as the source of before and after bytes. First-parent history avoids duplicate rows on merge. An external merge is shown as a combined change.
 - Use session-specific window references and rebind on a matching root after reconnect. A service restart invalidates outstanding window commands and confirmation tokens.
 - The initial check-ignore invocation rejected literal pathspecs. Restrict that option to Git commands that support it. Chromium confirmed creation, save, undo and restart with a conflicting disconnected draft.
+- Independent review found unsafe undo matching, nested Git roots, missed changes during an index lock and leftover implicit parents. Fixed all four with regressions. Reversal now verifies retained spans and removes implicitly created folders only while empty.
+- bk check, npm test (24 passing) and npm run build passed. Covered disposable roots, blocked records, lost replies, four interrupted-write permutations, a full clone, staged files, interrupted group undo, window acknowledgments and Chromium. A clean git archive also passed offline npm ci from cache, 23 tests and a startup smoke before the final implicit-parent regression. LikeC4 validated and exported four views. Browser ran inside the VM.

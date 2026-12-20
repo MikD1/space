@@ -173,3 +173,18 @@ test('group retry resumes the recorded set, preserving unrelated changes and ind
   assert.equal(app.store.read('B.md')?.toString(),'After\n')
   assert.equal(app.store.read('C.md')?.toString(),'After\nLater\n')
 })
+
+test('undo removes implicit parents only while empty', t => {
+  const app = new Workspace(folder(t))
+  const execute = (action:string,args:object,op?:string) =>
+    app.execute(action,args,op,{window:'me'}) as {change:Row, token:string}
+  const {change} = execute('mkdir',{path:'one/two/three'},'create')
+  const undo = (op:string) => execute('confirm',{token:execute('undo',{id:change.id},op).token})
+  undo('undo1')
+  assert.equal(app.store.read('one'),null)
+  execute('redo',{id:change.id},'redo')
+  execute('mkdir',{path:'one/other'},'other')
+  undo('undo2')
+  assert.equal(app.store.read('one/two'),null)
+  assert.equal(app.store.read('one/other'),'dir')
+})
