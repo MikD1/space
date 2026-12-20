@@ -27,7 +27,7 @@ Rules:
 
 - Artifacts language: English
 - Main branch: main
-- Test command: `bk check` for the current documentation-only repository. Starting with `3vgy`, run `bk check && npm test && npm run build` from the repository root. Update this setting and the README when the scripts land.
+- Test command: `bk check && npm test && npm run build` from the repository root.
 - The [product brief](docs/product/README.md) and [technical design](docs/architecture/design.md) define v1. Keep their agreed requirements intact. The [scope](docs/architecture/design.md#first-version-scope-and-constraints) takes precedence over exploratory prototype behavior. Keep the prototype as a reference. Use the actual paths here in place of the generic skill filenames above.
 - For a single task, use normal `af-work` merge approval. The following override applies only when the developer requests the full v1 run.
 
