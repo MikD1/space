@@ -33,4 +33,8 @@ Check startup errors in the VM terminal and recovery warnings in the window. An 
 
 When writes are blocked, stop Space, preserve a complete copy and inspect `git status`, `git diff --cached` and `git check-ignore -v .space/changes/probe.md` in the workspace. Resolve conflicts or finish your own staged work. Allow tracking of change records and affected inputs. Restart to reconcile the branch and pending operations.
 
+When a draft conflicts, compare the two versions in the open window. Copy text you need from each before choosing which to keep. To recover an earlier version, open **Change history**, select a note and expand the matching entry. Check **Compare with current** before undo. A **Kept** entry indicates that Space could not locate the old change safely. Recover the desired passage manually from **Previous version**.
+
+If tab restoration fails, stop Space and back up `.space/tabs.md`. Check the target paths and active position. A missing file starts with no tabs. Session drafts, selections and navigation stacks live in browser memory only.
+
 A journal in `.space/pending/` can indicate interrupted publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. Never reset a branch or discard a journal to recover an individual change.

@@ -4,20 +4,18 @@ import { catalog, describe, validate, type Request, type Result } from '../share
 import type { Change, Edit, Move } from '../shared/model.ts'
 import { Store, rev } from './store.ts'
 import { History } from './history.ts'
+import { readTabs, writeTabs } from './tabs.ts'
+import { allowed, checkName, checkPath, iconEdit, icons, planMove, planSave,
+  references, removeIcons, settings, within } from './files.ts'
+export { checkPath } from './files.ts'
 
 export type Actor = { window: string, assignment?: string }
 type Plan = { edits: Edit[], moves?: Move[], kept?: boolean }
 type Pending = { request: Request, actor: Actor, op: string, fingerprint: string, expires: number }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
-function allowed(path: string) {
-  return path.split('/').every(part => part && !['.', '..', '.git'].includes(part)) &&
-    !/[\\\u0000]/.test(path) &&
-    !/^\.space(?:$|\/(?:pending|changes|chats|assignments|tabs\.md|settings\.md)(?:\/|$))/.test(path)
-}
-
-export function checkPath(path: string) {
-  if (!allowed(path)) throw Error('Protected or invalid path: ' + path)
+function historicalPath(path: string) {
+  if (path !== settings) checkPath(path)
 }
 
 // A mutation runs synchronously from validation through publication. No other request,
@@ -55,14 +53,26 @@ export class Workspace {
     if ('path' in args) checkPath(args.path)
     switch (action) {
       case 'actions': return describe()
-      case 'snapshot': return {
-        tree: this.store.tree().filter(item => item.path === '.space' || allowed(item.path)),
-        history: this.history.rows(), warning: this.store.warning
+      case 'snapshot': {
+        const tree = this.store.tree().filter(item => item.path === '.space' || allowed(item.path))
+        const moveEvents = this.history.moveEvents()
+        let tabs = {targets:[] as string[],active:-1}, warning = this.store.warning
+        try { tabs = readTabs(this.store,tree,moveEvents) }
+        catch { warning = (warning + ' Cannot restore local tabs.').trim() }
+        return { tree, history: this.history.rows(), warning, tabs, moveEvents, icons: icons(this.store) }
+      }
+      case 'saveTabs':
+        if (actor.assignment) throw Error('Use an acknowledged window command to change tabs')
+        return writeTabs(this.store,args,this.history.moveEvents())
+      case 'references': {
+        const targets = this.store.tree().filter(e => within(e.path,args.path))
+        if (!targets.length) throw Error('Target missing')
+        return { references: references(this.store,new Set(targets.map(e => e.path)),false) }
       }
       case 'detail': {
         const row = this.history.rows().find(row => row.id === args.id)
         if (!row) throw Error('Unknown change')
-        row.paths.forEach(checkPath)
+        row.paths.forEach(historicalPath)
         return this.history.detail(args.id)
       }
       case 'read':
@@ -109,16 +119,24 @@ export class Workspace {
       const inverse = members?.[index] ?? (action === 'undo' || action === 'redo' ? args.id : undefined)
       let plan: Plan
       switch (action) {
-        case 'save': {
-          if (!/\.md$/i.test(args.path) || args.text.includes('\0') || !args.text.isWellFormed())
-            throw Error('Expected a Markdown file')
-          const live = this.store.read(args.path)
-          if (live === 'dir' || Buffer.isBuffer(live) && (!isUtf8(live) || live.includes(0)))
-            throw Error('Cannot replace a folder or binary file with text')
-          plan = { edits: [{ path: args.path, base: args.base, data: Buffer.from(args.text) }] }
+        case 'save':
+          plan = planSave(this.store,args.path,args.base,args.text)
+          break
+        case 'move':
+          plan = planMove(this.store,args.path,args.to,undefined,args.base)
+          break
+        case 'icon':
+          plan = { edits:[iconEdit(this.store,args.path,args.icon)] }
+          break
+        case 'upload': {
+          if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(args.path) || !args.base64)
+            throw Error('Expected an image')
+          checkName(this.store.tree(),args.path)
+          plan = { edits: [{path:args.path,base:'absent',data:Buffer.from(args.base64,'base64')}] }
           break
         }
         case 'mkdir':
+          checkName(this.store.tree(),args.path)
           plan = { edits: [{ path: args.path, base: 'absent', data: 'dir' }] }
           break
         case 'delete': {
@@ -126,23 +144,30 @@ export class Workspace {
             throw Error('Deletion target changed')
           const entries = this.store.tree().filter(e => e.path === args.path || e.path.startsWith(args.path + '/'))
           if (!entries.length) throw Error('Target missing')
-          plan = { edits: entries.reverse().map(e => ({ path: e.path, base: e.rev, data: null })) }
+          plan = { edits: [
+            ...entries.reverse().map(e => ({ path: e.path, base: e.rev, data: null })),
+            ...removeIcons(this.store,new Set(entries.map(e => e.path)))
+          ] }
           break
         }
         default: {
           if (!inverse) throw Error('Missing change ID')
           const row = this.history.rows().find(row => row.id === inverse)
           if (!row) throw Error('Unknown change')
-          row.paths.forEach(checkPath)
+          row.paths.forEach(historicalPath)
           plan = this.history.inverse(inverse, redo)
         }
       }
       const { edits, moves, kept } = plan
-      for (const edit of edits) checkPath(edit.path)
-      const targets = edits.filter(edit => edit.data === null && !moves?.some(move => move.from === edit.path))
+      for (const edit of edits) {
+        if (edit.path === settings && (inverse || action === 'icon' || action === 'delete' || moves)) continue
+        checkPath(edit.path)
+      }
+      const targets = edits.filter(edit => edit.path !== settings && edit.data === null && !moves?.some(move => move.from === edit.path))
         .map(edit => ({ path: edit.path, rev: edit.base, dir: edit.base === 'dir' }))
       if (targets.length) {
-        const fingerprint = digest([currentOp, currentHash, targets])
+        const incoming = references(this.store,new Set(targets.map(e => e.path)))
+        const fingerprint = digest([currentOp, currentHash, targets, incoming])
         if (approval) {
           if (fingerprint !== approval) throw Error('Deletion targets changed. Please review again.')
           approval = undefined
@@ -151,7 +176,7 @@ export class Workspace {
           for (const [key, item] of this.pending)
             if (item.expires < Date.now() || item.op === op) this.pending.delete(key)
           this.pending.set(token, { request, actor, op, fingerprint, expires: Date.now() + 600_000 })
-          return { token, targets }
+          return { token, targets, references: incoming }
         }
       } else if (approval) throw Error('Deletion targets changed. Please review again.')
       const change: Change = {
@@ -163,6 +188,10 @@ export class Workspace {
         moves, inverse, kept, group: group ? op : undefined, members: index === 0 ? members : undefined
       }
       this.store.commit(change, edits)
+      if (moves?.length) {
+        try { readTabs(this.store,this.store.tree(),this.history.moveEvents(),true) }
+        catch { this.store.warning = 'Move saved. Check local tabs before closing Space.' }
+      }
       this.notify()
       const saved = this.history.findOp(currentOp)
       if (!saved || saved.id !== change.id) throw Error('Change unavailable. Check recovery status.')

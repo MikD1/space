@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Entry, Row } from './model.ts'
+import type { Entry, Move, Row } from './model.ts'
 
 const key = z.string().min(1).max(160)
 const path = z.string().min(1).max(4096)
@@ -13,7 +13,9 @@ const row = z.looseObject({
 })
 const reversal = z.strictObject({ id: key })
 const group = z.strictObject({ assignment: key })
-const pending = z.looseObject({ token: key, targets: z.array(entry) })
+const pending = z.looseObject({ token: key, targets: z.array(entry), references: z.array(path) })
+export const tabs = z.strictObject({ targets: z.array(path), active: z.int().min(-1) })
+const moveEvent = z.object({ id: key, moves: z.array(z.object({ from: path, to: path })) })
 const changed = z.union([z.looseObject({ change: row }), pending])
 export const sessionSchema = z.strictObject({ window: key, session: key, root: key, name: z.string() })
 export const envelope = z.strictObject({
@@ -23,7 +25,21 @@ export const state = z.looseObject({ revision: z.int().nonnegative() })
 const revision = z.int().nonnegative()
 const toggle = z.strictObject({ show: z.boolean() })
 const command = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('open'), args: target, revision }),
+  z.strictObject({ action: z.literal('open'), args: target.extend({
+    newTab: z.boolean().optional(), background: z.boolean().optional()
+  }), revision }),
+  z.strictObject({ action: z.literal('back'), args: empty, revision }),
+  z.strictObject({ action: z.literal('forward'), args: empty, revision }),
+  z.strictObject({ action: z.literal('edit'), args: empty, revision }),
+  z.strictObject({ action: z.literal('read'), args: empty, revision }),
+  z.strictObject({ action: z.literal('history'), args: empty, revision }),
+  z.strictObject({ action: z.literal('activate'), args: reversal, revision }),
+  z.strictObject({ action: z.literal('close'), args: reversal, revision }),
+  z.strictObject({ action: z.literal('reorder'), args: reversal.extend({ before: key.optional() }), revision }),
+  z.strictObject({ action: z.literal('setWidth'), args: z.strictObject({
+    panel: z.enum(['files','chat']), width: z.number().nonnegative()
+  }), revision }),
+  z.strictObject({ action: z.literal('space'), args: toggle, revision }),
   z.strictObject({ action: z.literal('chat'), args: toggle, revision }),
   z.strictObject({ action: z.literal('files'), args: toggle, revision })
 ])
@@ -34,8 +50,13 @@ export const clientEvent = z.discriminatedUnion('type', [
 export type Session = z.infer<typeof sessionSchema>
 export type WindowState = z.infer<typeof state>
 export type Command = z.infer<typeof command> & { id: string, type: 'command' }
-export type Snapshot = { tree: Entry[], history: Row[], warning: string }
-export type Result = { change: Row } | { token: string, targets: Entry[] }
+export type Tabs = z.infer<typeof tabs>
+export type MoveEvent = { id: string, moves: Move[] }
+export type Snapshot = {
+  tree: Entry[], history: Row[], warning: string,
+  tabs: Tabs, icons: Record<string,string>, moveEvents: MoveEvent[]
+}
+export type Result = { change: Row } | { token: string, targets: Entry[], references: string[] }
 export type Note = { path: string, rev: string, text: string }
 
 function action<A extends z.ZodType>(description: string, args: A, result: z.ZodType, mutation = false) {
@@ -47,7 +68,15 @@ const mutation = <A extends z.ZodType>(description: string, args: A) => action(d
 export const catalog = {
   actions: action('Discover available actions and schemas', empty, z.array(z.object({ name: key }))),
   snapshot: action('Read files, change history and recovery warnings', empty,
-    z.object({ tree: z.array(entry), history: z.array(row), warning: z.string() })),
+    z.object({ tree: z.array(entry), history: z.array(row), warning: z.string(),
+      tabs, icons: z.record(z.string(),z.string()), moveEvents: z.array(moveEvent) })),
+  saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
+  references: action('Find verified incoming references for a file or folder', target,
+    z.object({ references: z.array(path) })),
+  move: mutation('Move or rename an item and repair verified references', base.extend({ to: path })),
+  icon: mutation('Set a folder icon or clear it with an empty value',
+    target.extend({ icon: z.string().regex(/^[A-Za-z0-9_-]{0,80}$/) })),
+  upload: mutation('Save a new image from base64 encoded bytes', target.extend({ base64: z.base64() })),
   read: action('Read current UTF-8 text with its revision', target, z.object({ path, rev: key, text: z.string() })),
   resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,

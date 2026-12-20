@@ -23,4 +23,5 @@ export type Row = Change & {
   commit: string
   state: 'Applied' | 'Undone' | 'Kept'
   redoGroup?: string
+  currentPaths?: string[]
 }

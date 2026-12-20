@@ -1,0 +1,152 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { Workspace } from '../server/workspace.ts'
+import type { Snapshot, Result, Tabs } from '../shared/api.ts'
+
+function setup(t: TestContext, files: Record<string,string|Buffer>) {
+  const root = mkdtempSync(join(tmpdir(), 'space-files-'))
+  t.after(() => rmSync(root, {force:true,recursive:true}))
+  for (const [name,text] of Object.entries(files)) {
+    const path = join(root,name)
+    mkdirSync(dirname(path),{recursive:true})
+    writeFileSync(path,text)
+  }
+  let app = new Workspace(root)
+  const run = <T>(action:string,args:object) => app.execute(action,args,randomUUID(),{window:'test'}) as T
+  function commit(action:string,args:object) {
+    const result = run<Result>(action,args)
+    assert.ok('change' in result)
+    return result.change
+  }
+  const base = (path:string) => app.store.revision(path)
+  return {
+    root, run, commit, base,
+    restart: () => { app = new Workspace(root) },
+    read: (path:string) => app.store.read(path),
+    move: (path:string,to:string) => commit('move',{path,to,base:base(path)}),
+    save: (path:string,text:string) => commit('save',{path,text,base:base(path)}),
+    snapshot: () => run<Snapshot>('snapshot',{}),
+    tabs: (targets:string[],active:number) => run<Tabs>('saveTabs',{targets,active})
+  }
+}
+
+test('link and image repairs, icons, tab positions and empty folders follow a single reversible move', t => {
+  const pixels = Buffer.from([255,0,254,1])
+  const text = '# Paint\r\n[[Inbox/Palette]]\r\n![Photo](board.png)\r\n[Budget](../Budget.pdf)\r\n'
+  const outside = '[[Inbox/Paint]] [[Paint]] [[Other/Paint]] ![Photo](Inbox/board.png) `[[Inbox/Paint]]`'
+  const w = setup(t, {
+    'Inbox/Paint.md':text, 'Other/Paint.md':'# An independent heading',
+    'Inbox/Palette.md':'# Palette', 'Budget.pdf':'%PDF', 'Inbox/board.png':pixels, 'Links.md':outside
+  })
+  w.commit('mkdir',{path:'Inbox/Empty'})
+  w.commit('icon',{path:'Inbox',icon:'Palette'})
+  const saved = w.tabs(['Inbox/Paint.md','history','Inbox/Paint.md'],2)
+  const backup = join(w.root,'.space','tabs.md')
+  const before = w.move('Inbox','Other/Colors')
+  assert.equal(before.moves?.length,5)
+  assert.equal(w.snapshot().history.length,3)
+  assert.deepEqual(w.read('Other/Colors/board.png'),pixels)
+  assert.equal(w.read('Other/Colors/Empty'),'dir')
+  assert.equal(String(w.read('Other/Colors/Paint.md')),text.replace('Inbox/', 'Other/Colors/').replace('../Budget','../../Budget'))
+  assert.equal(String(w.read('Links.md')),outside.replace('Inbox/Paint','Other/Colors/Paint').replace('Inbox/board','Other/Colors/board'))
+  assert.equal(w.snapshot().icons['Other/Colors'],'Palette')
+  const expected = {targets:['Other/Colors/Paint.md','history','Other/Colors/Paint.md'],active:2}
+  assert.deepEqual(w.snapshot().tabs,expected)
+  writeFileSync(backup,JSON.stringify({...saved,lastMove:null}))
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,expected)
+  w.save('Later.md','[[Other/Colors/Paint]]')
+  w.commit('undo',{id:before.id})
+  assert.equal(String(w.read('Inbox/Paint.md')),text)
+  assert.equal(String(w.read('Links.md')),outside)
+  assert.equal(String(w.read('Later.md')),'[[Inbox/Paint]]')
+  assert.deepEqual(w.snapshot().tabs,saved)
+  assert.equal(w.snapshot().icons.Inbox,'Palette')
+  w.commit('redo',{id:before.id})
+  assert.equal(String(w.read('Later.md')),'[[Other/Colors/Paint]]')
+  assert.deepEqual(w.snapshot().tabs,expected)
+})
+
+test('synced H1, user edits and exact references change together while invalid names stay out', t => {
+  const text = '```md\r\n# Ignored\r\n```\r\n# Note ##\r\nBody\r\n'
+  const w = setup(t, {
+    'Notes/Note.md':text, 'Notes/Used.md':'# Different', 'Index.md':'[[Notes/Note]] [[Note]]'
+  })
+  const path = 'Notes/Note.md'
+  for (const name of ['used','Bad/name','Test?','.hidden','']) {
+    assert.throws(() => w.save(path,text.replace('Note ##',name)),/Invalid name|Name already taken/)
+    assert.equal(String(w.read(path)),text)
+  }
+  assert.equal(w.snapshot().history.length,0)
+  const accepted = text.replace('Body','Edited body')
+  w.save(path,accepted)
+  const change = w.save(path,accepted.replace('Note','Renamed').replace('body','paragraph'))
+  assert.equal(String(w.read('Index.md')),'[[Notes/Renamed]] [[Note]]')
+  assert.equal(w.read(path),null)
+  assert.equal(w.snapshot().history.length,2)
+  w.commit('undo',{id:change.id})
+  assert.equal(String(w.read(path)),accepted)
+  w.move(path,'Notes/New.md')
+  assert.equal(String(w.read('Notes/New.md')),accepted.replace('Note','New'))
+  w.move('Notes/Used.md','Notes/Plan.md')
+  assert.equal(String(w.read('Notes/Plan.md')),'# Different')
+  w.save('Notes/Plan.md','# Another')
+  assert.equal(String(w.read('Notes/Plan.md')),'# Another')
+})
+
+test('tab state restores surviving duplicates and next or previous position, with no change events', t => {
+  const w = setup(t, {'A.md':'a','B.md':'b','C.md':'c'})
+  w.tabs(['A.md','B.md','C.md','C.md'],1)
+  rmSync(join(w.root,'B.md'))
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:['A.md','C.md','C.md'],active:1})
+  w.tabs(['A.md','C.md'],1)
+  rmSync(join(w.root,'C.md'))
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:['A.md'],active:0})
+  assert.throws(() => w.tabs(['.space/changes/x.md'],0))
+  w.tabs([], -1)
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:[],active:-1})
+  assert.equal(w.snapshot().history.length,0)
+})
+
+test('deletion preview identifies only verified outside sources, addresses occupied restoration and redo', t => {
+  const w = setup(t,{
+    'A/X.md':'[[A/Y]]', 'A/Y.md':'text', 'Index.md':'[[A/X]] [[A/Y]]', 'False.md':'[[X]]\n```\n[[A/X]]\n```'
+  })
+  const data = Buffer.from([0,2,3,7])
+  w.commit('upload',{path:'A/sheet.jpg',base64:data.toString('base64')})
+  assert.deepEqual(w.read('A/sheet.jpg'),data)
+  assert.throws(() => w.commit('upload',{path:'A/Sheet.jpg',base64:'AQID'}),/already taken/)
+  assert.throws(() => w.move('A','A/Child'),/itself/)
+  const preview = w.run<Result>('delete',{path:'A',base:'dir'})
+  assert.ok('token' in preview)
+  assert.deepEqual(preview.references,['Index.md'])
+  assert.equal(preview.targets.length,4)
+  const {id} = w.commit('confirm',{token:preview.token})
+  assert.equal(w.read('A'),null)
+  mkdirSync(join(w.root,'A'))
+  assert.throws(() => w.commit('undo',{id}),/Name already taken/)
+  rmSync(join(w.root,'A'),{recursive:true})
+  w.commit('undo',{id})
+  assert.deepEqual(w.read('A/sheet.jpg'),data)
+  const redo = w.run<Result>('redo',{id})
+  assert.ok('token' in redo)
+  assert.deepEqual(redo.references,['Index.md'])
+  assert.deepEqual(w.read('A/sheet.jpg'),data)
+})
+
+test('protected destinations and hidden links inside a folder block all replacements', t => {
+  const w = setup(t, {'A/X.md':'x','Index.md':'[[A/X]]','Taken/File.md':'x'})
+  for (const path of ['.space/changes','.space/pending','.git','taken','Index.md']) assert.throws(() => w.move('A',path))
+  symlinkSync(tmpdir(),join(w.root,'A','outside'))
+  assert.throws(() => w.move('A','B'))
+  assert.equal(w.read('B'),null)
+  assert.equal(String(w.read('Index.md')),'[[A/X]]')
+  assert.equal(w.snapshot().history.length,0)
+})

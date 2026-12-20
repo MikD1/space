@@ -5,6 +5,10 @@ The [shared types](../../shared/model.ts) describe the durable records. All path
 ```mermaid
 erDiagram
   WORKSPACE ||--o{ FILE : contains
+  WORKSPACE ||--o| TAB_LIST : remembers
+  TAB_LIST ||--o{ TARGET : orders
+  WORKSPACE ||--o| SETTINGS : configures
+  FILE }o--o{ FILE : references
   WORKSPACE ||--o{ COMMIT : versions
   COMMIT ||--o| CHANGE : records
   CHANGE }o--o{ FILE : affects
@@ -16,6 +20,9 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
+| Target | Relative note path or built-in identifier. Duplicates are allowed |
+| Tab list | Local JSON in `.space/tabs.md` holds ordered targets, the active index and a move ID for reconciliation |
+| Settings | Tracked JSON in `.space/settings.md` maps folder paths to icon names |
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
 | Change | JSON in `.space/changes/<id>.md` with operation ID, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |

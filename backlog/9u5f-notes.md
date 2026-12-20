@@ -46,7 +46,7 @@ Pending implementation.
 
 - [ ] Implement the window, tree, keyboard and pointer navigation, panels and local tab restoration.
 - [ ] Deliver the shared Markdown parser, source editor, reading mode and draft reconciliation.
-- [ ] Add file operations, link and image repairs, synchronized headings and deletion previews.
+- [x] Add file operations, link and image repairs, synchronized headings and deletion previews.
 - [ ] Wire the complete history UI and notifications to the shared API and test external edits.
 - [ ] Automate the browser and filesystem acceptance cases. Compare wide and narrow layouts with the prototype.
 - [ ] Update product, architecture and recovery docs, run checks, complete review and record the Outcome.
@@ -54,3 +54,7 @@ Pending implementation.
 ## Log
 
 The [prototype guide](../docs/product/README.md#interactive-prototype) distinguishes first-release interactions from demo-only split panes, workspace switching and the launcher.
+
+- Local tabs keep the last observed move ID with the ordered targets. The next load can follow a move committed before a crash without replaying a window command. A clone starts with no tabs.
+- Direct Markdown scans verify incoming links before changes, including while search is unavailable. This adds latency to moves in large folders. Undo rescans for links added after publication.
+- History follows recorded moves to compare current text. It refuses to modify a replacement at a reused old path. A separate regression exercises a rename, new incoming link, undo and redo with subsequent writing.

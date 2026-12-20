@@ -259,7 +259,7 @@ The simplest way to add information is to choose a folder, create a note and wri
 
 A new note opens in editing mode and an existing note in reading mode. An icon button at the right of the navigation row switches modes while preserving your position. The prototype uses an 18-pixel mode icon and 17-pixel arrows. The idle button has no border or background.
 
-Each open tab remembers its mode and position during the session. Switch to another tab and back to resume an edit. Tabs showing the same note share the current text. On [restart](#returning-to-work), existing notes reopen in reading mode.
+Use Ctrl+S or Cmd+S to save without leaving the editor. Each open tab remembers its mode and position during the session. Switch to another tab and back to resume an edit. Tabs showing the same note share the current text. On [restart](#returning-to-work), existing notes reopen in reading mode.
 
 | Mode | Content | Button |
 | --- | --- | --- |

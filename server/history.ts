@@ -2,6 +2,7 @@ import { diffChars, diffLines } from 'diff'
 import { z } from 'zod'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
+import { planMove } from './files.ts'
 import { rev, type Store } from './store.ts'
 
 type Content = Edit['data']
@@ -141,6 +142,14 @@ export class History {
         change = {id: commit, op: commit, hash: commit, action:'external', origin:'External', paths, time}
       }
       const row: Row = {...change, commit, state:'Applied'}
+      if (row.moves?.length) {
+        const map = new Map(row.moves.map(m => [m.from,m.to]))
+        for (const prior of [...rows.values(), row]) {
+          if (prior.inverse || prior.hidden) continue
+          const targets = prior.currentPaths ?? prior.paths
+          if (targets.some(p => map.has(p))) prior.currentPaths = targets.map(p => map.get(p) ?? p)
+        }
+      }
       const original = row.inverse && rows.get(row.inverse)
       if (original) {
         original.state = row.kept ? 'Kept' : row.action === 'undo' ? 'Undone' : 'Applied'
@@ -161,6 +170,11 @@ export class History {
   rows() {
     this.refresh()
     return [...this.records.values()].reverse().filter(row => !row.inverse && !row.hidden)
+  }
+
+  moveEvents() {
+    this.refresh()
+    return [...this.records.values()].flatMap(r => r.moves?.length ? [{id:r.id,moves:r.moves}] : [])
   }
 
   findOp(op: string) { this.refresh(); return this.operations.get(op) }
@@ -207,23 +221,34 @@ export class History {
     const paths = new Set(row.paths)
     const add = (path: string, live: Content, data: Content) => edits.push({path, base:rev(live), data})
     const kept = {edits:[], kept:true}
-    for (const {from,to} of moves ?? []) {
+    if (moves?.length) {
+      const {from,to} = moves[0]
+      const current = row.currentPaths?.[row.paths.indexOf(from)]
+      if (current && current !== from) throw new Error('Move target has moved again: ' + current)
       if (this.store.read(to) !== null) throw new Error('Name already taken: ' + to)
       const live = this.store.read(from)
-      const value = apply(this.version(row, from, redo), this.version(row, to, !redo), live)
-      if (value === undefined || value === null) return kept
-      add(to, null, value)
-      add(from, live, null)
-      paths.delete(to)
-      paths.delete(from)
+      if (live === null) return kept
+      // Re-scan current sources. This also repairs links added since the move.
+      // An H1-driven rename may include prose from the same save.
+      let text: string | undefined
+      if (row.action === 'save' && Buffer.isBuffer(live)) {
+        const result = apply(this.version(row,from,redo), this.version(row,to,!redo), live)
+        if (!Buffer.isBuffer(result)) return kept
+        text = result.toString()
+      }
+      const plan = planMove(this.store, from, to, text)
+      if (plan.edits.find(e => e.path === from)?.base !== rev(live)) throw Error('Move source changed')
+      return plan
     }
     for (const path of paths) {
+      const current = row.currentPaths?.[row.paths.indexOf(path)] ?? path
       const from = this.version(row, path, redo), to = this.version(row, path, !redo)
-      const live = this.store.read(path)
-      if (from === null && live !== null) throw new Error('Name already taken: ' + path)
+      if (current !== path && this.store.read(path) !== null) throw Error('Original path has been reused: ' + path)
+      const live = this.store.read(current)
+      if (from === null && live !== null) throw new Error('Name already taken: ' + current)
       const value = apply(from, to, live)
       if (value === undefined) return kept
-      add(path, live, value)
+      add(current, live, value)
     }
     // A nested create also owns parents that did not previously exist.
     // Leave them in place if someone has since added another child.

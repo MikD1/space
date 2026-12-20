@@ -74,3 +74,46 @@ test('existing initial commit is readable and external history survives a full c
   assert.deepEqual(reopened.detail('c'),[{path,before:'outside',after:'change'}])
   assert.equal(reopened.inverse('c',false).edits[0].data?.toString(),'outside')
 })
+
+test('undo follows a verified move and repairs newly added references', async t => {
+  const { Workspace } = await import('../server/workspace.ts')
+  const root = mkdtempSync(join(tmpdir(), 'space-rename-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  const path = 'Draft.md', target = 'Result.md'
+  writeFileSync(join(root,path),'# Draft\n')
+  const app = new Workspace(root)
+  const execute = (action:string,args:object) => (app.execute(action,args,randomUUID(),{window:'local'}) as {change:Change}).change.id
+  const edit = execute('save',{path,base:app.store.revision(path),text:'# Draft\nKeep apples\n'})
+  const move = execute('move',{path,base:app.store.revision(path),to:target})
+  const link = 'See [[Result]]\n'
+  writeFileSync(join(root,'Link.md'),link)
+  app.poll()
+  execute('undo',{id:edit})
+  assert.equal(String(app.store.read(target)),'# Result\n')
+  execute('undo',{id:move})
+  assert.equal(String(app.store.read('Link.md')),'See [[Draft]]\n')
+  assert.equal(String(app.store.read(path)),'# Draft\n')
+  execute('redo',{id:edit})
+  assert.equal(String(app.store.read(path)),'# Draft\nKeep apples\n')
+  execute('redo',{id:move})
+  assert.equal(String(app.store.read('Link.md')),link)
+  assert.equal(String(app.store.read(target)),'# Result\nKeep apples\n')
+  writeFileSync(join(root,path),'Unrelated')
+  assert.throws(() => execute('undo',{id:edit}), /reused/)
+  assert.equal(String(app.store.read(path)),'Unrelated')
+})
+
+test('undo of an earlier move cannot take a replacement at an intermediate path', async t => {
+  const { Workspace } = await import('../server/workspace.ts')
+  const root = mkdtempSync(join(tmpdir(), 'space-intermediate-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  writeFileSync(join(root,'A.md'),'Original')
+  const app = new Workspace(root)
+  const move = (path:string, to:string) => app.execute('move',{path,to,base:app.store.revision(path)},randomUUID(),{window:'test'}) as {change:Change}
+  const {change} = move('A.md','B.md')
+  move('B.md','C.md')
+  writeFileSync(join(root,'B.md'),'Replacement')
+  assert.throws(() => app.execute('undo',{id:change.id},'undo',{window:'test'}),/moved again/)
+  assert.equal(String(app.store.read('B.md')),'Replacement')
+  assert.equal(String(app.store.read('C.md')),'Original')
+})
