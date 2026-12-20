@@ -30,6 +30,7 @@ export function parseView(text: string): SavedView {
     fields.set(field[1],field[2])
   }
   const folder = fields.get('Source')?.replace(/\/$/,'')
+  if (!folder) throw Error('A view needs a source folder or ./ for the workspace')
   const result = savedView.safeParse({
     name:lines[0].startsWith('# ') ? lines[0].slice(2) : '',
     implementation:fields.get('View'),

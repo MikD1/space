@@ -38,3 +38,9 @@ When a draft conflicts, compare the two versions in the open window. Copy text y
 If tab restoration fails, stop Space and back up `.space/tabs.md`. Check the target paths and active position. A missing file starts with no tabs. Session drafts, selections and navigation stacks live in browser memory only.
 
 A journal in `.space/pending/` can indicate interrupted publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. Never reset a branch or discard a journal to recover an individual change.
+
+## Search and saved tasks
+
+Search runs locally in the VM. While Space is indexing, partial counts can change. If a path is skipped, check its permissions and UTF-8 encoding, then use **Retry**. The worker rebuilds its in-memory database from files after restart. No index file needs backing up. Keep the notes, `*.view.md` settings and any `.space/chats/` transcripts.
+
+The browser supplies its time zone. Check the browser clock and time zone if **Today** and **Tomorrow** give unexpected results. Changing the VM time zone leaves stored calendar dates intact.

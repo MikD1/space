@@ -18,6 +18,7 @@ export class Link {
   session?: Session
   socket?: WebSocket
   connected = false
+  indexVersion = 0
   error = ''
   private loading = false
   private queued = false
@@ -50,6 +51,10 @@ export class Link {
       }
       socket.onmessage = event => {
         const message = JSON.parse(event.data)
+        if (message.type === 'index') {
+          this.indexVersion++
+          this.changed()
+        }
         if (message.type === 'refresh') void this.refresh()
         if (message.type === 'command') void this.handle(message, socket)
       }

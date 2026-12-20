@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { searchArgs, searchResult, tasksResult, coverage } from './search.ts'
+import { taskQuery, taskEdit, filters } from './tasks.ts'
+import { savedView } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 
 const key = z.string().min(1).max(160)
@@ -26,8 +29,18 @@ const revision = z.int().nonnegative()
 const toggle = z.strictObject({ show: z.boolean() })
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), args: target.extend({
-    newTab: z.boolean().optional(), background: z.boolean().optional()
+    newTab: z.boolean().optional(), background: z.boolean().optional(),
+    selection: z.tuple([revision,revision]).optional()
   }), revision }),
+  z.strictObject({ action: z.literal('search'), args: z.strictObject({
+    query:z.string(), group:z.enum(['All','Commands','Notes','Chats']).optional()
+  }), revision }),
+  z.strictObject({ action: z.literal('tasks'), args: z.strictObject({
+    filters:filters.optional(), newTab:z.boolean().optional()
+  }), revision }),
+  z.strictObject({ action: z.literal('filters'), args:z.strictObject({filters}), revision }),
+  z.strictObject({ action: z.literal('resetFilters'), args:empty, revision }),
+  z.strictObject({ action: z.literal('builtInTasks'), args:empty, revision }),
   z.strictObject({ action: z.literal('back'), args: empty, revision }),
   z.strictObject({ action: z.literal('forward'), args: empty, revision }),
   z.strictObject({ action: z.literal('edit'), args: empty, revision }),
@@ -70,6 +83,13 @@ export const catalog = {
   snapshot: action('Read files, change history and recovery warnings', empty,
     z.object({ tree: z.array(entry), history: z.array(row), warning: z.string(),
       tabs, icons: z.record(z.string(),z.string()), moveEvents: z.array(moveEvent) })),
+  search: action('Find note and message passages. Check coverage and follow page cursors.', searchArgs, searchResult),
+  tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),
+  retryIndex: action('Retry indexing skipped sources', empty, coverage),
+  task: mutation('Edit the checkbox or final date at the exact source position',
+    base.extend({ box:revision, edit:taskEdit })),
+  saveView: mutation('Save a named task variant as a new *.view.md file', target.extend({ filters })),
+  readView: action('Read a saved view and its default filters',target,savedView),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
   references: action('Find verified incoming references for a file or folder', target,
     z.object({ references: z.array(path) })),

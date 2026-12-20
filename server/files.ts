@@ -32,7 +32,7 @@ export function checkName(tree: Entry[], path: string, except?: string) {
     key += (i ? '/' : '') + part
     const parent = i < parts.length - 1
     if (parent && tree.some(e => e.path === key && e.dir)) continue
-    const title = parent ? part : part.replace(/\.md$/i, '')
+    const title = parent ? part : part.replace(/(?:\.view)?\.md$/i, '')
     if (!title.trim() || title !== title.trim() || /^[.]|[\\/:*?"<>|\x00-\x1f]/.test(title) ||
         Buffer.byteLength(part) > 255) throw Error('Invalid name: ' + part)
     if (tree.some(e => e.path !== except && e.path.toLowerCase() === key.toLowerCase()))

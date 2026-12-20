@@ -1,0 +1,30 @@
+.chooser { width:min(648px,96vw); margin: min(12vh,96px) auto auto; padding:0; max-height:80dvh;
+  border-radius:15px; color:var(--ink); box-shadow:0 12px 48px #13213b33; overflow:hidden }
+.chooser[open] { display:flex; flex-direction:column }
+.chooser::backdrop { background:#1b2b4a40; backdrop-filter:blur(2px) }
+.chooser .query { display:flex; align-items:center; gap:9px; padding:14px 12px 8px 21px; color:var(--subtle) }
+.chooser .query input { border:0; outline:0; flex:1; min-width:0; font-size:18px; color:var(--ink) }
+.chooser .query > svg { width:20px; height:20px }
+.chooser .search-scopes { display:flex; gap:4px; padding:4px 15px 11px; border-bottom:1px solid var(--line); font-size:13px; color:var(--subtle) }
+.chooser [aria-pressed=true], .chooser .match[aria-selected=true] { color:var(--blue); background:var(--wash) }
+.chooser #choices { padding:0 10px 12px; flex:auto }
+.chooser h3, .chooser #choices p { color:var(--subtle); font-size:12px; margin:13px 11px 5px; font-weight:550 }
+.chooser h3 span { color:var(--dim); font-weight:400; margin-left:3px }
+.chooser .match { width:100%; text-align:left; justify-content:flex-start; align-items:baseline; gap:11px; padding:10px 11px; white-space:normal; overflow-wrap:anywhere; border-radius:9px }
+.match > svg { align-self:flex-start; margin-top:2px }
+.match > span { flex:1 }
+.match-title { display:flex; gap:12px; justify-content:space-between; align-items:baseline }
+.match-title strong { font-weight:550 }
+.match-title small, .excerpt { color:var(--subtle); font-size:12px }
+.excerpt { display:block; font-size:13px; margin-top:2px; white-space:pre-wrap }
+.excerpt mark { color:inherit; background:#ffe5a0; border-radius:2px }
+.chooser footer { display:flex; align-items:center; padding:8px 14px; border-top:1px solid var(--line); background:#f7f8fb; color:var(--subtle); font-size:12px }
+.chooser kbd { display:inline-flex; align-items:center; padding:2px 6px; border:1px solid var(--line); border-radius:5px; background:white; font:inherit; font-size:11px }
+.chooser kbd:last-child { margin-left:9px }
+.chooser kbd svg { width:12px; height:15px }
+@media(max-width:520px) {
+  .chooser {margin-top:8px; max-height:94dvh}
+  .chooser .tools {display:none}
+  .chooser .query {padding-left:12px;gap:4px}
+  .chooser .search-scopes {padding-left:7px;gap:1px}
+}

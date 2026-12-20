@@ -37,7 +37,7 @@ graph TB
   User -. "`edits files externally`" .-> Space.Files
   Space.Web -. "`requests actions and
 receives updates`" .-> Space.Api
-  Space.Api -. "`checks and replaces files`" .-> Space.Files
+  Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`advances the current branch`" .-> Space.Git
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space.Web,Space.Api,Space.Files,Space.Git primary
@@ -56,6 +56,7 @@ graph TB
     SpaceApi.Http@{ shape: rectangle, label: "Transport" }
     SpaceApi.Actions@{ shape: rectangle, label: "Workspace actions" }
     SpaceApi.History@{ shape: rectangle, label: "History" }
+    SpaceApi.Queries@{ shape: rectangle, label: "Search worker" }
     SpaceApi.Documents@{ shape: rectangle, label: "Document operations" }
     SpaceApi.Store@{ shape: rectangle, label: "Store" }
   end
@@ -64,20 +65,23 @@ graph TB
   SpaceWeb -. "`requests actions and
 receives updates`" .-> SpaceApi.Http
   SpaceApi.Http -. "`dispatches requests`" .-> SpaceApi.Actions
+  SpaceApi.Http -. "`searches text, messages and tasks`" .-> SpaceApi.Queries
   SpaceApi.Actions -. "`plans note and file edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations
 and plans reversals`" .-> SpaceApi.History
+  SpaceApi.Actions -. "`invalidates affected paths`" .-> SpaceApi.Queries
   SpaceApi.Actions -. "`reads and commits changes`" .-> SpaceApi.Store
   SpaceApi.Documents -. "`verifies source files`" .-> SpaceApi.Store
   SpaceApi.History -. "`resolves links again on reversal`" .-> SpaceApi.Documents
   SpaceApi.History -. "`reads versions`" .-> SpaceApi.Store
+  SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks and replaces files`" .-> SpaceFiles
   SpaceApi.Store -. "`advances the current branch`" .-> SpaceGit
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceWeb,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class SpaceApi.Http,SpaceApi.Actions,SpaceApi.History,SpaceApi.Documents,SpaceApi.Store sky
-  linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#8D8D8D,stroke-dasharray:8 4
+  class SpaceApi.Http,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Deployment · Personal installation
@@ -95,7 +99,7 @@ graph TB
     LocalVm.Files@{ shape: disk, label: "Workspace" }
     LocalVm.Git@{ shape: disk, label: "Repository" }
   end
-  LocalVm.Api -. "`checks and replaces files`" .-> LocalVm.Files
+  LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`advances the current branch`" .-> LocalVm.Git
   LocalHost.Web -. "`requests actions and
 receives updates`" .-> LocalVm.Api

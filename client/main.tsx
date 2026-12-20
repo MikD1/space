@@ -1,13 +1,15 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, FileText, History, MessageSquare, PanelLeftOpen,
+  ArrowLeft, ArrowRight, BookOpen, FileText, ListChecks, Search, History, MessageSquare, PanelLeftOpen,
   PanelRightClose, Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, narrow, notePath, regular, title } from './window.ts'
+import { SpaceWindow, narrow, notePath, regular, title, viewPath } from './window.ts'
 import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
+import { SearchSpace } from './search.tsx'
+import { Tasks } from './tasks.tsx'
 import { Editor } from './editor.tsx'
 import './style.css'
 
@@ -135,7 +137,7 @@ function Tabs() {
                   closePanelFocus()
                 })
               }}>
-              {path === ':history' ? <History/> : <FileText/>}<span className="ellipsis">{name}</span>
+              {path === ':history' ? <History/> : path === ':tasks' || viewPath(path) ? <ListChecks/> : <FileText/>}<span className="ellipsis">{name}</span>
             </button>
             <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
           </div>
@@ -144,6 +146,8 @@ function Tabs() {
       <div className="tools">
         <Icon label="Change history" icon={History} disabled={!app.link.connected}
           click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
+        <button className="square" title="Search Space (Ctrl / Cmd + K)" aria-label="Search Space"
+          aria-keyshortcuts="Control+k Meta+k" onClick={() => app.showSearch()}><Search/></button>
         {!app.chat && <button title="Chat" onClick={() => app.panel('chat', true)}><MessageSquare/>Chat</button>}
       </div>
     </header>
@@ -197,6 +201,7 @@ function Workspace() {
         <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
       </div>}
       {page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
+        page && (page.path === ':tasks' || viewPath(page.path)) ? <Tasks app={app} key={page.id}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
         <section className="welcome scroll">
           <h1>{workspace || 'Space'}</h1>
@@ -226,6 +231,7 @@ function Workspace() {
     </Modal>}
     {app.dialog === 'conflict' && draft && <Conflict/>}
     {app.confirmation && <Confirm/>}
+    {app.overlay && <SearchSpace app={app}/>}
   </div>
 }
 
@@ -234,6 +240,12 @@ window.addEventListener('beforeunload', e => {
 })
 window.addEventListener('keydown', e => {
   if (app.dialog || app.confirmation) return
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    if (!app.overlay) app.showSearch()
+    return
+  }
+  if (app.overlay) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     app.run(() => app.save())

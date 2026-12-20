@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { parseView, serializeView, viewName, viewPath } from '../shared/views.ts'
 import type { Filters } from '../shared/tasks.ts'
 import type { Store } from './store.ts'
-import { checkName, checkPath, referenceHandlers, within } from './files.ts'
+import { allowed, checkName, checkPath, referenceHandlers, within } from './files.ts'
 
 export function readView(store: Store, path: string) {
   const data = store.read(path)
@@ -28,7 +28,7 @@ export function saveView(store: Store, path: string, filters: Filters) {
 
 // Rewrite only the structured fields. Preserve comments, extra settings and line endings.
 referenceHandlers.push({
-  accepts:viewPath,
+  accepts:path => allowed(path) && viewPath(path),
   repair(path,text,targets) {
     let view
     try { view = parseView(text) } catch { return {text,references:[]} }

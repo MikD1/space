@@ -8,6 +8,10 @@ erDiagram
   WORKSPACE ||--o| TAB_LIST : remembers
   TAB_LIST ||--o{ TARGET : orders
   WORKSPACE ||--o| SETTINGS : configures
+  FILE ||--o{ TASK : defines
+  FILE ||--o| SAVED_VIEW : configures
+  FILE ||--o| TRANSCRIPT : stores
+  TRANSCRIPT ||--o{ MESSAGE : quotes
   FILE }o--o{ FILE : references
   WORKSPACE ||--o{ COMMIT : versions
   COMMIT ||--o| CHANGE : records
@@ -23,9 +27,17 @@ erDiagram
 | Target | Relative note path or built-in identifier. Duplicates are allowed |
 | Tab list | Local JSON in `.space/tabs.md` holds ordered targets, the active index and a move ID for reconciliation |
 | Settings | Tracked JSON in `.space/settings.md` maps folder paths to icon names |
+| Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
+| Saved view | A `*.view.md` heading and fields identifying the implementation, folder, relative date, status and grouping |
+| Transcript | A Markdown file under `.space/chats/` with stable conversation metadata and a title |
+| Message | Stable ID, author and quoted Markdown body under a message heading. The [codec](../../shared/search.ts) separates searchable text from metadata |
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
 | Change | JSON in `.space/changes/<id>.md` with operation ID, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |
 | Pending | Local journal with the old and candidate commits and expected path states. Recovery runs before new writes |
 
 A first-parent walk joins commits to change records. The latest reversal determines the visible state. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
+
+## Derived search data
+
+The worker owns six SQLite tables in memory. `files` keys a revision and title by path. `passages` and `messages` hold both original and folded text. Passage offsets and message IDs identify results. `headings` and `links` retain source ranges. `tasks` keys each row by path and checkbox offset with indexes for status, date and heading. Removing a file cascades to its dependent rows. Replacements for a Space change share a transaction. The worker reports skipped paths and scan progress separately.

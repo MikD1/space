@@ -44,9 +44,9 @@ Pending implementation.
 
 ## Plan
 
-- [ ] Build the worker, incremental updates, scan reconciliation and coverage reporting.
-- [ ] Implement the overlay, action discovery, result highlighting and transcript fixture contract.
-- [ ] Complete task actions, calendar handling, grouping, filters and source navigation.
+- [x] Build the worker, incremental updates, scan reconciliation and coverage reporting.
+- [x] Implement the overlay, action discovery, result highlighting and transcript fixture contract.
+- [x] Complete task actions, calendar handling, grouping, filters and source navigation.
 - [x] Add saved task variants and integrate their references with file moves, tabs and undo.
 - [ ] Automate the acceptance cases and record reproducible measurements.
 - [ ] Document the actual index schema and behavior, update operations, run checks, review and record the Outcome.
@@ -58,3 +58,6 @@ The [search design](../docs/architecture/design.md#search-at-the-expected-scale)
 - Keep relative date filters and browser calendar information separate. The VM resolves an instant in the browser zone. An index query compares literal dates, so no task file changes at midnight.
 - The standalone transcript codec stores a stable ID on each quoted message. Message bodies cannot inject extra records. Search exposes revision, conversation and message IDs for the Chat handoff.
 - The overlay invokes acknowledged catalog commands for task lists, history, panels and folder visibility. Only an explicit Ask action hands off to the later Codex integration.
+
+- The browser suite exercised a delayed response, rapid query changes, Cyrillic matching and original text selection. Reloaded during indexing of 1,600 notes, retried an initially invalid UTF-8 source and observed the live result.
+- Task tests cover a lost HTTP reply after rescheduling, a UTC instant just after Moscow midnight, a second midnight across New Year, stored Today, grouping, exact scroll restoration and offline additions.

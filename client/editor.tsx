@@ -9,7 +9,7 @@ import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
 import type { Entry } from '../shared/model.ts'
 import {
-  addDays, changeTask, destination, firstHeading, localDate, parseMarkdown, patch,
+  addDays, destination, firstHeading, localDate, parseMarkdown, patch,
   type Task, type TaskEdit
 } from '../shared/markdown.ts'
 import { join, notePath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
@@ -240,6 +240,24 @@ function Image({app, file, alt}: {app: SpaceWindow, file: Entry, alt: string}) {
   return src ? <img src={src} alt={alt}/> : <span>{alt || path}</span>
 }
 
+export function useLocalDay() {
+  const [day, setDay] = useState(localDate)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const update = () => {
+      clearTimeout(timer)
+      const now = new Date()
+      setDay(localDate(now))
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      timer = setTimeout(update, midnight.getTime() - now.getTime() + 20)
+    }
+    update()
+    document.addEventListener('visibilitychange', update)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
+  }, [])
+  return day
+}
+
 export function dateLabel(date: string, today = localDate()) {
   if (date === today) return 'Today'
   if (date === addDays(today)) return 'Tomorrow'
@@ -248,7 +266,7 @@ export function dateLabel(date: string, today = localDate()) {
   })
 }
 
-export function DateControls({task, change}: {task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void}) {
+export function DateControls({task, change, showEmpty = false}: {showEmpty?: boolean, task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const {due, done} = task
   const today = localDate()
@@ -257,10 +275,10 @@ export function DateControls({task, change}: {task: Pick<Task, 'due' | 'done'>, 
     change({due})
   }
   return <div className="calendar">
-    <button className={'calendar-day' + (!due ? ' empty-date' : due < today ? ' late' : due === today ? ' today' : '')}
+    <button className={'calendar-day' + (!due ? showEmpty ? '' : ' empty-date' : due < today ? ' late' : due === today ? ' today' : '')}
       title={due ?? 'Set due date'} aria-label={due ? 'Change due date' : 'Set due date'}
       onClick={() => dialog.current!.showModal()}>
-      <CalendarDays/>{due && dateLabel(due, today)}
+      <CalendarDays/>{due ? dateLabel(due, today) : showEmpty ? 'No due date' : ''}
     </button>
     {!done && due && <button className="square" title="Postpone one day" aria-label="Postpone one day"
       onClick={() => change({postpone: true})}><ClockArrowUp/></button>}
@@ -292,6 +310,7 @@ function point(node: Node | null, offset: number, container: HTMLElement) {
 }
 
 function Reader({app, draft, page}: Props) {
+  useLocalDay()
   const {text, path} = draft
   const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
   const files = useMemo(() => new Map(app.data.tree.filter(file => !file.dir).map(file => [file.path, file])), [app.data.tree])
@@ -304,6 +323,11 @@ function Reader({app, draft, page}: Props) {
     const [start, end] = page.selection.toSorted((a, b) => a - b)
     const spans = [...element.querySelectorAll<HTMLElement>('[data-from]')].filter(span =>
       Number(span.dataset.from) <= end && Number(span.dataset.from) + span.textContent.length >= start)
+    const task = element.querySelector<HTMLElement>('[data-task-from="' + start + '"]')
+    if (task) {
+      task.classList.add('source-hit')
+      if (!page.scroll) task.scrollIntoView({block: 'center'})
+    }
     if (!spans.length) return
     const first = spans[0], last = spans.at(-1)!
     if (!page.scroll) first.scrollIntoView({block: 'center'})
@@ -328,11 +352,12 @@ function Reader({app, draft, page}: Props) {
   }
 
   function change(task: Task, edit: TaskEdit) {
-    app.run(async () => {
-      if (app.page !== page || draft.text !== text) throw Error('Task changed. Refresh the note.')
-      app.edit(changeTask(text, task.box, edit))
-      await app.save()
-    })
+    if (app.page !== page || draft.text !== text || draft.text !== draft.saved) {
+      app.error = 'Task changed. Refresh the note.'
+      app.changed()
+      return
+    }
+    app.changeTask(path, draft.rev, task.box, edit)
   }
 
   function render(node: Nodes, task?: Task): ReactNode {
@@ -369,7 +394,7 @@ function Reader({app, draft, page}: Props) {
         const item = node.data?.task
         if (!item) return <li>{children()}</li>
         return <li className="note-task">
-          <div className="task-line">
+          <div className="task-line" data-task-from={item.from}>
             <input type="checkbox" checked={item.done} aria-label={(item.done ? 'Reopen ' : 'Complete ') + item.text}
               onChange={() => change(item, {done: !item.done})}/>
             <div className="task-copy">{render(node.children[0], item)}</div>

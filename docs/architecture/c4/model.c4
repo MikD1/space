@@ -18,6 +18,9 @@ model {
       history = component 'History' 'Derives the timeline and selective reversals from commits' {
         technology 'TypeScript, Git CLI'
       }
+      queries = component 'Search worker' 'Scans Markdown and serves paged queries with coverage' {
+        technology 'Node.js worker_threads, node:sqlite'
+      }
       store = component 'Store' 'Observes external changes and journals atomic replacements' {
         technology 'Node.js, Git CLI'
       }
@@ -29,6 +32,9 @@ model {
       technology 'Git'
     }
     web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
+    http -> queries 'searches text, messages and tasks'
+    actions -> queries 'invalidates affected paths'
+    queries -> files 'observes and indexes current files'
     http -> actions 'dispatches requests'
     actions -> documents 'plans note and file edits'
     documents -> store 'verifies source files'

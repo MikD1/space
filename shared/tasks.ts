@@ -19,6 +19,7 @@ export const taskEdit = z.union([
 export const taskQuery = z.strictObject({
   filters, timezone:z.string().min(1).max(128), now:z.iso.datetime({offset:true}).optional(),
   note:z.string().min(1).max(4096).optional(), heading:z.string().optional(),
+  due:z.iso.date().optional().describe('Exact calendar date when filters.date is Any date'),
   cursor:z.int().nonnegative().optional(), limit:z.int().positive().max(200).optional()
 })
 
@@ -30,12 +31,13 @@ export function todayIn(timezone: string, instant: Date | string = new Date()) {
   return [parts.year.padStart(4,'0'),parts.month,parts.day].join('-')
 }
 
-export function asQuery({filters,timezone,now,...page}: z.infer<typeof taskQuery>): TasksArgs {
+export function asQuery({filters,timezone,now,due,...page}: z.infer<typeof taskQuery>): TasksArgs {
   const today = todayIn(timezone,now)
+  if (due && filters.date !== 'Any date') throw Error('Use Any date to query an exact date')
   return {
     ...page, folder:filters.folder || undefined,
     done:filters.status === 'All tasks' ? undefined : filters.status === 'Completed',
     date:filters.date === 'Today' ? today : filters.date === 'Tomorrow' ? addDays(today) :
-      filters.date === 'No due date' ? null : undefined
+      filters.date === 'No due date' ? null : due
   }
 }

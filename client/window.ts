@@ -1,12 +1,17 @@
 import { Link } from './link.ts'
 import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
+import { defaults, type Filters } from '../shared/tasks.ts'
+import { viewPath, type SavedView } from '../shared/views.ts'
+import type { TaskEdit } from '../shared/markdown.ts'
 import { pendingHeading } from './editor.tsx'
 
 export const narrow = () => matchMedia('(max-width: 800px)').matches
 export const notePath = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+export { viewPath }
+export const tasksPath = (path: string) => path === ':tasks' || viewPath(path)
 export const title = (path: string) => path === ':history' ? 'Change history' :
-  path === ':tasks' ? 'Tasks' : path.split('/').at(-1)!.replace(/\.md$/i, '')
+  path === ':tasks' ? 'Tasks' : path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
 export const regular = (entry: Entry) => entry.path.split('/')[0] !== '.space'
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name
@@ -16,7 +21,11 @@ export type Draft = Note & {
 }
 export type Page = {
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
-  settings?: Record<string, unknown>
+  settings?: Record<string, unknown> & {filters?: Filters}
+  savedView?: SavedView
+  viewError?: string
+  focusTask?: string
+  taskPages?: number
 }
 export type Tab = {id: string, stack: Page[], index: number}
 const location = (path: string, edit = false, selection?: [number, number]): Page =>
@@ -36,6 +45,7 @@ export class SpaceWindow {
   chat = false
   chatWidth = 0
   space = false
+  overlay?: {query: string, group?: 'All'|'Commands'|'Notes'|'Chats'}
   expanded = new Set<string>()
   dialog?: 'open' | 'conflict'
   creating?: {kind: 'folder' | 'note' | 'rename', dir: string, entry?: Entry}
@@ -80,7 +90,8 @@ export class SpaceWindow {
         return {id: t.id, path, edit, selection, settings, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
-      filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty
+      filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
+      search: this.overlay, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })
     for (const listener of this.listeners) listener()
   }
@@ -103,11 +114,42 @@ export class SpaceWindow {
     })
   }
 
+  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All') {
+    this.overlay = {query, group}
+    this.changed()
+  }
+
+  setFilters(filters: Filters) {
+    const page = this.page
+    if (!page || !tasksPath(page.path)) throw Error('Open Tasks first.')
+    page.settings = {...page.settings, filters: {...filters}}
+    page.scroll = 0
+    page.focusTask = undefined
+    page.taskPages = 1
+    this.changed()
+  }
+
+  async resetFilters() {
+    const page = this.page
+    if (!page || !viewPath(page.path)) throw Error('Open a saved view first.')
+    await this.loadView(page)
+    if (page.viewError) throw Error(page.viewError)
+    this.setFilters(page.savedView!.filters)
+  }
+
   private async command(command: Command) {
     if (this.dialog || this.confirmation || this.creating || this.busy) throw new Error('Window busy')
     const {action, args} = command
     switch (action) {
-      case 'open': return this.open(args.path, args.newTab, undefined, false, args.background)
+      case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background)
+      case 'search': return this.showSearch(args.query,args.group)
+      case 'tasks':
+        await this.open(':tasks', args.newTab)
+        if (args.filters) this.setFilters(args.filters)
+        return
+      case 'filters': return this.setFilters(args.filters)
+      case 'resetFilters': return this.resetFilters()
+      case 'builtInTasks': return this.open(':tasks')
       case 'chat': case 'files': return this.panel(action, args.show)
       case 'space': this.space = args.show; this.changed(); return
       case 'setWidth': return this.resize(args.panel, args.width)
@@ -129,7 +171,8 @@ export class SpaceWindow {
 
   resize(panel: Panel, width: number) {
     const other = panel === 'files' ? 'chat' : 'files'
-    const limit = innerWidth - 300 - (this[other] ? this[other + 'Width' as 'filesWidth' | 'chatWidth'] || 300 : 0)
+    const otherWidth = other === 'chat' ? this.chatWidth : this.filesWidth
+    const limit = innerWidth - 300 - (this[other] ? otherWidth || 300 : 0)
     const key = panel === 'files' ? 'filesWidth' : 'chatWidth'
     this[key] = width === 0 ? 0 : Math.max(panel === 'files' ? 180 : 240, Math.min(limit, width))
     this.changed()
@@ -142,11 +185,12 @@ export class SpaceWindow {
       const {targets, active} = data.tabs
       for (let i = 0; i < targets.length; i++) {
         const target = targets[i]
-        const path = target === 'history' ? ':history' : target
-        if (path !== ':history' && !data.tree.some(e => !e.dir && e.path === path && notePath(path))) continue
-        try { await this.load(path) } catch { continue }
+        const path = target === 'history' || target === 'tasks' ? ':' + target : target
+        if (!path.startsWith(':') && !data.tree.some(e => !e.dir && e.path === path)) continue
+        const page = location(path)
+        try { await this.load(page) } catch { continue }
         if (i >= active && this.active < 0) this.active = this.tabs.length
-        this.tabs.push(tab(location(path)))
+        this.tabs.push(tab(page))
       }
       if (this.active < 0) this.active = this.tabs.length - 1
       this.restored = true
@@ -157,6 +201,13 @@ export class SpaceWindow {
     this.data = data
     for (const event of data.moveEvents) this.follow(event.id, event.moves)
     const files = new Map(data.tree.map(e => [e.path, e]))
+    for (const t of this.tabs) for (const page of t.stack) {
+      if (viewPath(page.path) && !files.has(page.path)) {
+        page.path = ':tasks'
+        page.savedView = undefined
+        page.viewError = undefined
+      }
+    }
     for (const [path, draft] of this.drafts) {
       const file = files.get(path)
       if (file?.rev === draft.rev) {
@@ -191,7 +242,11 @@ export class SpaceWindow {
       const match = moves.find(m => path === m.from || path.startsWith(m.from + '/'))
       return match ? match.to + path.slice(match.from.length) : path
     }
-    for (const t of this.tabs) for (const page of t.stack) page.path = moved(page.path)
+    for (const t of this.tabs) for (const page of t.stack) {
+      page.path = moved(page.path)
+      if (page.settings?.filters) page.settings.filters.folder = moved(page.settings.filters.folder)
+      if (page.savedView) page.savedView.filters.folder = moved(page.savedView.filters.folder)
+    }
     this.expanded = new Set([...this.expanded].map(moved))
     const drafts = new Map<string, Draft>()
     for (const draft of this.drafts.values()) {
@@ -230,16 +285,29 @@ export class SpaceWindow {
     return this.storage
   }
 
-  private async load(path: string) {
-    if (path.startsWith(':')) return
+  private async loadView(page: Page) {
+    try {
+      page.savedView = await this.link.call<SavedView>('readView', {path: page.path})
+      page.settings = {filters: {...page.savedView.filters}}
+      page.viewError = undefined
+    } catch (e) {
+      page.viewError = e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  private async load(page: Page) {
+    const {path} = page
+    if (viewPath(path)) return this.loadView(page)
+    if (path === ':tasks') { page.settings = {filters: {...defaults}}; return }
+    if (path === ':history') return
     if (!notePath(path)) throw Error('Choose a Markdown note.')
     if (!this.drafts.has(path)) this.drafts.set(path, buffer(await this.link.call<Note>('read', {path})))
   }
 
   async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false) {
     if (!background) await this.save()
-    await this.load(path)
     const page = location(path, edit, selection)
+    await this.load(page)
     if (!this.tab || newTab || background) {
       this.tabs.push(tab(page))
       if (!background || this.active < 0) this.active = this.tabs.length - 1
@@ -316,6 +384,21 @@ export class SpaceWindow {
     this.toast = row
     this.changed()
     return row
+  }
+
+  changeTask(path: string, base: string, box: number, edit: TaskEdit) {
+    const op = crypto.randomUUID()
+    const args = {path, base, box, edit}
+    this.run(async () => {
+      try { await this.mutate('task', args, op) }
+      catch (e) {
+        if (!this.link.connected || !(e instanceof TypeError || e instanceof DOMException)) throw e
+        const snapshot = await this.link.call<Snapshot>('snapshot')
+        if (!snapshot.history.some(row => row.op === op)) throw e
+        // A lost reply can only be retried under the original operation ID.
+        await this.mutate('task', args, op)
+      }
+    })
   }
 
   edit(text: string) {

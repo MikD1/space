@@ -3,7 +3,9 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { basename, extname, join, relative } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
-import { clientEvent, envelope, sessionSchema, validate, type Request, type WindowState } from '../shared/api.ts'
+import { catalog, clientEvent, envelope, sessionSchema, validate, type Request, type WindowState } from '../shared/api.ts'
+import { asQuery } from '../shared/tasks.ts'
+import { SearchIndex } from './search.ts'
 import { Workspace, checkPath } from './workspace.ts'
 
 const dist = join(import.meta.dirname, '..', 'dist')
@@ -40,6 +42,7 @@ class WindowChanged extends Error {
 }
 type Client = {
   updated: number
+  followsIndex?: boolean
   socket?: WebSocket
   state?: WindowState
   pending?: { id: string, resolve: (value: WindowState) => void, reject: (error: Error) => void }
@@ -51,6 +54,8 @@ async function dispatch(client: Client, request: WindowRequest) {
   if (client.pending || client.state.revision !== request.args.revision)
     throw new WindowChanged('Window changed. Inspect it again.', client.state)
   if (request.args.action === 'open') checkPath(request.args.args.path)
+  if ((request.args.action === 'tasks' || request.args.action === 'filters') && request.args.args.filters?.folder)
+    checkPath(request.args.args.filters.folder)
   const socket = client.socket
   const id = randomUUID()
   let timer: NodeJS.Timeout | undefined
@@ -153,6 +158,17 @@ export async function start(root: string, port = 4317) {
       if (!client) throw Error('Window unavailable')
       return dispatch(client, validate(action, args) as WindowRequest)
     }
+    if (action === 'search' || action === 'tasks' || action === 'retryIndex') {
+      const client = clients.get(window)
+      if (client) client.followsIndex = true
+      const request = validate(action,args)
+      if (request.action === 'tasks') {
+        if (request.args.filters.folder) checkPath(request.args.filters.folder)
+        if (request.args.note) checkPath(request.args.note)
+      }
+      const result = await index.execute(action,request.action === 'tasks' ? asQuery(request.args) : request.args)
+      return catalog[action].result.parse(result)
+    }
     return workspace.execute(action, args, op, { window, assignment })
   }
 
@@ -174,17 +190,27 @@ export async function start(root: string, port = 4317) {
   const address = server.address()
   if (!address || typeof address === 'string') throw Error('Port unavailable')
   port = address.port
+  const index = new SearchIndex(workspace.store.root, () => {
+    for (const client of clients.values())
+      if (client.followsIndex && client.socket?.readyState === WebSocket.OPEN)
+        client.socket.send(JSON.stringify({type:'index'}))
+  })
+  workspace.indexUpdate = paths => index.update(paths)
+  let closed = false
   const timer = setInterval(() => {
     for (const [id, client] of clients)
       if (!client.socket && Date.now() - client.updated > 600_000) clients.delete(id)
     workspace.poll()
   }, 1200)
   return {
-    url: 'http://127.0.0.1:' + port, workspace, execute,
+    url: 'http://127.0.0.1:' + port, workspace, execute, index,
     async close() {
+      if (closed) return
+      closed = true
       clearInterval(timer)
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
+      await index.close()
       await new Promise<void>(resolve => {
         server.close(() => resolve())
         server.closeAllConnections()

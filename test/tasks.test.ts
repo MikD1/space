@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
 import { setTimeout as pause } from 'node:timers/promises'
 import { start } from '../server/http.ts'
 import { Workspace } from '../server/workspace.ts'
@@ -133,7 +135,8 @@ async function client(t: TestContext, root:string) {
     }
     throw Error('Index did not reach full coverage')
   }
-  return {app,call,tasks}
+  const events = app.url.replace('http:', 'ws:') + '/events?' + new URLSearchParams({session,window})
+  return {app,call,tasks,events}
 }
 
 test('HTTP queries support daily filters, source context, index refresh and saved Today after restart', async t => {
@@ -144,6 +147,7 @@ test('HTTP queries support daily filters, source context, index refresh and save
   assert.ok(initial.every(row => row.heading === 'Kitchen' && row.path === path && !row.done))
   assert.equal((await tasks({folder:''})).length,3)
   assert.equal((await tasks({status:'Completed'})).length,1)
+  assert.equal((await tasks({date:'Any date'},startTime,{due:'2026-12-31'})).length,2)
   assert.equal((await tasks({date:'No due date'})).length,3)
   assert.equal((await tasks({date:'Any date',status:'All tasks'})).length,6)
   assert.equal((await tasks({date:'Any date'},startTime,{note:path,heading:'Kitchen'})).length,4)
@@ -162,4 +166,29 @@ test('HTTP queries support daily filters, source context, index refresh and save
   assert.equal((await next.tasks(saved.filters,nextYear)).length,2)
   assert.equal((await next.tasks(saved.filters,nextYear,{limit:1})).length,1)
   assert.equal((await next.call<SearchResult>('search',{query:'- View: tasks'})).items.length,0)
+})
+
+test('index notifications and both queries follow a move across the hidden folder boundary', async t => {
+  const root = folder(t)
+  const {app,call,tasks,events} = await client(t,root)
+  const socket = new WebSocket(events,{origin:app.url})
+  const initial = await once(socket,'message')
+  assert.equal(JSON.parse(initial[0].toString()).type,'refresh')
+  const rows = await tasks()
+  let notified = false
+  socket.on('message', data => {
+    if (JSON.parse(data.toString()).type === 'index') notified = true
+  })
+  const {change} = await call<{change:Row}>('move',{path,base:rows[0].rev,to:'.space/Sources/Apartment.md'})
+  const lookup = () => call<SearchResult>('search',{query:'Choose a faucet'})
+  const all = {folder:'',date:'Any date',status:'All tasks'}
+  assert.equal((await tasks(all)).length,1)
+  assert.equal((await lookup()).items.length,0)
+  assert.ok(notified)
+  await call('undo',{id:change.id})
+  assert.equal((await tasks(all)).length,7)
+  const hits = (await lookup()).items
+  assert.equal(hits.length,2)
+  assert.equal(hits[0].path,path)
+  socket.close()
 })

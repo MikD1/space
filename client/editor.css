@@ -78,3 +78,5 @@
   .note h1 { font-size: 27px }
   .task-line .calendar { margin-left: auto }
 }
+.source-hit { animation: source-hit 2.5s ease-out; border-radius: 6px }
+@keyframes source-hit { from, 35% { background-color: #e4ecff } to { background-color: transparent } }

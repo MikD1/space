@@ -6,11 +6,14 @@ The VM serves the bundled browser app and a single workspace on a loopback port.
 |---|---|---|
 | Host browser | Display files, hold drafts and acknowledge window commands | React, Vite, CodeMirror 6 |
 | VM service | Issue session and window references, serve updates and validate actions | Node.js, TypeScript, HTTP, WebSocket, Zod |
+| Search worker | Parse notes and messages and answer local queries | Node.js worker thread, in-memory SQLite |
 | Workspace | Preserve current files, commit each edit and recover interrupted writes | Linux filesystem, Git CLI |
 
 Each window reconciles a snapshot after connecting. The service validates actions against [shared schemas](../../shared/api.ts). The write section runs synchronously. An operation ID and an argument digest distinguish lost replies from new edits. An approval authorizes one deletion against specific revisions. [Change records](data-model.md) describe what succeeded. Git holds the bytes before and after the edit.
 
 The browser keeps one draft per note and separate navigation stacks per tab. The [Markdown parser](../../shared/markdown.ts) supplies source positions to the editor, reader and [file operations](../../server/files.ts). Moves scan current Markdown files for exact references and prepare the rewrites before publication. Undo scans again to include later links. Only local tab targets and the active position survive a reload.
+
+The [worker](../../server/worker.ts) rebuilds the index in batches. The browser refreshes active queries on index events. Each result includes a source revision, location and coverage information. The service rechecks the note and checkbox before applying a task action. Saved task variants hold filters, so each open reads live data.
 
 ## Where to look
 

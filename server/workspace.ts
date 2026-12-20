@@ -4,6 +4,8 @@ import { catalog, describe, validate, type Request, type Result } from '../share
 import type { Change, Edit, Move } from '../shared/model.ts'
 import { Store, rev } from './store.ts'
 import { History } from './history.ts'
+import { taskPlan } from './tasks.ts'
+import { readView, saveView } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { allowed, checkName, checkPath, iconEdit, icons, planMove, planSave,
   references, removeIcons, settings, within } from './files.ts'
@@ -24,6 +26,7 @@ export class Workspace {
   store: Store
   history: History
   notify: () => void = () => {}
+  indexUpdate: (paths:string[]) => void = () => {}
   private pending = new Map<string, Pending>()
 
   constructor(root: string | Store) {
@@ -61,6 +64,10 @@ export class Workspace {
         catch { warning = (warning + ' Cannot restore local tabs.').trim() }
         return { tree, history: this.history.rows(), warning, tabs, moveEvents, icons: icons(this.store) }
       }
+      case 'readView': return readView(this.store,args.path)
+      case 'search':
+      case 'tasks':
+      case 'retryIndex': throw Error('Index queries require the asynchronous service')
       case 'saveTabs':
         if (actor.assignment) throw Error('Use an acknowledged window command to change tabs')
         return writeTabs(this.store,args,this.history.moveEvents())
@@ -119,6 +126,12 @@ export class Workspace {
       const inverse = members?.[index] ?? (action === 'undo' || action === 'redo' ? args.id : undefined)
       let plan: Plan
       switch (action) {
+        case 'task':
+          plan = taskPlan(this.store,args)
+          break
+        case 'saveView':
+          plan = saveView(this.store,args.path,args.filters)
+          break
         case 'save':
           plan = planSave(this.store,args.path,args.base,args.text)
           break
@@ -188,6 +201,8 @@ export class Workspace {
         moves, inverse, kept, group: group ? op : undefined, members: index === 0 ? members : undefined
       }
       this.store.commit(change, edits)
+      try { this.indexUpdate(change.paths) }
+      catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
       if (moves?.length) {
         try { readTabs(this.store,this.store.tree(),this.history.moveEvents(),true) }
         catch { this.store.warning = 'Move saved. Check local tabs before closing Space.' }

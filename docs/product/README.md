@@ -343,7 +343,7 @@ The prototype groups rows by note. Each task shows the closest section heading a
 
 Click a task's text to open the note in the same tab and highlight the source line. `Back` restores the filters and scroll position and briefly highlights the task if it still appears in the list.
 
-The checkbox is on the left. An open task with a due date has a postpone button on the right. Either action changes the source line and updates every open view. The notification offers `Undo` and then `Redo`.
+The checkbox is on the left. An open task with a due date has a postpone button on the right. Either action changes the source line and updates every open view. The notification offers `Undo` and then `Redo`. Use **Save view** to give the current list a filename and choose a destination folder.
 
 For example, postpone “Choose a faucet” in “Apartment” from today to tomorrow. It disappears from `Today`, remains in the list of all open tasks and stays under “Kitchen” in the note.
 

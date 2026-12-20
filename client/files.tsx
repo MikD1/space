@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  ChevronDown, ChevronRight, Ellipsis, File, FilePlus2, FileText, Folder, FolderPlus,
+  ChevronDown, ChevronRight, Ellipsis, File, FilePlus2, FileText, Folder, FolderPlus, PanelsTopLeft,
   PanelLeftClose, Plus, FileImage, Eye, EyeOff, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
@@ -8,7 +8,7 @@ import {
   Lightbulb, Mail, Map as MapIcon, Music, Notebook, Palette, Plane, Rocket, Star, TreePine, User, Wallet
 } from 'lucide-react'
 import type { Entry } from '../shared/model.ts'
-import { SpaceWindow, notePath, join, parent, title } from './window.ts'
+import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
 
 const icons: Record<string, LucideIcon> = {
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
@@ -40,6 +40,7 @@ export function closePanel(app: SpaceWindow, name: 'chat' | 'files') {
 function NameField({app}: {app: SpaceWindow}) {
   const {kind, dir, entry} = app.creating!
   const note = kind === 'note' || entry && !entry.dir && notePath(entry.path)
+  const view = entry && !entry.dir && viewPath(entry.path)
   const [count, setCount] = useState<number>()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -51,9 +52,9 @@ function NameField({app}: {app: SpaceWindow}) {
       .catch(e => { app.error = e.message; app.changed() })
   }, [entry])
   async function submit(name: string) {
-    const stem = note ? name.trim().replace(/\.md$/i, '') : name.trim()
+    const stem = view ? name.trim().replace(/\.view\.md$/i, '') : note ? name.trim().replace(/\.md$/i, '') : name.trim()
     if (!stem || /^[.]|[\\/:*?"<>|]/.test(stem)) throw Error('Choose a valid name.')
-    const path = join(dir, stem + (note ? '.md' : ''))
+    const path = join(dir, stem + (view ? '.view.md' : note ? '.md' : ''))
     if (app.data.tree.some(e => e.path !== entry?.path && e.path.toLowerCase() === path.toLowerCase()))
       throw Error('That name is already in use.')
     await app.save()
@@ -72,7 +73,7 @@ function NameField({app}: {app: SpaceWindow}) {
   }}>
     <input autoFocus ref={input} aria-label={entry ? 'Rename' : note ? 'Note name' : 'Folder name'}
       placeholder={'New ' + kind} required autoComplete="off"
-      defaultValue={entry ? note ? title(entry.path) : entry.path.split('/').at(-1) : ''}
+      defaultValue={entry ? note || view ? title(entry.path) : entry.path.split('/').at(-1) : ''}
       onKeyDown={e => {
         if (e.key === 'Escape') { e.stopPropagation(); app.creating = undefined; app.error = ''; app.changed() }
       }}/>
@@ -90,6 +91,7 @@ function Actions({app, menu, close, move}: {
   const {entry, anchor, x, y} = menu
   const {path, dir, rev} = entry
   const note = !dir && notePath(path)
+  const saved = !dir && viewPath(path)
   useEffect(() => {
     const node = ref.current!
     node.style.left = Math.max(6, Math.min(x, innerWidth - node.offsetWidth - 8)) + 'px'
@@ -132,7 +134,8 @@ function Actions({app, menu, close, move}: {
           <Folder/><span className="ellipsis">{p || 'Workspace root'}</span>
         </button>)}
     </> : <>
-      {note && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}>Open in new tab</button>}
+      {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}>Open</button>}
+      {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}>Open in new tab</button>}
       {dir && <button onClick={() => { close(); start(app, 'folder', path) }}>New folder</button>}
       {path !== '.space' && <>
         <button onClick={() => { close(); start(app, 'rename', parent(path), entry) }}>Rename</button>
@@ -141,7 +144,7 @@ function Actions({app, menu, close, move}: {
         <button className="danger" onClick={() => {
           close()
           app.run(async () => { await app.save(); await app.mutate('delete', {path, base: rev}) })
-        }}>Delete {dir ? 'folder' : note ? 'note' : 'attachment'}</button>
+        }}>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : 'attachment'}</button>
       </>}
     </>}
   </div>
@@ -212,6 +215,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         const {path, dir} = entry
         const open = app.expanded.has(path)
         const note = !dir && notePath(path)
+        const saved = !dir && viewPath(path)
         const FolderIcon = Object.hasOwn(icons, app.data.icons[path]) ? icons[app.data.icons[path]] : Folder
         const image = /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path)
         return <div key={path}>
@@ -230,19 +234,19 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 if (e.key === 'F2' && path !== '.space') { e.preventDefault(); start(app, 'rename', folder, entry) }
                 if (e.shiftKey && e.key === 'F10') { e.preventDefault(); show(entry, e.target as HTMLElement) }
               }}>
-              <button className="tree-item" title={path} aria-disabled={!dir && !note}
+              <button className="tree-item" title={path} aria-disabled={!dir && !note && !saved}
                 onClick={e => {
                   if (dir) {
                     if (open) app.expanded.delete(path)
                     else app.expanded.add(path)
                     app.changed()
-                  } else if (note) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
+                  } else if (note || saved) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
                 }}
                 aria-current={app.page?.path === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>
                 {dir ? <>{open ? <ChevronDown/> : <ChevronRight/>}<FolderIcon/></> :
-                  note ? <FileText/> : image ? <FileImage/> : <File/>}
-                <span className="ellipsis">{note ? title(path) : path.split('/').at(-1)}</span>
+                  note ? <FileText/> : saved ? <PanelsTopLeft/> : image ? <FileImage/> : <File/>}
+                <span className="ellipsis">{note || saved ? title(path) : path.split('/').at(-1)}</span>
               </button>
               {dir && <Icon label={'New note in ' + path} icon={Plus} click={() => start(app, 'note', path)}/>}
               <Icon label={'Actions for ' + path} icon={Ellipsis} click={e => show(entry, e.currentTarget)}/>
