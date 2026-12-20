@@ -328,13 +328,26 @@ function Reader({app, draft, page}: Props) {
       task.classList.add('source-hit')
       if (!page.scroll) task.scrollIntoView({block: 'center'})
     }
-    if (!spans.length) return
+    // A due date, image path or link destination may have no visible text
+    // in the reader. A source hit must remain reachable in that case.
+    const sourceMatch = page.searchMatch
+    page.searchMatch = false
+    const revealSource = () => {
+      page.edit = true
+      page.scroll = 0
+      app.changed()
+    }
+    if (!spans.length) {
+      if (sourceMatch) revealSource()
+      return
+    }
     const first = spans[0], last = spans.at(-1)!
     if (!page.scroll) first.scrollIntoView({block: 'center'})
     if (start === end) return
     const range = document.createRange()
     range.setStart(first.firstChild!, Math.max(0, start - Number(first.dataset.from)))
     range.setEnd(last.firstChild!, Math.min(last.textContent.length, end - Number(last.dataset.from)))
+    if (sourceMatch && range.toString() !== text.slice(start,end)) return revealSource()
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
@@ -398,7 +411,7 @@ function Reader({app, draft, page}: Props) {
             <input type="checkbox" checked={item.done} aria-label={(item.done ? 'Reopen ' : 'Complete ') + item.text}
               onChange={() => change(item, {done: !item.done})}/>
             <div className="task-copy">{render(node.children[0], item)}</div>
-            <DateControls task={item} change={edit => change(item, edit)}/>
+            <DateControls key={JSON.stringify([path,draft.rev,item.box])} task={item} change={edit => change(item, edit)}/>
           </div>
           {node.children.slice(1).map((child, i) => <Fragment key={i}>{render(child)}</Fragment>)}
         </li>

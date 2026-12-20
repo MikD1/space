@@ -193,12 +193,16 @@ export class Store {
     return rev(this.contents(path))
   }
 
-  private scan() {
+  private scan(strict = false) {
     const listing = new Map<string, string>()
     const walk = (relative: string) => {
       const folder = join(this.root, relative)
       let names: string[]
-      try { names = readdirSync(folder) } catch { return }
+      try { names = readdirSync(folder) }
+      catch {
+        if (strict) throw Error('Cannot verify links in ' + (relative || '.'))
+        return
+      }
       for (const name of names) {
         const path = relative ? relative + '/' + name : name
         if (name.toLowerCase() === '.git' || privateFile.test(path.toLowerCase()) || /[\\\x00-\x1f]/.test(name)) continue
@@ -210,16 +214,19 @@ export class Store {
           } else if (s.isFile() && s.nlink === 1n) {
             listing.set(path, [s.ino, s.ctimeNs, s.mtimeNs, s.size].join('/'))
           }
-        } catch { /* A racing removal will be reconciled by the next scan. */ }
+        } catch (error) {
+          if (strict) throw error
+          // The next inventory reconciles racing removals.
+        }
       }
     }
     walk('')
     return listing
   }
 
-  tree(): Entry[] {
+  tree(strict = false): Entry[] {
     const entries: Entry[] = []
-    const listing = this.scan()
+    const listing = this.scan(strict)
     for (const [path, key] of listing) {
       const dir = key === directory
       let cached = this.cache.get(path)

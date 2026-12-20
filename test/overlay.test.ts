@@ -69,7 +69,7 @@ test('superseded searches cannot overwrite newer results and open results follow
   await button('Search Space').click()
   const input = page.getByRole('combobox',{name:'Search Space'})
   await input.fill('apple')
-  await Promise.race([sent, page.waitForTimeout(3000)])
+  await Promise.race([sent, page.waitForTimeout(3000).then(() => { throw Error('First query never arrived') })])
   await input.fill('blue')
   const notes = page.getByRole('group',{name:'Notes'})
   await notes.locator('mark').waitFor()
@@ -107,4 +107,41 @@ test('reload during scan and live progress converge on a late hit, reporting unr
   const result = await service.index.execute('search',{query:'witness'})
   assert.deepEqual(result.coverage.skipped,[])
   assert.equal(result.items.length,2)
+})
+
+test('searching hidden Markdown highlights source without publishing the draft query', async t => {
+  const {page,button,file,service} = await windowTest(t,{
+    'Calendar.md':'Paragraph\n\n'.repeat(100)+'- [ ] Plan trip 📅 2028-07-26'
+  })
+  let windowId = ''
+  page.on('request', request => {
+    if (request.url().endsWith('/api')) windowId = request.postDataJSON().window
+  })
+  await file('Calendar').waitFor()
+  await button('Search Space').click()
+  await page.getByRole('combobox').fill('2028-07-26')
+  const hit = page.getByRole('option').filter({hasText:'Calendar'})
+  await hit.waitFor()
+  const state = await service.execute(windowId,'inspect',{},undefined,'other-job')
+  assert.doesNotMatch(JSON.stringify(state), /2028-07-26/)
+  await hit.click()
+  await button('Read note').waitFor()
+  await page.waitForFunction(() => window.getSelection()?.toString() === '2028-07-26')
+  assert.ok(await page.locator('.cm-scroller').evaluate(el => el.scrollTop > 0))
+  await button('Read note').click()
+  await button('Edit Markdown').waitFor()
+})
+
+test('live results return to page one when the previous page no longer exists', async t => {
+  const {page,button,put,service} = await windowTest(t,{
+    'Long.md':Array.from({length:42},(_,i) => 'uniqueTerm line ' + i).join('\n')
+  })
+  await button('Search Space').click()
+  await page.getByRole('combobox').fill('uniqueTerm')
+  await button('Next').click()
+  await page.getByRole('option').filter({hasText:'line 41'}).waitFor()
+  put('Long.md','uniqueTerm remaining')
+  service.workspace.poll()
+  await page.getByRole('option').filter({hasText:'remaining'}).waitFor()
+  assert.equal(await page.getByText('No local matches').count(),0)
 })

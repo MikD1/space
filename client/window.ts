@@ -24,6 +24,7 @@ export type Page = {
   settings?: Record<string, unknown> & {filters?: Filters}
   savedView?: SavedView
   viewError?: string
+  searchMatch?: boolean
   focusTask?: string
   taskPages?: number
 }
@@ -91,7 +92,7 @@ export class SpaceWindow {
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
-      search: this.overlay, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+      search: this.overlay && {group:this.overlay.group}, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })
     for (const listener of this.listeners) listener()
   }
@@ -304,9 +305,10 @@ export class SpaceWindow {
     if (!this.drafts.has(path)) this.drafts.set(path, buffer(await this.link.call<Note>('read', {path})))
   }
 
-  async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false) {
+  async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false, searchMatch = false) {
     if (!background) await this.save()
     const page = location(path, edit, selection)
+    page.searchMatch = searchMatch
     await this.load(page)
     if (!this.tab || newTab || background) {
       this.tabs.push(tab(page))

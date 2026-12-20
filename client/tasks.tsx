@@ -115,7 +115,7 @@ function TaskRow({app, item, filters}: {app: SpaceWindow, item: Item, filters: F
         {filters.group !== 'Heading' && heading}
       </small>
     </button>
-    <DateControls task={item} showEmpty={filters.date === 'Any date'}
+    <DateControls key={JSON.stringify([path,rev,box])} task={item} showEmpty={filters.date === 'Any date'}
       change={edit => app.changeTask(path, rev, box, edit)}/>
   </div>
 }

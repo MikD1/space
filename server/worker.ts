@@ -151,6 +151,7 @@ function replace(path: string, force: boolean) {
   } catch {
     // Drop stale rows even if the new version is invalid or unreadable.
     current ??= 'unreadable'
+    insert = undefined
   }
   remove.run(path)
   skipped.delete(path)
@@ -191,6 +192,7 @@ function observe(dir: string, name: string) {
 }
 
 async function discover() {
+  const before = new Map(known)
   const found = new Map<string,string>(), dirs = new Set<string>(), failed = new Set<string>()
   const queue = ['']
   let count = 0
@@ -228,7 +230,15 @@ async function discover() {
     notify()
   }
   for (const [path,key] of found) if (known.get(path) !== key || retry && skipped.has(path)) pending.add(path)
-  for (const path of known.keys()) if (!found.has(path)) pending.add(path)
+  // Never read names missing from this inventory through a directory which
+  // may now be a symlink. Keep edits received while discovery yielded.
+  for (const [path,stamp] of before) {
+    if (found.has(path) || known.get(path) !== stamp) continue
+    remove.run(path)
+    known.delete(path)
+    skipped.delete(path)
+    indexing = requested = true
+  }
 }
 
 async function scan() {

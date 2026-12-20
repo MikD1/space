@@ -26,7 +26,10 @@ export class SearchIndex {
   }
 
   private start() {
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { workerData: this.root })
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), {
+      workerData: this.root,
+      execArgv: []
+    })
     this.worker = worker
     worker.on('message', ({ id, result }) => {
       if (this.closed) return

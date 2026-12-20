@@ -116,3 +116,27 @@ test('jump to a task, change its date in the note, return to the same scroll and
   service.workspace.poll()
   await button('Added elsewhere').waitFor()
 })
+
+test('the date picker closes on external replacement in both reading mode and Tasks', async t => {
+  const {page,button,file,read,put,service} = await windowTest(t,{
+    'Plans.md':'- [ ] Buy tools 📅 2028-07-26'
+  })
+  const dialog = page.getByRole('dialog',{name:'Set due date'})
+  await file('Plans').click()
+  for (const [view,text] of [['reader','Sell house'],['tasks','Cancel sale']]) {
+    if (view === 'tasks') {
+      await page.keyboard.press('Control+k')
+      await page.getByRole('option',{name:/Open tasks/}).click()
+      await page.getByRole('combobox',{name:'Due date',exact:true}).selectOption('Any date')
+    }
+    await button('Change due date').click()
+    await dialog.waitFor()
+    const replacement = '- [ ] ' + text + ' 📅 2028-07-26'
+    put('Plans.md',replacement)
+    service.workspace.poll()
+    await page.getByText(text,{exact:true}).waitFor()
+    await dialog.waitFor({state:'hidden'})
+    assert.equal(read('Plans.md'),replacement)
+  }
+  assert.ok(service.workspace.history.rows().every(r => r.origin === 'External'))
+})

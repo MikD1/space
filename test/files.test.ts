@@ -189,3 +189,16 @@ test('undo restores the exact spelling of an image link and preserves appended p
   w.commit('undo',{id})
   assert.equal(String(w.read('Ref.md')),note + '\nAfter')
 })
+
+test('incomplete folder traversal never proves there are no references', async t => {
+  const {chmodSync} = await import('node:fs')
+  const w = setup(t, {'Top.md':'Hi','Hidden/Link.md':'[[Top]]'})
+  const folder = join(w.root,'Hidden')
+  chmodSync(folder,0)
+  try {
+    assert.ok(w.snapshot().tree.some(e => e.path === 'Top.md'))
+    assert.throws(() => w.move('Top.md','Moved.md'), /verify links/)
+    assert.throws(() => w.run('delete',{path:'Top.md',base:w.base('Top.md')}), /verify links/)
+    assert.equal(String(w.read('Top.md')),'Hi')
+  } finally { chmodSync(folder,0o700) }
+})

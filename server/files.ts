@@ -148,7 +148,7 @@ function readText(data: Edit['data'], path: string) {
 }
 
 export function references(store: Store, targets: Set<string>, outside = true) {
-  const tree = store.tree(), existing = new Set(tree.map(e => e.path)), incoming: string[] = []
+  const tree = store.tree(true), existing = new Set(tree.map(e => e.path)), incoming: string[] = []
   for (const entry of tree) {
     const {path} = entry
     if (!sourceFile(entry) || outside && targets.has(path)) continue
@@ -163,7 +163,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
   versions?: MoveVersions) {
   checkPath(from)
   checkPath(to)
-  const tree = store.tree()
+  const tree = store.tree(true)
   const root = tree.find(e => e.path === from)
   if (!root || base && root.rev !== base) throw Error('Stale revision for ' + from)
   if (within(to,from)) throw Error('Cannot move an item into itself')

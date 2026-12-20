@@ -49,11 +49,15 @@ export function SearchSpace({app,ask,message,children}:Props) {
   },[])
   useEffect(() => {
     if (group === 'Commands' || !app.link.connected) return
+    if (term.length > 256) { setHint('Use up to 256 characters for local search.'); return }
     let live = true
     const scope = group === 'Notes' ? 'notes' : group === 'Chats' ? 'chats' : 'all'
     const timer = setTimeout(() => {
       void app.link.call<SearchResult>('search',{query:term,scope,limit:40,cursor}).then(result => {
-        if (live) { update({key,result}); setError('') }
+        if (!live) return
+        if (cursor && !result.items.length) { page(0); select(0); return }
+        update({key,result})
+        setError('')
       }).catch(e => { if (live) setError(e.message) })
     },30)
     return () => { live = false; clearTimeout(timer) }
@@ -67,6 +71,7 @@ export function SearchSpace({app,ask,message,children}:Props) {
     app.overlay = {query:text,group:filter}
     page(0)
     select(0)
+    update(undefined)
     setHint('')
     setError('')
     app.changed()
@@ -109,14 +114,14 @@ export function SearchSpace({app,ask,message,children}:Props) {
             app.run(async () => {
               const disk = await app.link.call<{rev:string}>('read',{path:hit.path})
               if (disk.rev !== hit.rev) throw Error('This search result changed. Search again.')
-              await app.open(hit.path,newTab,hit.to > hit.from ? [hit.from,hit.to] : undefined)
+              await app.open(hit.path,newTab,hit.to > hit.from ? [hit.from,hit.to] : undefined,false,false,true)
             })
           }
         }})
     }
   }
   const position = Math.min(selected,choices.length-1)
-  useLayoutEffect(() => {active.current?.scrollIntoView({block:'nearest'})},[position])
+  useLayoutEffect(() => {active.current?.scrollIntoView({block:'nearest'})},[position,key])
   function choose(index:number,newTab:boolean) {
     void Promise.resolve(choices[index].run(newTab)).catch(e => {
       if (app.overlay) setError(e.message)
@@ -158,7 +163,7 @@ export function SearchSpace({app,ask,message,children}:Props) {
             </button>)}
         </section>
       })}
-      {result && !result.coverage.partial && choices.length === 1 && <p>No local matches</p>}
+      {!cursor && result && !result.coverage.partial && choices.length === 1 && <p>No local matches</p>}
     </div>
     <footer>
       <span>{choices.length} {choices.length === 1 ? 'result':'results'}</span>
