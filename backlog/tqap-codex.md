@@ -1,0 +1,60 @@
+---
+status: todo  # todo | done | dropped
+priority: p1  # p1 (high) | p2 | p3 (low)
+created: 2026-12-21
+---
+# Connect Codex to conversations and background assignments
+
+## Summary
+
+Ask Codex to build a knowledge base, organize an inbox, record decisions or act on a selection. Return to the same conversation after closing the browser, see exactly what changed and undo any part of the work. Use the overlay for a one-off request without creating a conversation.
+
+## Decisions
+
+- Space starts Codex on demand under the user's account. The notebook stays usable while disconnected.
+- Codex reads workspace materials and requests edits through Space. Only the user approves deletions.
+- The service owns accepted work, conversations and evidence of each edit. A retry preserves completed work.
+
+## Outcome
+
+Pending implementation.
+
+---
+
+# Agent notes
+
+## Spec
+
+**Prerequisites** — [j6si](j6si-views.md) integrated. Use the existing action catalog, recovery records, search, shared UI and SDK. Deliver the actual integration with the installed CLI. Use deterministic substitutes at the external protocol boundary for repeatable tests.
+
+**Delivery**
+
+- Implement the [connection flow](../docs/architecture/design.md#connection-and-account) for Chat and Connect and ask. Disclose workspace and model access before connecting. Start App Server over stdio on demand, initialize, check the account and manage temporary threads, streamed turns, progress, completion and interruption. Handle absent CLI, unavailable isolation, expired login, limits and network failure. Keep credentials outside files and browser responses. Never silently change billing mode.
+- Enforce [OS-level isolation](../docs/architecture/design.md#agent-file-access) for Codex and descendants. Keep workspace reads scoped, Git, pending records and secrets protected, and writable scratch outside the workspace. Prevent direct changes. If confinement fails, keep local manual features usable and decline agent work.
+- Supply [private MCP tools](../docs/architecture/design.md#messages-and-tools) scoped to each active attempt. Expose all data and window actions, including custom actions, patches, task operations and batches with per-operation results. Revalidate each item. Protect service records. Match every UI action to discovery and execution tests. Bind commands to the original window and state, require acknowledgment and avoid replay or focus theft. Never give the model confirmation authority.
+- Build [side chat and overlay](../docs/product/README.md#working-with-codex). Capture context at send time, including timezone, filters, removable quotations and disambiguated mentions. Keep pinned destinations, per-conversation drafts and scroll, live status and pending prompts. Preserve the active editor while opening requested material. Show brief one-off answers above local results.
+- Persist [conversation history](../docs/product/README.md#chat-history) and [turn boundaries](../docs/architecture/design.md#chat-history-and-credentials) with stable message IDs and recoverable partial output. Implement searchable transcripts, highlight and navigate matching messages, return to Results, save message links and resume from Markdown. Preserve quotes through moves and repair verified citations and pinned paths. Keep overlay exchanges and exports outside Chats.
+- Implement [background work](../docs/architecture/design.md#background-assignments) across browser closure, multiple conversations and service interruption. Store assignment IDs, attempts and pending input. Revoke stale authority before Stop. Reconcile completed operations on Retry. Derive [cards and notifications](../docs/product/README.md#how-codex-works-with-notes) from committed effects, with exact changes for unsolicited edits and common undo state across Chat and history.
+- Ship customizable workspace instructions and skills for [knowledge building](../docs/product/README.md#building-a-personal-knowledge-base), inbox processing, [retrieval](../docs/architecture/design.md#how-codex-finds-relevant-material), citations, saving answers and view authoring. Enumerate whole-folder requests by revision, handle exports and original documents, report gaps and preserve inputs for review. Keep user rules subordinate to Space's write guarantees.
+
+**Acceptance**
+
+1. Exercise both entry points through streamed tools and a restart. Validate the installed CLI protocol locally. Test isolated subprocesses, concurrent attempt separation, rejected late requests and unavailable CLI or login. Verify that search typing, opening views and adding files never trigger an assignment.
+2. Run [Inbox](../docs/product/mockup.html#changes) after clarification with the browser closed. Three moves and two independent edits produce five changes on one card. Undo one, undo the rest, reload and redo four. Interrupt a batch, stop at a pending deletion and retry after a lost reply. No late approval, duplicate change or resurrection of a manually undone edit is allowed.
+3. Build linked notes from old notes, a ChatGPT export and a document. Interrupt and resume without duplicates. Revisit an omitted PDF detail and cite its page when available. Preserve source files, including on undo, and report unreadable ones.
+4. Record decisions while browsing elsewhere. Search an old message, return to results, resume after a restart and undo a decision while retaining later prose. Distinguish a rejected option from the final decision and show uncertainty when evidence is missing.
+5. Check overlay edits and pending input across reconnect without a transcript. Exercise the bookshelf and task overview through named actions and verify that read-only requests cause no changes.
+
+## Plan
+
+- [ ] Implement local CLI discovery, account handling, process isolation and deterministic protocol tests.
+- [ ] Expose the complete catalog through private tools, including patches, batches and window actions.
+- [ ] Build Chat, one-off requests, send-time context, citations and searchable Markdown conversations.
+- [ ] Deliver durable assignment progress, input, cards, notifications, Stop, recovery and Retry.
+- [ ] Ship workspace guidance and run the knowledge base, inbox, decision and custom view workflows.
+- [ ] Verify offline degradation, tool parity and isolation. Document CLI requirements and separate live checks.
+- [ ] Update docs and diagrams, run project checks, review and record the Outcome.
+
+## Log
+
+The [design verification note](../docs/architecture/design.md#messages-and-tools) records schema inspection only. Track which checks ran with a real process, a protocol fixture or an authorized signed-in session.

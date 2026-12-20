@@ -1,0 +1,56 @@
+---
+status: todo  # todo | done | dropped
+priority: p1  # p1 (high) | p2 | p3 (low)
+created: 2026-12-21
+---
+# Write and organize linked notes with reversible history
+
+## Summary
+
+Use Space as an everyday notebook without an agent. Open several notes, edit Markdown, move folders with their links, add images and compare earlier versions. A failed save must leave the draft available for recovery.
+
+## Decisions
+
+- The first release shows one row of tabs and a single active document, with Files and Chat on the sides.
+- Notes remain ordinary Markdown. A move, its heading change and its link repairs undo together.
+- Only the user can confirm deletion. Undo must preserve subsequent writing.
+
+## Outcome
+
+Pending implementation.
+
+---
+
+# Agent notes
+
+## Spec
+
+**Prerequisites** — [3vgy](3vgy-workspace.md) integrated. Extend its shared action catalog, write pipeline and real UI. Use the [prototype](../docs/product/mockup.html#editor) for interaction and visual details under the [first-release limits](../docs/architecture/design.md#scope-beyond-the-demo).
+
+**Delivery**
+
+- Match the [window guidelines](../docs/product/README.md#interface-guidelines), [file browser](../docs/product/README.md#file-browser) and [tab behavior](../docs/architecture/design.md#tabs-and-navigation). Include narrow-screen panels, keyboard access, resizing, accessible icon controls, sorted tree, creation, rename, folder icons, drag and menu moves, and hidden-by-default `.space`. Keep protected records inaccessible. Register the visibility command for the next task's overlay.
+- Implement per-tab navigation, modifier clicks, Back and Forward, independent position and shared note buffers. Atomically persist ordered targets and active position in local `.space/tabs.md`. Restore surviving targets, including duplicates, without replaying actions. Keep temporary state in the session.
+- Deliver [CodeMirror editing and reading](../docs/architecture/design.md#editing-and-reading-markdown) with a shared source-range parser for headings, quotes, links, lists, images and task controls. Preserve selection, formatting and line endings. Render Markdown safely. Autosave on pause and flush on blur, explicit save and close. Wait for acknowledgment, retain dirty buffers on error and support conflict comparison.
+- Implement [heading synchronization](../docs/product/README.md#filenames-and-headings), exact [note links](../docs/architecture/design.md#internal-note-links), suggestions and [attachment handling](../docs/architecture/design.md#documents-and-images). Repair verified references and navigation atomically with moves. Provide hooks for later view sources, pinned notes and citations. Verify incoming references directly until the index is complete.
+- Deliver [deletion previews and recovery](../docs/product/README.md#deletion-and-recovery) and [Change history](../docs/product/README.md#change-history) with workspace and note scope, origin, time, assignment grouping, changed lines and paths, full prior versions, comparison and shared undo state. Observe external versions without duplicating them. Keep automatic tab and transcript saves out of the timeline.
+
+**Acceptance**
+
+1. Exercise creation, existing notes in read mode, duplicate tabs, independent Back history, missing targets at restart and closing the last tab. No navigation creates a change entry.
+2. Reject a [duplicate H1](../docs/product/mockup.html#heading-conflict) without losing body edits. Test independent headings, fenced examples, identically named notes and unresolved short links. Move a folder containing a linked note and an image. Verify references, bytes and a single undo across reload.
+3. Paste or drop a new image and reuse one from Files. List a PDF without a viewer. Confirm folder deletion only after showing counts and references. Cancel, restore, handle an occupied name and require fresh confirmation on redo.
+4. Disconnect during editing, change the same file externally and reconnect. Keep both versions available. Compare the earlier revision, undo an unambiguous change while retaining later text and show `Kept` for ambiguity.
+
+## Plan
+
+- [ ] Implement the window, tree, keyboard and pointer navigation, panels and local tab restoration.
+- [ ] Deliver the shared Markdown parser, source editor, reading mode and draft reconciliation.
+- [ ] Add file operations, link and image repairs, synchronized headings and deletion previews.
+- [ ] Wire the complete history UI and notifications to the shared API and test external edits.
+- [ ] Automate the browser and filesystem acceptance cases. Compare wide and narrow layouts with the prototype.
+- [ ] Update product, architecture and recovery docs, run checks, complete review and record the Outcome.
+
+## Log
+
+The [prototype guide](../docs/product/README.md#interactive-prototype) distinguishes first-release interactions from demo-only split panes, workspace switching and the launcher.

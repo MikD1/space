@@ -1,0 +1,55 @@
+---
+status: todo  # todo | done | dropped
+priority: p1  # p1 (high) | p2 | p3 (low)
+created: 2026-12-21
+---
+# Serve a local workspace with recoverable Git changes
+
+## Summary
+
+Start Space in a Linux VM, open one folder from the host browser and save a real note. The same note must survive a restart, a lost reply and an interrupted save. This sets the rules for every later edit, including work done while the browser is closed.
+
+## Decisions
+
+- The user picks the folder at startup. Existing files, branch history and unrelated staged work stay intact.
+- The local service owns writes and records exactly which changes succeeded.
+- The first usable build must work without the internet or Codex.
+
+## Outcome
+
+Pending implementation.
+
+---
+
+# Agent notes
+
+## Spec
+
+**Prerequisites** — First in the [v1 queue](../AGENTS.md#autonomous-v1-run). The checkout starts with documentation and a [prototype](../docs/product/mockup.html). Build the actual service and a minimal usable browser path with real disk I/O. The full editor and history UI belong to [9u5f](9u5f-notes.md).
+
+**Delivery**
+
+- Follow the [stack](../docs/architecture/design.md#technology-stack) and [startup matrix](../docs/architecture/design.md#one-workspace-per-instance). Pin a compatible Node runtime and dependencies with a lockfile. Serve bundled React/Vite assets, same-origin HTTP and one WebSocket per window on one port. Use shared TypeScript schemas with runtime validation. Render the [first launch](../docs/product/README.md#first-launch), list the tree, create, open, edit and save a note, then show its durable change and undo.
+- Enforce root, session, window, origin and host checks. Protect Git and recovery files, reject link escapes and stale sessions, and serve resources by reference. Reconcile from a server snapshot after disconnect. Build the [action catalog](../docs/architecture/design.md#space-api-and-visible-results) for discovery, validated workspace operations and acknowledged commands sent to a specific window. Add each feature's actions as it lands.
+- Implement [version boundaries](../docs/architecture/design.md#version-boundaries), [save recovery](../docs/architecture/design.md#saving-and-recovery) and [selective reversal](../docs/architecture/design.md#selective-undo-and-redo). Serialize writes, recheck base versions, persist operation identity, origin, affected paths, assignment and change metadata. Require a reconstructible result before acknowledging. Bind deletion approvals to the user, exact targets and revisions, including redo. Make grouped undo membership durable.
+- Distinguish external edits and the service's own changes. Account for uncommitted inputs, ignored records, empty directories, unrelated staging, index conflicts and changed branch tips. Keep reading available when writes are unsafe. Recovery runs before scanning or new mutations.
+
+**Acceptance**
+
+1. Exercise empty, populated, already versioned, nested and invalid roots in temporary directories. Preserve existing notes and pre-existing history. An ancestor repository must stay untouched. Reopening on a different root rejects an old window's request.
+2. Submit the same committed operation after losing the reply, then reuse its ID with changed arguments. Observe one durable effect and a rejection respectively. A blocked record path, stale revision, failed validation or unconfirmed deletion causes no partial edit.
+3. Interrupt a multi-path operation after the first replacement and after the branch advances. Restart with and without an intervening external edit. Assert bytes, branch, index, history, undo state and conflict reporting. Test ambiguous undo, interrupted group undo and redo with unrelated later edits.
+4. From a clean checkout, documented commands build and run the offline browser path and automated checks against disposable workspaces without credentials.
+
+## Plan
+
+- [ ] Bootstrap locked dependencies, shared types, the VM service, bundled UI and automated test harness.
+- [ ] Implement root validation, initial versions, session binding, action dispatch and reconnect.
+- [ ] Implement durable writes, recovery, change records, notifications, selective undo and redo.
+- [ ] Exercise the end-to-end note path and failure cases with real Git and browser tests.
+- [ ] Publish tested commands in README, AGENTS and operations. Use af-architecture to create and validate C4 views and document the implemented data model from actual file formats and schemas.
+- [ ] Run project checks, review against this spec, fix issues and record the Outcome.
+
+## Log
+
+The [design](../docs/architecture/design.md#one-git-repository) proposes a Git implementation. Verify it on disposable repositories before relying on it for unattended work.

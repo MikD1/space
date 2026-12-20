@@ -1,0 +1,27 @@
+# Decisions
+
+These decisions come from the [agreed first-release design](design.md). Its implementation assumptions still need verification on a working service.
+
+## 2026-12-21: Serve one local workspace per instance
+
+The user works in a host browser while files, Git and Codex live in a Linux VM. A [single service and forwarded port](design.md#running-space) give all actions the same workspace boundary and let accepted work survive a closed browser. Saving requires a connection to the VM. Changing roots requires a service restart.
+
+## 2026-12-21: Keep durable data in files and rebuild search
+
+To make a workspace readable and movable, keep notes, settings, tasks and transcripts in [ordinary files](design.md#portable-markdown-workspace). Preserve original documents and store executable view code separately. A [worker-owned in-memory index](design.md#search-at-the-expected-scale) costs a scan at startup and requires explicit reporting of partial results.
+
+## 2026-12-21: Share the workspace Git history
+
+To carry file versions and undo across machines, use [one repository](design.md#one-git-repository) and record the semantics of each reversible change. Reversals create commits and preserve subsequent work. This adds automatic commits to the user's branch, including readable chat transcripts, and requires careful handling of concurrent edits and staging.
+
+## 2026-12-21: Route all edits through Space
+
+To make agent edits visible and reversible after interruption, the service owns [validated actions](design.md#space-api-and-visible-results), operation identity, confirmations and recovery. [Codex gets read-only workspace access](design.md#agent-file-access) and private tools for writes. This requires OS isolation and can make Codex unavailable on an otherwise usable installation.
+
+## 2026-12-21: Separate custom code from saved view settings
+
+To support interactive views offline, [saved variants](design.md#shared-code-and-independent-settings) share local code and keep independent filters in Markdown. The [isolated runtime](design.md#view-runtime-and-space-api) permits reads on open and gates writes on individual invocations. A code change can affect several variants, so one undo must cover all of them.
+
+## 2026-12-21: Keep assignments and conversations in Space
+
+To resume discussions after a restart or folder move, Space owns [transcripts and citations](design.md#chat-history-and-credentials) and [assignment state](design.md#background-assignments). Codex threads are temporary. This requires reconstructing context and reconciling partial work on retry. One-off requests leave only their applicable work records and change history.

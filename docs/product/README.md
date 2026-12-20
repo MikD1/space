@@ -14,7 +14,7 @@ Space is for people who want to draw on what they already know, delegate routine
 
 ## First-release scenarios
 
-The [technical design agreed on 21 December 2026](./design.md#first-version-scope-and-constraints) sets the scope of the first release. Space runs in a local Linux virtual machine (VM). The browser shows one workspace per running instance and one active document at a time. Codex is the only integrated agent. The [prototype](#interactive-prototype) also explores some later ideas.
+The [technical design agreed on 21 December 2026](../architecture/design.md#first-version-scope-and-constraints) sets the scope of the first release. Space runs in a local Linux virtual machine (VM). The browser shows one workspace per running instance and one active document at a time. Codex is the only integrated agent. The [prototype](#interactive-prototype) also explores some later ideas.
 
 ### Build a personal knowledge base
 
@@ -107,7 +107,7 @@ To move the entire workspace, let pending writes finish, stop the service and co
 
 ### First launch
 
-[Start Space in the VM](./design.md#running-space), forward its port to the host and open the local address in a browser. Space opens the configured workspace directly. If the path is invalid or inaccessible, the service identifies the problem so you can correct it. No registration, tutorial or agent setup is required to start writing.
+[Start Space in the VM](../architecture/design.md#running-space), forward its port to the host and open the local address in a browser. Space opens the configured workspace directly. If the path is invalid or inaccessible, the service identifies the problem so you can correct it. No registration, tutorial or agent setup is required to start writing.
 
 | Window area | First visit without saved tabs |
 | --- | --- |
@@ -160,7 +160,7 @@ The first release displays views in tabs. Embedding a view inside a note is defe
 
 `Save view` writes the current settings to a file in a folder you choose. Pick a valid name available in that folder, or ask Codex to save the view. Open it from `Files` to see current data, even with Codex disconnected.
 
-Each `*.view.md` file stores the implementation ID, sources, filters, grouping and other settings. The first save of a custom view also stores its HTML, CSS and JavaScript under `.space/views/`. Variants [share that code](./design.md#shared-code-and-independent-settings) and keep separate settings. Updating the shared code affects all its variants and can be undone once for all of them.
+Each `*.view.md` file stores the implementation ID, sources, filters, grouping and other settings. The first save of a custom view also stores its HTML, CSS and JavaScript under `.space/views/`. Variants [share that code](../architecture/design.md#shared-code-and-independent-settings) and keep separate settings. Updating the shared code affects all its variants and can be undone once for all of them.
 
 Temporary filter changes stay in the current tab. In a saved task view, `Restore saved filters` returns to the saved settings and `Return to built-in Tasks` opens the original view.
 
@@ -196,7 +196,7 @@ You or Codex could save several templates as text files under `.space`. Later ch
 
 ### Shared actions
 
-Each user action in Space has an equivalent in the [internal Space API](./design.md#space-api-and-visible-results). Codex can discover available actions, inspect open views and see their selections. It can initiate an action that requires confirmation, but only you can confirm it. All edits follow the same [review and undo rules](#applying-and-undoing-edits).
+Each user action in Space has an equivalent in the [internal Space API](../architecture/design.md#space-api-and-visible-results). Codex can discover available actions, inspect open views and see their selections. It can initiate an action that requires confirmation, but only you can confirm it. All edits follow the same [review and undo rules](#applying-and-undoing-edits).
 
 For example, open a note in another tab from its menu, with a modifier click or by asking Codex. Each method preserves the first tab and its state.
 
@@ -414,7 +414,7 @@ During a conversation Codex may suggest actions and make relevant edits on its o
 
 On first use, Space checks for the Codex CLI in the VM. Before connecting, Space explains that Codex can read workspace materials, edit them through Space and send your prompt and relevant tool results to the model. You can review and undo the edits.
 
-Choose [`Connect Codex`](./mockup.html#chat) in Chat. From the overlay, `Connect and ask` connects and sends the current request. The [connection guide](./design.md#connection-and-account) covers installation and sign-in. Credentials stay outside the workspace.
+Choose [`Connect Codex`](./mockup.html#chat) in Chat. From the overlay, `Connect and ask` connects and sends the current request. The [connection guide](../architecture/design.md#connection-and-account) covers installation and sign-in. Credentials stay outside the workspace.
 
 If the CLI is missing, sign-in has expired, usage limits are exhausted or the network is unavailable, Space explains what to do. Notes, tasks, search and history remain available.
 
@@ -530,7 +530,7 @@ For example, while planning a trip, mention that a friend recommended a book abo
 
 ## Change history
 
-Space keeps one local history of workspace changes, including file and folder creation, edits, renames, moves and deletions. The [workspace Git repository](./design.md#one-git-repository) stores the versions. Space presents a timeline and handles commits automatically. No manual versioning or branch management is required.
+Space keeps one local history of workspace changes, including file and folder creation, edits, renames, moves and deletions. The [workspace Git repository](../architecture/design.md#one-git-repository) stores the versions. Space presents a timeline and handles commits automatically. No manual versioning or branch management is required.
 
 The timeline includes saved versions from the user and Codex. Each assignment with edits has one expandable entry. Inspect or undo an individual change or all changes in that assignment.
 
@@ -576,16 +576,16 @@ For example, ask Codex to include only agreed decisions in final project documen
 
 ## Technical decisions
 
-The [technical design](./design.md) records the first-release decisions. Its [build checks](./design.md#checks-for-the-first-working-build) describe what still needs to be verified on a working service.
+The [technical design](../architecture/design.md) records the first-release decisions. Its [build checks](../architecture/design.md#checks-for-the-first-working-build) describe what still needs to be verified on a working service.
 
 | Topic | First-release decision |
 | --- | --- |
-| [Launch](./design.md#running-space) | A local Linux VM serves one configured workspace to the host browser through a forwarded port. |
-| [Agent connection](./design.md#codex-integration) | Space starts Codex App Server in the VM and provides private tools. The built-in workspace features work without the CLI. |
-| [Large workspaces](./design.md#search-at-the-expected-scale) | Rebuild a local in-memory index from files. Return excerpts, source references and coverage information. Codex retrieves additional context as needed. |
-| [Workspace files](./design.md#data-ownership) | Use full workspace paths for note links, a calendar suffix for task dates, separate Markdown view settings and a local tab list. |
-| [Version history](./design.md#one-git-repository) | Use the workspace's Git history and record individual changes and assignment membership. Undo preserves later work. |
-| [Agent edits](./design.md#agent-file-access) | Route all writes through Space, record completed operations and retain the information needed to show and undo them after interruption. |
+| [Launch](../architecture/design.md#running-space) | A local Linux VM serves one configured workspace to the host browser through a forwarded port. |
+| [Agent connection](../architecture/design.md#codex-integration) | Space starts Codex App Server in the VM and provides private tools. The built-in workspace features work without the CLI. |
+| [Large workspaces](../architecture/design.md#search-at-the-expected-scale) | Rebuild a local in-memory index from files. Return excerpts, source references and coverage information. Codex retrieves additional context as needed. |
+| [Workspace files](../architecture/design.md#data-ownership) | Use full workspace paths for note links, a calendar suffix for task dates, separate Markdown view settings and a local tab list. |
+| [Version history](../architecture/design.md#one-git-repository) | Use the workspace's Git history and record individual changes and assignment membership. Undo preserves later work. |
+| [Agent edits](../architecture/design.md#agent-file-access) | Route all writes through Space, record completed operations and retain the information needed to show and undo them after interruption. |
 
 ## Long-term vision
 
