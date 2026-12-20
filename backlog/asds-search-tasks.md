@@ -47,10 +47,14 @@ Pending implementation.
 - [ ] Build the worker, incremental updates, scan reconciliation and coverage reporting.
 - [ ] Implement the overlay, action discovery, result highlighting and transcript fixture contract.
 - [ ] Complete task actions, calendar handling, grouping, filters and source navigation.
-- [ ] Add saved task variants and integrate their references with file moves, tabs and undo.
+- [x] Add saved task variants and integrate their references with file moves, tabs and undo.
 - [ ] Automate the acceptance cases and record reproducible measurements.
 - [ ] Document the actual index schema and behavior, update operations, run checks, review and record the Outcome.
 
 ## Log
 
 The [search design](../docs/architecture/design.md#search-at-the-expected-scale) starts with normalized substring matching. Use measurements to justify any change. Meaning-based retrieval belongs to the Codex task.
+
+- Keep relative date filters and browser calendar information separate. The VM resolves an instant in the browser zone. An index query compares literal dates, so no task file changes at midnight.
+- The standalone transcript codec stores a stable ID on each quoted message. Message bodies cannot inject extra records. Search exposes revision, conversation and message IDs for the Chat handoff.
+- The overlay invokes acknowledged catalog commands for task lists, history, panels and folder visibility. Only an explicit Ask action hands off to the later Codex integration.

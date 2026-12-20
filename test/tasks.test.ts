@@ -1,0 +1,165 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as pause } from 'node:timers/promises'
+import { start } from '../server/http.ts'
+import { Workspace } from '../server/workspace.ts'
+import { asQuery, defaults, todayIn } from '../shared/tasks.ts'
+import type { Row } from '../shared/model.ts'
+import type { SavedView } from '../shared/views.ts'
+import type { SearchResult, TasksResult } from '../shared/search.ts'
+import type { Snapshot } from '../shared/api.ts'
+
+const path = 'Projects/Home/Apartment.md'
+const startTime = '2026-12-30T21:15:00Z'
+const nextYear = '2026-12-31T21:15:00Z'
+const timezone = 'Europe/Moscow'
+const filters = {...defaults,folder:'Projects'}
+const text = [
+  '- [ ] Before headings', '',
+  '### Kitchen',
+  '- [ ] Choose a faucet 📅 2026-12-31  ',
+  '- [ ] Choose a faucet 📅 2026-12-31  ',
+  '- [X] Installed 📅 2026-12-31',
+  '- [ ] Invalid 📅 2026-02-29',
+  '- [ ] Not a suffix 📅 2026-12-31 for review',
+  '```', '- [ ] Skip example 📅 2026-12-31', '```', ''
+].join('\r\n')
+
+function folder(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(),'space-tasks-'))
+  t.after(() => rmSync(root,{recursive:true,force:true}))
+  mkdirSync(join(root,'Projects/Home'),{recursive:true})
+  writeFileSync(join(root,path),text)
+  writeFileSync(join(root,'Other.md'),'- [ ] Other task 📅 2026-12-31')
+  return root
+}
+
+test('calendar uses browser zone at midnight and across a DST transition', () => {
+  assert.equal(todayIn('UTC',startTime),'2026-12-30')
+  assert.equal(todayIn(timezone,startTime),'2026-12-31')
+  assert.equal(todayIn(timezone,nextYear),'2027-01-01')
+  assert.equal(asQuery({filters:{...filters,date:'Tomorrow'},timezone,now:startTime}).date,'2027-01-01')
+  assert.equal(asQuery({filters:{...filters,date:'Tomorrow'},timezone:'America/New_York',
+    now:'2026-03-08T05:30:00Z'}).date,'2026-03-09')
+  assert.throws(() => todayIn('Invalid/Timezone'))
+})
+
+test('task identity survives a lost reply. Checkbox undo preserves later edits on the same line', t => {
+  const root = folder(t), actor = {window:'test'}
+  let app = new Workspace(root)
+  const box = text.lastIndexOf('[ ] Choose')
+  const args = {path,base:app.store.revision(path),box,edit:{postpone:true}}
+  const submit = () => app.execute('task',args,'delay',actor) as {change:Row}
+  submit()
+  app = new Workspace(root)
+  const {change} = submit()
+  const changed = text.slice(0,box) + text.slice(box).replace('2026-12-31','2027-01-01')
+  assert.equal(String(app.store.read(path)),changed)
+  assert.equal(app.history.rows().length,1)
+  assert.throws(() => app.execute('task',args,'stale',actor),/source changed/)
+  assert.throws(() => app.execute('task',{...args,box:3},'delay',actor),/reused/)
+  app.execute('undo',{id:change.id},'restore',actor)
+  assert.equal(String(app.store.read(path)),text)
+  function edit(box:number,edit:object) {
+    return app.execute('task',{path,base:app.store.revision(path),box,edit},randomUUID(),actor) as {change:Row}
+  }
+  assert.throws(() => edit(text.indexOf('[ ] Skip'),{done:true}))
+  assert.throws(() => edit(text.indexOf('[X]'),{postpone:true}))
+  assert.throws(() => edit(text.indexOf('[ ] Invalid'),{postpone:true}))
+  assert.throws(() => edit(box,{due:'2026-02-29'}))
+  const checked = edit(box,{done:true})
+  edit(box,{due:'2027-01-01'})
+  app.execute('undo',{id:checked.change.id},'uncheck',actor)
+  assert.equal(String(app.store.read(path)),changed)
+  edit(box,{due:null})
+  assert.equal(String(app.store.read(path)),changed.replace(' 📅 2027-01-01',''))
+})
+
+test('relative task variants are portable, independent and repaired with the source folder', t => {
+  const root = folder(t), actor = {window:'test'}
+  const app = new Workspace(root)
+  const variant = 'Today.view.md', other = 'Other.view.md'
+  const run = <T>(action:string,args:object) => app.execute(action,args,randomUUID(),actor) as T
+  const read = (path:string) => run<SavedView>('readView',{path})
+  run('saveView',{path:variant,filters})
+  run('saveView',{path:other,filters:{...defaults,group:'Heading',date:'Any date'}})
+  run('saveTabs',{targets:['tasks',variant,other],active:1})
+  assert.throws(() => run('saveView',{path:'TODAY.view.md',filters}))
+  assert.throws(() => run('saveView',{path:'../Invalid.view.md',filters}))
+  assert.throws(() => run('saveView',{path:'Invalid.view.md',filters:{...defaults,folder:'.space'}}))
+  const source = readFileSync(join(root,variant),'utf8')
+  assert.match(source,/- Due date: Today/)
+  assert.ok(!source.includes('2026-12-31') && !source.includes(root))
+  const {change} = run<{change:Row}>('move',{path:'Projects',base:'dir',to:'Old projects'})
+  assert.equal(read(variant).filters.folder,'Old projects')
+  assert.equal(read(other).filters.folder,'')
+  run('undo',{id:change.id})
+  assert.deepEqual(read(variant).filters,filters)
+  run('move',{path:variant,base:app.store.revision(variant),to:'Daily.view.md'})
+  assert.equal(read('Daily.view.md').name,'Daily')
+  assert.deepEqual(run<Snapshot>('snapshot',{}).tabs,{targets:['tasks','Daily.view.md',other],active:1})
+  const {token} = run<{token:string}>('delete',{path:other,base:app.store.revision(other)})
+  assert.equal(read(other).filters.group,'Heading')
+  const removed = run<{change:Row}>('confirm',{token})
+  assert.equal(app.store.read(other),null)
+  run('undo',{id:removed.change.id})
+  assert.equal(read(other).filters.group,'Heading')
+  assert.equal(String(app.store.read(path)),text)
+})
+
+async function client(t: TestContext, root:string) {
+  const app = await start(root,0)
+  t.after(() => app.close())
+  async function post(data?:object) {
+    const response = await fetch(app.url + (data ? '/api' : '/api/session'),{
+      method:'POST', headers:{Origin:app.url,'Content-Type':'application/json'}, body:JSON.stringify(data ?? {})
+    })
+    const body = await response.json()
+    if (!response.ok) throw Error(body.error)
+    return body
+  }
+  const {session,window} = await post()
+  const call = async <T>(action:string,args:object) =>
+    (await post({session,window,action,args,op:randomUUID()})).result as T
+  async function tasks(overrides:object={}, now=startTime,more:object={}) {
+    for (let attempt=0;attempt<80;attempt++) {
+      const result = await call<TasksResult>('tasks',{filters:{...filters,...overrides},timezone,now,...more})
+      if (!result.coverage.partial) return result.items
+      await pause(25)
+    }
+    throw Error('Index did not reach full coverage')
+  }
+  return {app,call,tasks}
+}
+
+test('HTTP queries support daily filters, source context, index refresh and saved Today after restart', async t => {
+  const root = folder(t)
+  const {app,call,tasks} = await client(t,root)
+  const initial = await tasks()
+  assert.equal(initial.length,2)
+  assert.ok(initial.every(row => row.heading === 'Kitchen' && row.path === path && !row.done))
+  assert.equal((await tasks({folder:''})).length,3)
+  assert.equal((await tasks({status:'Completed'})).length,1)
+  assert.equal((await tasks({date:'No due date'})).length,3)
+  assert.equal((await tasks({date:'Any date',status:'All tasks'})).length,6)
+  assert.equal((await tasks({date:'Any date'},startTime,{note:path,heading:'Kitchen'})).length,4)
+  assert.equal((await tasks({date:'Any date'},startTime,{heading:''}))[0].text,'Before headings')
+  const view = 'Daily.view.md'
+  await call('saveView',{path:view,filters})
+  const {box,rev} = initial[1]
+  await call('task',{path,base:rev,box,edit:{postpone:true}})
+  assert.equal((await tasks()).length,1)
+  assert.equal((await tasks({date:'Tomorrow'})).length,1)
+  assert.equal((await call<SearchResult>('search',{query:'2027-01-01'})).items[0].path,path)
+  await app.close()
+  writeFileSync(join(root,'Projects/Later.md'),'- [ ] Added while offline 📅 2027-01-01')
+  const next = await client(t,root)
+  const saved = await next.call<SavedView>('readView',{path:view})
+  assert.equal((await next.tasks(saved.filters,nextYear)).length,2)
+  assert.equal((await next.tasks(saved.filters,nextYear,{limit:1})).length,1)
+  assert.equal((await next.call<SearchResult>('search',{query:'- View: tasks'})).items.length,0)
+})
