@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -18,7 +18,7 @@ Prove that a fresh installation can run the five agreed workflows on real files,
 
 ## Outcome
 
-All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0 and Git 2.53.0. A controlled driver or isolated App Server fixture supplied the model side for these journeys. Fixed folder undo and private tool execution through the native CLI.
+All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0 and Git 2.53.0. A controlled driver or isolated App Server fixture supplied the model side for these journeys. Fixed folder undo, keyboard focus during live view updates and private tool execution through the native CLI.
 
 | Journey | Local evidence |
 |---|---|
@@ -27,6 +27,8 @@ All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0
 | Organize Inbox | Answered the question, closed the browser, reopened the card and restored four of five changes. Stop rejected a delayed approval after two moves. |
 | Daily tasks | Dropped the reply after commit. One operation moved one due date. Both custom rows and the source reflected it. Undo, Back, filters, scroll and offline reopening passed. |
 | Record decisions | Wrote to the pinned note while browsing, returned from a cited search result, undid selectively and continued after restarting. |
+
+**Checks and review.** `bk check && npm test && npm run build` passed in the checkout and in a clean local archive of 4ad21eb after `npm ci --offline`. Both runs passed 148 tests with no skips. All 18 release checks also passed with a separate loopback-only browser connection inside this VM. Two launches verified a save across restart. LikeC4 validated four source files. Independent review identified a folder identity defect and gaps in the Git pull and bookshelf checks. The fixes and the later CLI and keyboard changes passed independent re-review. No release blockers remain within the agreed VM scope.
 
 **Signed-in Codex.** With explicit permission, `SPACE_LIVE_CODEX=1 npm run test:live` passed using ChatGPT and native CLI 0.177.1. The model read a disposable note through the private tool and streamed its random marker. The CLI acknowledged interruption and a fresh connection preserved the stopped assignment. The note was unchanged and history was empty. Script execution and mutations were tested offline.
 
@@ -96,3 +98,6 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - A full run exposed a race in the browser test for unreadable files. Automatic reindexing removed Retry between the simulated repair and the click. Repair the fixture as the browser sends the retry request, verify its HTTP response and check that the missing result appears and the warning clears. Five consecutive focused runs passed.
 - Independent review of the CLI fix and Retry test found no blocking issues. The reviewer ran 19 targeted offline tests. A clean archive of 3edd73d passed all 146 tests, build and a save across two service launches.
 - The working checkout exposed a keyboard failure after a task list reload. Changing an unrelated file also reproduced it in both examples. A redraw discarded the focused control. Keep the existing task rows and their publications until the page inputs or a revision change. Restore book focus by path, revision, checkbox and action while the view has focus. A changed source can intentionally lose focus to avoid targeting another item. Both regression tests failed on the old examples. Both and the original reload test passed five consecutive runs after the fix.
+- Independent review of the two views passed five focused tests. The reviewer also verified preservation of the open date dialog, keyboard focus on a book action and loss of focus for a replacement at the same offset.
+- Final checks on 4ad21eb passed in both directories. Chromium saved a note in the clean installation. After SIGINT and a second `PORT=0 npm start`, its bytes, Git tip, tab and history were intact. No live calls were used in either suite.
+- Repeated the full 18-check CDP run on 4ad21eb with Chrome 160 inside a loopback-only network namespace on this VM. Both ends of the tunnel were local. No separate machine or host browser was used.
