@@ -9,6 +9,8 @@ Use **Search Space** to run **Task overview** or **Bookshelf**. Both work offlin
 
 Change `const sortOptions = ['Title']` in a saved bookshelf's shared `view.js` to `const sortOptions = ['Title', 'Author']`. Both variants gain the option. Select it in one tab. Reverting the code returns an unavailable order to **Title** and preserves each tab's filter.
 
+When a subscription refreshes a list, restore keyboard focus only if the same control and source item still exist. Identify a row by source path, revision and checkbox offset. Include the group if the row appears twice. A list position alone can refer to a different action after sorting.
+
 ## Write a view
 
 Choose **Open custom view** and supply an implementation ID, JSON settings and optionally temporary code. Use an ID of 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks` and `history`. With no temporary code, Space loads `.space/views/<id>/` from the workspace. It uses four files.

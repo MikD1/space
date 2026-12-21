@@ -47,6 +47,11 @@ function card(item, index, actions) {
     action: 'task', args: {path, base: rev, box, edit: {done: !done}}
   }))
   const open = actions.noteLink(id + '.open', path, 'Open source', [from, to])
+  // Keep the keyboard on the same book and action across unrelated updates.
+  // A new source revision can put a different book at the old offset.
+  for (const [action, control] of Object.entries({cover, mark, open})) {
+    control.dataset.focus = JSON.stringify([path, rev, box, action])
+  }
   const article = document.createElement('article')
   article.setAttribute('aria-label', title)
   article.append(cover, mark, open)
@@ -109,10 +114,13 @@ async function render(current) {
     'Add a line like “- [ ] Title — Author” to ' + source + '.'
   await actions.publish({settings, selection, filters:{source, filter, sort, page}})
   if (current !== generation) return
-  const focus = document.activeElement.getAttribute('aria-label')
+  const active = document.hasFocus() ? document.activeElement : null
+  const focus = active?.dataset.focus ?? active?.getAttribute('aria-label')
   shelf.replaceChildren(header, summary, books.length ? grid : ui.empty(empty), footer)
-  for (const select of header.querySelectorAll('select')) {
-    if (select.getAttribute('aria-label') === focus) select.focus()
+  if (focus) {
+    const controls = shelf.querySelectorAll('select, [data-focus]')
+    const match = Array.from(controls).find(control => (control.dataset.focus ?? control.getAttribute('aria-label')) === focus)
+    match?.focus({preventScroll:true})
   }
 }
 

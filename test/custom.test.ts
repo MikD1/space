@@ -25,6 +25,21 @@ async function save(page:Page,name:string) {
   await page.getByRole('tab',{name,exact:true}).waitFor()
 }
 
+test('a refreshed source list preserves the focused book for keyboard input', async t => {
+  const {page,put,service} = await windowTest(t,{[shelf]:books})
+  await choose(page,'Bookshelf')
+  const view = frame(page)
+  const cover = view.getByRole('button',{name:'Select East'})
+  await cover.focus()
+  put('Extra.md','A new source')
+  service.workspace.poll()
+  await view.getByLabel('Source',{exact:true}).locator('option[value="Extra.md"]').waitFor({state:'attached'})
+  assert.ok(await cover.evaluate(node => document.activeElement === node))
+  await page.keyboard.press('Enter')
+  await view.locator('article[aria-label="East"] [aria-pressed=true]').waitFor()
+  assert.equal(service.workspace.history.rows().filter(row=>row.action==='task').length,0)
+})
+
 test('two live shelves, one shared upgrade, independent sort, undo and named assignment',async t => {
   const {page,tab,file,read,button,service} = await windowTest(t,{[shelf]:books})
   let id = ''

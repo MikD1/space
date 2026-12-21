@@ -103,6 +103,19 @@ test('one completion and undo update both groups, saved project overview follows
   await faucet.nth(1).waitFor()
 })
 
+test('a live update outside the task folder preserves the focused row and its keyboard action', async t => {
+  const {page, put, service} = await windowTest(t, {'Projects/Apartment.md':'- [ ] Order a sink'}, narrow)
+  const frame = await open(page, 'Task overview')
+  const target = frame.getByRole('button',{name:'Order a sink'}).nth(1)
+  await target.focus()
+  put('Elsewhere/Note.md','- [ ] Another task')
+  service.workspace.poll()
+  await frame.locator('option[value="Elsewhere"]').waitFor({state:'attached'})
+  assert.ok(await target.evaluate(node => node === document.activeElement))
+  await page.keyboard.press('Enter')
+  await page.locator('.source-hit').filter({hasText:'Order a sink'}).waitFor()
+})
+
 test('icon buttons and a referenced image work in a custom card', async t => {
   const {page,file} = await windowTest(t, {
     'Photos.md':'# Photos\n![Photo](one.gif)',

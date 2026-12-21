@@ -1,5 +1,12 @@
 const {ui} = Space
 const overview = document.querySelector('#overview')
+const sources = document.createElement('div')
+const notice = ui.empty('')
+notice.classList.add('coverage')
+notice.hidden = true
+const groups = document.createElement('div')
+groups.append(...overview.childNodes)
+overview.append(sources, notice, groups)
 let folder = Space.settings.folder ?? 'Projects'
 let cursor = Space.filters?.cursor ?? 0
 
@@ -23,7 +30,24 @@ function groupTasks(tasks) {
   return {periods, notes}
 }
 
-let generation = 0
+let shownFolders
+function updateSources(folders) {
+  const options = [{value:'', label:'Entire workspace'}, ...folders]
+  if (folder && !folders.includes(folder)) options.push(folder)
+  const key = JSON.stringify(options)
+  if (key === shownFolders) return
+  const source = ui.filter('Source', options, folder, value => {
+    folder = value
+    cursor = 0
+    refresh()
+  })
+  const focused = document.hasFocus() && sources.contains(document.activeElement)
+  sources.replaceChildren(source)
+  if (focused) source.querySelector('select').focus()
+  shownFolders = key
+}
+
+let generation = 0, shownPage
 async function render(current) {
   const size = 100
   const filters = {folder, status:'Open', date:'Any date', group:'Note'}
@@ -37,21 +61,16 @@ async function render(current) {
     cursor = Math.max(0, cursor - size)
     return refresh()
   }
-  const options = [{value:'', label:'Entire workspace'}, ...folders]
-  if (folder && !folders.includes(folder)) options.push(folder)
-  const source = ui.filter('Source', options, folder, value => {
-    folder = value
-    cursor = 0
-    refresh()
-  })
+  updateSources(folders)
+  notice.hidden = !coverage.partial
+  if (coverage.partial) notice.textContent = coverage.indexing ? 'Indexing… Results may be incomplete.' :
+    'Results may be incomplete. Skipped ' + coverage.skipped.join(', ')
+
+  // Republishing revokes even identical controls. Keep the focused row and
+  // its bindings until a page input changes, including a source revision.
+  const page = JSON.stringify([folder, cursor, next, ui.day(), items, !items.length && coverage.partial])
+  if (page === shownPage) return
   const content = document.createDocumentFragment()
-  content.append(source)
-  if (coverage.partial) {
-    const status = ui.empty(coverage.indexing ? 'Indexing… Results may be incomplete.' :
-      'Results may be incomplete. Skipped ' + coverage.skipped.join(', '))
-    status.classList.add('coverage')
-    content.append(status)
-  }
   const actions = ui.controls(showError)
   if (items.length) {
     // The two occurrences of a row share a name and a revision-checked operation.
@@ -81,11 +100,11 @@ async function render(current) {
     if (next !== undefined) footer.append(ui.button('Next tasks', () => { cursor = next; refresh() }))
     content.append(footer)
   }
+  shownPage = undefined
   await actions.publish({settings: {folder}, filters:{...filters, cursor}})
   if (current !== generation) return
-  const focusSource = document.activeElement.getAttribute('aria-label') === 'Source'
-  overview.replaceChildren(content)
-  if (focusSource) source.querySelector('select').focus()
+  groups.replaceChildren(content)
+  shownPage = page
 }
 
 function refresh() {
