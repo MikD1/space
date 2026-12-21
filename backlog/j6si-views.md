@@ -44,9 +44,9 @@ Pending implementation.
 
 ## Plan
 
-- [ ] Extend temporary and saved view lifecycles, sharing, references and recovery.
-- [ ] Implement the isolated runtime, channel lifecycle, resource policy and live reads.
-- [ ] Bind input and assignment invocations to catalog actions and propagate results to every instance.
+- [x] Extend temporary and saved view lifecycles, sharing, references and recovery.
+- [x] Implement the isolated runtime, channel lifecycle, resource policy and live reads.
+- [x] Bind input and assignment invocations to catalog actions and propagate results to every instance.
 - [ ] Ship the offline SDK, local API reference, skills and both working examples.
 - [ ] Automate browser isolation, action, undo, portability and usability checks.
 - [ ] Update architecture, product and operations docs, run checks, review and record the Outcome.
@@ -54,3 +54,7 @@ Pending implementation.
 ## Log
 
 [Version-specific trust prompts](../docs/architecture/design.md#ideas-for-later-improvements) are deferred. The agreed first release runs shared code on open under the same isolation rules regardless of origin.
+
+- Included the final search worker cleanup from asds in this review because it arrived after integration. The extra commit affects title deduplication and ignored paths. Rerun search regressions with this branch.
+- Give the active tab a fresh opaque document and keep published filters and selection on the navigation entry. This revokes inactive bindings. Views must publish any state they want restored. A deleted active variant retains its running frame and last source until closed.
+- Put the version in api.md beside the implementation so every variant upgrades together. Unsupported versions show recovery instructions and preserve the original files.

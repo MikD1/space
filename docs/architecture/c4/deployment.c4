@@ -2,6 +2,7 @@ deployment {
   environment local 'Personal installation' {
     node host 'Host computer' 'Browser connects through a loopback port' {
       instanceOf space.web
+      instanceOf space.frame
     }
     node vm 'Linux VM' 'Runs under the local account' {
       instanceOf space.api

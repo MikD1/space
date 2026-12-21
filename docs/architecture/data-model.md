@@ -10,6 +10,7 @@ erDiagram
   WORKSPACE ||--o| SETTINGS : configures
   FILE ||--o{ TASK : defines
   FILE ||--o| SAVED_VIEW : configures
+  SAVED_VIEW }o--o| IMPLEMENTATION : selects
   FILE ||--o| TRANSCRIPT : stores
   TRANSCRIPT ||--o{ MESSAGE : quotes
   FILE }o--o{ FILE : references
@@ -28,7 +29,8 @@ erDiagram
 | Tab list | Local JSON in `.space/tabs.md` holds ordered targets, the active index and a move ID for reconciliation |
 | Settings | Tracked JSON in `.space/settings.md` maps folder paths to icon names |
 | Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
-| Saved view | A `*.view.md` heading and fields identifying the implementation, folder, relative date, status and grouping |
+| Saved view | A `*.view.md` heading and implementation ID with task filters or custom JSON settings and optional source and folder fields |
+| Implementation | `.space/views/<id>/` contains `api.md`, `index.html`, `styles.css` and `view.js`. A shared update records affected variant paths. Code stays in the files and Git |
 | Transcript | A Markdown file under `.space/chats/` with stable conversation metadata and a title |
 | Message | Stable ID, author and quoted Markdown body under a message heading. The [codec](../../shared/search.ts) separates searchable text from metadata |
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |

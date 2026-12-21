@@ -4,6 +4,9 @@ model {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6'
     }
+    frame = webapp 'View runtime' 'Runs workspace code in an opaque sandbox with a local SDK' {
+      technology 'HTML, CSS, JavaScript'
+    }
     api = container 'VM service' 'Serves one folder and reconciles each window' {
       technology 'Node.js, TypeScript'
       http = component 'Transport' 'Validates hosts, origins, sessions and window bindings' {
@@ -31,6 +34,8 @@ model {
     git = database 'Repository' 'Version history and portable change records' {
       technology 'Git'
     }
+    web -> frame 'loads code and invalidates subscriptions' { technology 'MessageChannel' }
+    frame -> web 'queries data and requests a named operation' { technology 'MessageChannel' }
     web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
     http -> queries 'searches text, messages and tasks'
     actions -> queries 'invalidates affected paths'

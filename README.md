@@ -41,4 +41,5 @@ Use `bk ls` in the active checkout for progress, `bk show 3vgy --full` for the f
 - [Product](docs/product/README.md) covers the user workflows, release boundaries and interface.
 - [Architecture](docs/architecture/README.md) explains the running components and data model.
 - [Operations](docs/operations/README.md) covers the local environment, data, credentials and recovery.
+- [View SDK](sdk/README.md) documents the offline runtime and examples available through Search Space.
 - [Backlog](backlog/) contains the implementation tasks.

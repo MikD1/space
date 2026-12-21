@@ -5,6 +5,7 @@ The VM serves the bundled browser app and a single workspace on a loopback port.
 | Part | Responsibility | Technology |
 |---|---|---|
 | Host browser | Display files, hold drafts and acknowledge window commands | React, Vite, CodeMirror 6 |
+| View runtime | Run one custom document per active view in an opaque frame | Sandbox, CSP, MessageChannel, [SDK](../../sdk/README.md) |
 | VM service | Issue session and window references, serve updates and validate actions | Node.js, TypeScript, HTTP, WebSocket, Zod |
 | Search worker | Parse notes and messages and answer local queries | Node.js worker thread, in-memory SQLite |
 | Workspace | Preserve current files, commit each edit and recover interrupted writes | Linux filesystem, Git CLI |
@@ -14,6 +15,8 @@ Each window reconciles a snapshot after connecting. The service validates action
 The browser keeps one draft per note and separate navigation stacks per tab. The [Markdown parser](../../shared/markdown.ts) supplies source positions to the editor, reader and [file operations](../../server/files.ts). Moves scan current Markdown files for exact references and prepare the rewrites before publication. Undo scans again to include later links. Only local tab targets and the active position survive a reload.
 
 The [worker](../../server/worker.ts) rebuilds the index in batches. The browser refreshes active queries on index events. Each result includes a source revision, location and coverage information. The service rechecks the note and checkbox before applying a task action. Saved task variants hold filters, so each open reads live data.
+
+The [view host](../../client/custom.tsx) creates a fresh frame on activation or code replacement. The [runtime](../../client/runtime.ts) captures browser input and consumes each qualifying event once. The host resolves a published name to validated arguments. A current assignment can request the same binding against the inspected window revision. Navigation closes the port and leaves serializable display state on the page. History previews render plain text.
 
 ## Where to look
 

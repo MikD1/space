@@ -150,6 +150,8 @@ The Markdown editor, `Tasks`, `Change history` and a custom bookshelf all open i
 
 **Custom views** are created by you or by Codex at your request. For example, ask, “Show my books on a shelf with their covers.” Codex can build an interactive shelf from the notes and open it in a tab.
 
+Try **Bookshelf** or **Task overview** in **Search Space**. The first example reads checkbox lines like `- [ ] Title — Author` in `Books/Reading List.md`. The second starts with `Projects`. Choose a different source in either view. **Open custom view** takes an existing implementation ID or temporary HTML, CSS and JavaScript. Unsaved views last until you close them or reload Space.
+
 Use either kind of view immediately or [save a variant](#saving-a-view). Filter the shelf to unread books, then ask, “Pick three of these for my trip.” Codex sees the current filter. Changing a filter leaves both the notes and saved settings untouched.
 
 The collection of built-in views can grow over time. For example, the project author can try a view in his own workspace and later contribute it to the Space repository for a future release.

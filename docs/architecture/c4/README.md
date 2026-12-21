@@ -29,19 +29,24 @@ graph TB
   User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
   subgraph Space["`Space`"]
     Space.Web@{ shape: rounded, label: "Browser window" }
+    Space.Frame@{ shape: rounded, label: "View runtime" }
     Space.Api@{ shape: rectangle, label: "VM service" }
     Space.Files@{ shape: disk, label: "Workspace" }
     Space.Git@{ shape: disk, label: "Repository" }
   end
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
+  Space.Web -. "`loads code and
+invalidates subscriptions`" .-> Space.Frame
   Space.Web -. "`requests actions and
 receives updates`" .-> Space.Api
+  Space.Frame -. "`queries data and requests
+a named operation`" .-> Space.Web
   Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`advances the current branch`" .-> Space.Git
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class Space.Web,Space.Api,Space.Files,Space.Git primary
-  linkStyle 0,1,2,3,4 stroke:#8D8D8D,stroke-dasharray:8 4
+  class Space.Web,Space.Frame,Space.Api,Space.Files,Space.Git primary
+  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -93,18 +98,23 @@ title: "Deployment · Personal installation"
 graph TB
   subgraph LocalHost["`Host computer`"]
     LocalHost.Web@{ shape: rounded, label: "Browser window" }
+    LocalHost.Frame@{ shape: rounded, label: "View runtime" }
   end
   subgraph LocalVm["`Linux VM`"]
     LocalVm.Api@{ shape: rectangle, label: "VM service" }
     LocalVm.Files@{ shape: disk, label: "Workspace" }
     LocalVm.Git@{ shape: disk, label: "Repository" }
   end
+  LocalHost.Web -. "`loads code and
+invalidates subscriptions`" .-> LocalHost.Frame
+  LocalHost.Frame -. "`queries data and requests
+a named operation`" .-> LocalHost.Web
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`advances the current branch`" .-> LocalVm.Git
   LocalHost.Web -. "`requests actions and
 receives updates`" .-> LocalVm.Api
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class LocalHost.Web,LocalVm.Api,LocalVm.Files,LocalVm.Git primary
-  linkStyle 0,1,2 stroke:#8D8D8D,stroke-dasharray:8 4
+  class LocalHost.Web,LocalHost.Frame,LocalVm.Api,LocalVm.Files,LocalVm.Git primary
+  linkStyle 0,1,2,3,4 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

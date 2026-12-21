@@ -44,3 +44,9 @@ A journal in `.space/pending/` can indicate interrupted publication. Recovery ch
 Search runs locally in the VM. While Space is indexing, partial counts can change. If a path is skipped, check its permissions and UTF-8 encoding, then use **Retry**. The worker rebuilds its in-memory database from files after restart. No index file needs backing up. Keep the notes, `*.view.md` settings and any `.space/chats/` transcripts.
 
 The browser supplies its time zone. Check the browser clock and time zone if **Today** and **Tomorrow** give unexpected results. Changing the VM time zone leaves stored calendar dates intact.
+
+## Custom views
+
+The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the two examples. A workspace supplies its own code under `.space/views/<id>/`. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
+
+For a missing or incompatible implementation, inspect the settings and open the source note from the affected tab. Restore the four implementation files together from a backup or Git with Space stopped, or undo the relevant change in **Change history**. Check other variants after the repair.
