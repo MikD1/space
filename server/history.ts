@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
-import { planMove } from './files.ts'
+import { allowed, planMove, within } from './files.ts'
+import { codeRoot, variants } from './views.ts'
+import { implementation, viewPath } from '../shared/views.ts'
 import { rev, type Store } from './store.ts'
 
 type Content = Edit['data']
@@ -124,11 +126,11 @@ const key = z.string().min(1).max(160)
 const paths = z.array(z.string().min(1).max(4096))
 const recordSchema = z.looseObject({
   id: key, op: key, hash: z.string(), action: key, time: z.string(), origin: z.string(),
-  paths, assignment: key.optional(), moves: z.array(z.object({from:z.string(), to:z.string()})).optional(),
+  paths, implementation:implementation.optional(), variants:paths.optional(), assignment: key.optional(), moves: z.array(z.object({from:z.string(), to:z.string()})).optional(),
   dirsBefore: paths.optional(), dirsAfter: paths.optional(), inverse:key.optional(),
   group:key.optional(), members:paths.optional(), kept:z.boolean().optional(), hidden:z.boolean().optional()
 })
-type Plan = { edits: Edit[], moves?: Move[], kept?: boolean }
+type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
 export class History {
   store: Store
   private roots = new Set<string>()
@@ -170,6 +172,18 @@ export class History {
         const paths = files.filter(path => path && !internal.test(path))
         if (!paths.length) continue
         change = {id: commit, op: commit, hash: commit, action:'external', origin:'External', paths, time}
+        // An external update lacks a Space receipt. Derive affected variants
+        // from that exact tree, even if a later commit changed their settings.
+        const ids = new Set(paths.map(p => /^\.space\/views\/([^/]+)\//.exec(p)?.[1]).filter(Boolean))
+        if (ids.size) {
+          const files = this.store.git(['ls-tree','--name-only','-rz',commit]).toString().split('\0')
+          change.variants = files.filter(p => {
+            if (!viewPath(p) || !allowed(p)) return false
+            const text = this.store.git(['cat-file','blob',commit + ':' + p]).toString()
+            return text.split(/\r?\n/).some(line => line.startsWith('- View: ') && ids.has(line.slice(8)))
+          })
+          this.cache.set(commit,change)
+        }
       }
       const row: Row = {...change, commit, state:'Applied'}
       const moved = new Set(row.moves?.map(m => m.from))
@@ -292,6 +306,19 @@ export class History {
       if (plan.edits.find(e => e.path === from)?.base !== rev(live)) throw Error('Move source changed')
       return plan
     }
+    if (row.action === 'saveCustom' && row.implementation) {
+      const dir = codeRoot(row.implementation)
+      const code = row.paths.filter(p => within(p,dir))
+      // If the first variant is undone while the implementation is shared,
+      // only remove that variant. A redo must not overwrite code retained by undo.
+      const lastUndo = [...this.records.values()].findLast(r => r.inverse === row.id && r.action === 'undo')
+      const own = (row.currentPaths ?? row.paths).find(viewPath)
+      const preserve = code.length && (redo
+        ? lastUndo && !lastUndo.paths.some(p => within(p,dir))
+        : variants(this.store,row.implementation).some(p => p !== own) ||
+          code.some(p => !equal(this.version(row,p,false),this.store.read(p))))
+      if (preserve) for (const path of code) paths.delete(path)
+    }
     for (const path of paths) {
       const current = row.currentPaths?.[row.paths.indexOf(path)] ?? path
       const from = this.version(row, path, redo), to = this.version(row, path, !redo)
@@ -318,6 +345,8 @@ export class History {
         }
       }
     }
+    if (row.action === 'updateSource' && row.implementation)
+      return {edits, implementation:row.implementation, variants:variants(this.store,row.implementation)}
     return {edits, moves}
   }
 }

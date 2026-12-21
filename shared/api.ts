@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { searchArgs, searchResult, tasksResult, coverage } from './search.ts'
 import { taskQuery, taskEdit, filters } from './tasks.ts'
-import { savedView } from './views.ts'
+import { savedView, customView, implementation, source, settings } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 
 const key = z.string().min(1).max(160)
@@ -27,6 +27,7 @@ export const envelope = z.strictObject({
 export const state = z.looseObject({ revision: z.int().nonnegative() })
 const revision = z.int().nonnegative()
 const toggle = z.strictObject({ show: z.boolean() })
+const example = z.strictObject({implementation:z.enum(['overview','bookshelf'])})
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), args: target.extend({
     newTab: z.boolean().optional(), background: z.boolean().optional(),
@@ -41,6 +42,10 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('filters'), args:z.strictObject({filters}), revision }),
   z.strictObject({ action: z.literal('resetFilters'), args:empty, revision }),
   z.strictObject({ action: z.literal('builtInTasks'), args:empty, revision }),
+  z.strictObject({ action: z.literal('temporary'), args:z.strictObject({
+    view:customView, newTab:z.boolean().optional()
+  }), revision }),
+  z.strictObject({ action: z.literal('example'), args:example.extend({newTab:z.boolean().optional()}), revision }),
   z.strictObject({ action: z.literal('back'), args: empty, revision }),
   z.strictObject({ action: z.literal('forward'), args: empty, revision }),
   z.strictObject({ action: z.literal('edit'), args: empty, revision }),
@@ -89,7 +94,19 @@ export const catalog = {
   task: mutation('Edit the checkbox or final date at the exact source position',
     base.extend({ box:revision, edit:taskEdit })),
   saveView: mutation('Save a named task variant as a new *.view.md file', target.extend({ filters })),
-  readView: action('Read a saved view and its default filters',target,savedView),
+  readView: action('Read a saved view and its default filters',target,z.union([savedView,customView])),
+  example: action('Load an installed example without saving it',example,customView),
+  loadSource: action('Read versioned custom view code and the saved variants that share it',
+    z.strictObject({implementation}),source.extend({rev:key,variants:z.array(path)})),
+  saveCustom: mutation('Save a new custom variant and any first implementation files together',
+    z.strictObject({path,implementation,settings,source:source.optional()})),
+  updateSource: mutation('Change shared view code at its current revision',
+    z.strictObject({implementation,base:key,source})),
+  invokeView: action('Invoke one named action published by the current view during an active assignment',
+    z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
+  sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
+  attachment: action('Read an embedded local image by its referring note and exact image path',
+    target.extend({note:path}),z.object({path,base64:z.string(),rev:key,mime:key})),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
   references: action('Find verified incoming references for a file or folder', target,
     z.object({ references: z.array(path) })),

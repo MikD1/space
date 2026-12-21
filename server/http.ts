@@ -2,8 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { basename, extname, join, relative } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { WebSocket, WebSocketServer } from 'ws'
 import { catalog, clientEvent, envelope, sessionSchema, validate, type Request, type WindowState } from '../shared/api.ts'
+import { viewOperation, viewState } from '../shared/bridge.ts'
 import { asQuery } from '../shared/tasks.ts'
 import { SearchIndex } from './search.ts'
 import { Workspace, checkPath } from './workspace.ts'
@@ -13,7 +15,7 @@ const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/c
 
 function asset(url: string) {
   const name = url === '/' || url === '/index.html' ? 'index.html' : url.slice(1)
-  if (name !== 'index.html' && !/^assets\/[\w.-]+\.(js|css)$/.test(name)) return
+  if (name !== 'index.html' && name !== 'frame.html' && !/^assets\/[\w.-]+\.(js|css)$/.test(name)) return
   const path = join(dist, name)
   if (!existsSync(path) || realpathSync(path) !== path) return
   return { type: mime[extname(path)], data: readFileSync(path) }
@@ -104,6 +106,19 @@ export async function start(root: string, port = 4317) {
   const session = randomUUID()
   const identity = createHash('sha256').update(workspace.store.root).digest('hex')
   const clients = new Map<string, Client>()
+  const attempts = new Map<string,{ attempt:string, window:string, used:Set<string> }>()
+  function activateAttempt(assignment:string,attempt:string,window:string) {
+    if (!assignment || !attempt || !window) throw Error('Missing assignment authority')
+    const previous = attempts.get(assignment)
+    if (previous) workspace.revoke(assignment,previous.attempt)
+    const active = {attempt,window,used:new Set<string>()}
+    attempts.set(assignment,active)
+    return () => {
+      if (attempts.get(assignment) !== active) return
+      attempts.delete(assignment)
+      workspace.revoke(assignment,attempt)
+    }
+  }
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
 
   function allowed(req: IncomingMessage, requireOrigin = true) {
@@ -118,7 +133,9 @@ export async function start(root: string, port = 4317) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     res.setHeader('Referrer-Policy', 'no-referrer')
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+    res.setHeader('Content-Security-Policy', url === '/frame.html'
+      ? "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+      : "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'")
     function json(value: unknown, status = 200) {
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
     }
@@ -152,7 +169,31 @@ export async function start(root: string, port = 4317) {
     }
   })
 
-  async function execute(window: string, action: string, args: unknown, op?: string, assignment?: string) {
+  async function execute(window: string, action: string, args: unknown, op?: string, assignment?: string, attempt?:string) {
+    const authority = assignment && attempts.get(assignment)
+    if (attempt && (!authority || authority.attempt !== attempt || authority.window !== window))
+      throw Error('Assignment attempt unavailable')
+    if (action === 'invokeView') {
+      if (!authority || !attempt || !op) throw Error('Active assignment invocation required')
+      const client = clients.get(window)
+      const request = catalog.invokeView.args.parse(args)
+      if (client?.socket?.readyState !== WebSocket.OPEN || !client.state ||
+          client.state.revision !== request.revision || !client.state.custom)
+        throw Error('View unavailable. Inspect the window again.')
+      const {instance,implementation,...state} = client.state.custom as Record<string,unknown>
+      if (instance !== request.instance || typeof implementation !== 'string')
+        throw Error('View instance changed')
+      const binding = viewState.parse(state).actions.find(a => a.name === request.name)
+      if (!binding || !isDeepStrictEqual(binding.args,request.args)) throw Error('Unknown or changed view action')
+      const invocation = {instance,name:request.name,revision:request.revision}
+      const token = JSON.stringify(invocation)
+      if (authority.used.has(token)) throw Error('View action already invoked')
+      const operation = viewOperation(binding)
+      authority.used.add(token)
+      if (operation.action === 'open')
+        return dispatch(client,{action:'command',args:{...operation,revision:request.revision}})
+      return workspace.execute(operation.action,operation.args,op,{window,assignment,attempt,invocation})
+    }
     if (action === 'inspect' || action === 'command') {
       const client = clients.get(window)
       if (!client) throw Error('Window unavailable')
@@ -169,7 +210,7 @@ export async function start(root: string, port = 4317) {
       const result = await index.execute(action,request.action === 'tasks' ? asQuery(request.args) : request.args)
       return catalog[action].result.parse(result)
     }
-    return workspace.execute(action, args, op, { window, assignment })
+    return workspace.execute(action, args, op, { window, assignment, attempt })
   }
 
   server.on('upgrade', (req, socket, head) => {
@@ -203,7 +244,7 @@ export async function start(root: string, port = 4317) {
     workspace.poll()
   }, 1200)
   return {
-    url: 'http://127.0.0.1:' + port, workspace, execute, index,
+    url: 'http://127.0.0.1:' + port, workspace, execute, index, activateAttempt,
     async close() {
       if (closed) return
       closed = true

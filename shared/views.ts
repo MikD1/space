@@ -1,6 +1,18 @@
 import { z } from 'zod'
 import { filters } from './tasks.ts'
 
+export const implementation = z.string().regex(/^(?!(?:tasks|history)$)[a-z0-9][a-z0-9_-]{0,79}$/i)
+export const source = z.strictObject({
+  api:z.int().positive(), html:z.string(), css:z.string(), js:z.string()
+})
+export const settings = z.record(z.string(),z.unknown())
+export const customView = z.strictObject({
+  name:z.string().min(1).max(255), implementation, settings, source:source.optional()
+})
+export type Source = z.infer<typeof source>
+export type CustomView = z.infer<typeof customView>
+export type LoadedSource = Source & { rev:string, variants:string[] }
+
 export const savedView = z.strictObject({
   name:z.string().min(1),
   implementation:z.literal('tasks'),
@@ -20,7 +32,16 @@ export function serializeView({name,implementation,filters}: SavedView) {
   ].join('\n')
 }
 
-export function parseView(text: string): SavedView {
+export function serializeCustom(view: CustomView) {
+  const {source,folder,...settings} = view.settings
+  const lines = ['# ' + view.name, '', '- View: ' + view.implementation]
+  if (typeof source === 'string') lines.push('- Source: ' + source)
+  if (typeof folder === 'string') lines.push('- Folder: ' + folder)
+  lines.push('- Settings: ' + JSON.stringify(settings),'')
+  return lines.join('\n')
+}
+
+export function parseView(text: string): SavedView | CustomView {
   const lines = text.split(/\r?\n/)
   const fields = new Map<string,string>()
   for (const line of lines.slice(1)) {
@@ -29,10 +50,19 @@ export function parseView(text: string): SavedView {
     if (fields.has(field[1])) throw Error('Duplicate view setting: ' + field[1])
     fields.set(field[1],field[2])
   }
+  const name = lines[0].startsWith('# ') ? lines[0].slice(2) : ''
+  if (fields.get('View') !== 'tasks') {
+    try {
+      const options = settings.parse(JSON.parse(fields.get('Settings') ?? '{}'))
+      for (const [label,key] of [['Source','source'],['Folder','folder'],['Filter','filter'],['Sort by','sort']])
+        if (fields.has(label)) options[key] = fields.get(label)!
+      return customView.parse({name,implementation:fields.get('View'),settings:options})
+    } catch { throw Error('Invalid or incompatible view settings') }
+  }
   const folder = fields.get('Source')?.replace(/\/$/,'')
   if (!folder) throw Error('A view needs a source folder or ./ for the workspace')
   const result = savedView.safeParse({
-    name:lines[0].startsWith('# ') ? lines[0].slice(2) : '',
+    name,
     implementation:fields.get('View'),
     filters:{folder:folder === '.' ? '' : folder, date:fields.get('Due date'),
       status:fields.get('Status'),group:fields.get('Group by')}

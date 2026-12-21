@@ -5,14 +5,17 @@ import type { Change, Edit, Move } from '../shared/model.ts'
 import { Store, rev } from './store.ts'
 import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
-import { readView, saveView } from './views.ts'
+import { readView, saveView, saveCustom, updateSource, loadSource, example, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { allowed, checkName, checkPath, iconEdit, icons, planMove, planSave,
   references, removeIcons, settings, within } from './files.ts'
 export { checkPath } from './files.ts'
 
-export type Actor = { window: string, assignment?: string }
-type Plan = { edits: Edit[], moves?: Move[], kept?: boolean }
+export type Actor = {
+  window: string, assignment?: string, attempt?: string,
+  invocation?: { instance:string, name:string, revision:number }
+}
+type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
 type Pending = { request: Request, actor: Actor, op: string, fingerprint: string, expires: number }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -32,6 +35,11 @@ export class Workspace {
   constructor(root: string | Store) {
     this.store = typeof root === 'string' ? new Store(root) : root
     this.history = new History(this.store)
+  }
+
+  revoke(assignment:string, attempt:string) {
+    for (const [token,item] of this.pending)
+      if (item.actor.assignment === assignment && item.actor.attempt === attempt) this.pending.delete(token)
   }
 
   poll() {
@@ -64,6 +72,10 @@ export class Workspace {
         catch { warning = (warning + ' Cannot restore local tabs.').trim() }
         return { tree, history: this.history.rows(), warning, tabs, moveEvents, icons: icons(this.store) }
       }
+      case 'sources': return sources(this.store)
+      case 'attachment': return attachment(this.store,args.path,args.note)
+      case 'example': return example(args.implementation)
+      case 'loadSource': return loadSource(this.store,args.implementation)
       case 'readView': return readView(this.store,args.path)
       case 'search':
       case 'tasks':
@@ -101,11 +113,13 @@ export class Workspace {
         this.pending.delete(args.token)
         return this.run(item.request, item.op, item.actor, item.fingerprint)
       }
+      case 'invokeView':
       case 'command':
       case 'inspect': throw Error('Window unavailable')
     }
     if (!op || op.length > 160) throw Error('An operation ID is required')
-    const hash = digest([action, args, actor.assignment])
+    const hash = digest(actor.invocation
+      ? [action,args,actor.assignment,actor.invocation] : [action,args,actor.assignment])
     const prior = this.history.findOp(op)
     if (prior && prior.hash !== hash) throw Error('Operation ID reused with different arguments')
     if (prior && !prior.members) return { change: prior }
@@ -126,6 +140,12 @@ export class Workspace {
       const inverse = members?.[index] ?? (action === 'undo' || action === 'redo' ? args.id : undefined)
       let plan: Plan
       switch (action) {
+        case 'saveCustom':
+          plan = saveCustom(this.store,args)
+          break
+        case 'updateSource':
+          plan = updateSource(this.store,args.implementation,args.base,args.source)
+          break
         case 'task':
           plan = taskPlan(this.store,args)
           break
@@ -175,6 +195,8 @@ export class Workspace {
       for (const edit of edits) {
         if (edit.path === settings && (inverse || action === 'icon' || action === 'delete' || moves)) continue
         checkPath(edit.path)
+        if (within(edit.path,'.space/views') && !inverse && action !== 'saveCustom' && action !== 'updateSource')
+          throw Error('Use the shared implementation editor to change view code')
       }
       const targets = edits.filter(edit => edit.path !== settings && edit.data === null && !moves?.some(move => move.from === edit.path))
         .map(edit => ({ path: edit.path, rev: edit.base, dir: edit.base === 'dir' }))
@@ -194,6 +216,7 @@ export class Workspace {
       } else if (approval) throw Error('Deletion targets changed. Please review again.')
       const change: Change = {
         id: randomUUID(), op: currentOp, hash: currentHash, time: new Date().toISOString(),
+        implementation:plan.implementation, variants:plan.variants,
         origin: actor.assignment ? 'Codex' : 'You', assignment: actor.assignment,
         action: inverse ? (redo ? 'redo' : 'undo') : action, paths: edits.map(e => e.path),
         dirsBefore: edits.filter(e => e.base === 'dir').map(e => e.path),
