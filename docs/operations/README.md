@@ -59,7 +59,7 @@ The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and
 2. Run Space and open **Chat**. Read the access notice and choose **Connect Codex**. The first request sends your prompt, relevant context and tool results to the model. The overlay offers **Connect and ask**. Search text stays local until you ask.
 3. For an expired login, sign in again outside Space and reconnect. The CLI sees its login read-only. For connection or usage errors, check connectivity or wait for the account limit to reset. When isolation fails, check `bwrap --version` and the VM namespace policy. Keep manual features available without weakening isolation.
 
-Space configures only the private `space` and `run_script` tools for direct use in its own CLI process. Every call goes through the active assignment. Deletion requires confirmation in Space. No global Codex configuration is needed.
+Space configures two [private tools](../architecture/tools.md) for its own CLI process. Each attempt receives the current [instructions and skills](../product/skills.md). Deletion requires confirmation in Space. No global Codex configuration is needed.
 
 The working directory of a model script is a read-only view of workspace materials. Per-attempt scratch lives outside the workspace. Script limits are 30 seconds, 512 KiB per output stream and 256 MiB per file. PDF text extraction runs locally. No OCR is included.
 

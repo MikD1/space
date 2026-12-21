@@ -1,35 +1,32 @@
-# Architecture
+# Space architecture
 
-The VM serves the bundled browser app and a single workspace on a loopback port. [C4 views](c4/README.md) show the running components. The [design](design.md) defines the full v1 scope. The [prototype](../product/mockup.html) runs separately.
+One Node.js service runs in a Linux VM and serves one workspace. The browser connects over a forwarded loopback port. Files and Git history stay in the workspace. Closing the browser leaves the service and its accepted assignments running.
 
-| Part | Responsibility | Technology |
-|---|---|---|
-| Host browser | Display files, hold drafts and acknowledge window commands | React, Vite, CodeMirror 6 |
-| View runtime | Run one custom document per active view in an opaque frame | Sandbox, CSP, MessageChannel, [SDK](../../sdk/README.md) |
-| VM service | Issue session and window references, serve updates and validate actions | Node.js, TypeScript, HTTP, WebSocket, Zod |
-| Search worker | Parse notes and messages and answer local queries | Node.js worker thread, in-memory SQLite |
-| Assignment service | Persist conversations, manage attempts and derive cards from receipts | Node.js, [App Server driver](../../server/codex.ts), private MCP |
-| Script sandbox | Analyze input files with a read-only workspace and disposable scratch | Linux namespaces, bubblewrap |
-| Workspace | Preserve current files, commit each edit and recover interrupted writes | Linux filesystem, Git CLI |
+[System diagrams](c4/README.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [Detailed v1 design](design.md)
 
-Each window reconciles a snapshot after connecting. The service validates actions against [shared schemas](../../shared/api.ts). The write section runs synchronously. An operation ID and an argument digest distinguish lost replies from new edits. An approval authorizes one deletion against specific revisions. [Change records](data-model.md) describe what succeeded. Git holds the bytes before and after the edit.
+## How Codex works
 
-The browser keeps one draft per note and separate navigation stacks per tab. The [Markdown parser](../../shared/markdown.ts) supplies source positions to the editor, reader and [file operations](../../server/files.ts). Moves scan current Markdown files for exact references and prepare the rewrites before publication. Undo scans again to include later links. Only local tab targets and the active position survive a reload.
+Suppose you ask, “Record our decision in the trip plan.”
 
-The [worker](../../server/worker.ts) rebuilds the index in batches. The browser refreshes active queries on index events. Each result includes a source revision, location and coverage information. The service rechecks the note and checkbox before applying a task action. Saved task variants hold filters, so each open reads live data.
+1. Space captures the conversation, pinned destination, active view and any quote you sent. It starts a temporary Codex thread for this attempt.
+2. The [workspace instructions and skills](../product/skills.md) guide the work. The `decisions` skill tells Codex to check the destination and preserve the reasons for the choice.
+3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. For larger inputs, `run_script` can analyze files in a separate sandbox with read-only workspace access and no network.
+4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
-The [view host](../../client/custom.tsx) creates a fresh frame on activation or code replacement. The [runtime](../../client/runtime.ts) captures browser input and consumes each qualifying event once. The host resolves a published name to validated arguments. A current assignment can request the same binding against the inspected window revision. Navigation closes the port and leaves serializable display state on the page. History previews render plain text.
+Only the user can approve deletion. **Stop** revokes the attempt's tools and pending approvals. **Retry** checks what already succeeded. Data work can continue without an open window. Window commands need the originating browser and its current state.
 
-## Codex
+## Where the work happens
 
-The [assignment service](../../server/assignments.ts) captures send-time context and starts one ephemeral thread per attempt. It retains pending questions when the originating window closes. [Private tools](../../server/tools.ts) use a separate socket per attempt. Their authority comes from the live service binding. Window commands also require the original, visible conversation or an overlay, current revision and browser acknowledgment. An unavailable window leaves data actions usable.
+| Part | Responsibility |
+| --- | --- |
+| Browser | React and CodeMirror hold drafts, tabs and navigation. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
+| Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links. Operation IDs prevent a lost reply from causing a duplicate write. |
+| Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. It reports incomplete coverage while indexing. Task edits target the original Markdown line. |
+| Custom views | Each active view runs in an isolated frame. It publishes named actions. The host checks the user input or agent request against the current view before acting. |
+| Codex integration | Runs the local CLI with the user's ChatGPT login. Space keeps conversations, questions and change records. Each attempt gets its own private tool connection. |
 
-The service plans patches and moves through the same revision checks as manual edits. Group operations and batches keep one receipt per committed change. The user answers deletion prompts in Space. Stop revokes the attempt and any pending confirmation before interrupting the turn. Retry supplies completed operation IDs and current undo states. See the [tool reference](tools.md).
+## Further reading
 
-## Where to look
-
-- [Decisions](decisions.md) explains the constraints behind the design.
-- [Data ownership](design.md#data-ownership) defines what survives a copy, clone or index rebuild.
-- [Shared actions](design.md#space-api-and-visible-results) and [recovery](design.md#saving-and-recovery) connect a request to its committed result, undo state and visible history.
-- [View isolation](design.md#view-runtime-and-space-api) and [agent access](design.md#agent-file-access) define who can act and which decisions stay with the user.
-- [Build checks](design.md#checks-for-the-first-working-build) list interruption cases that require a working service.
+- [Data ownership](design.md#data-ownership) and [recovery](design.md#saving-and-recovery) explain what survives interruption, a folder copy or a clone.
+- [View SDK](../../sdk/README.md) covers the browser API for custom views.
+- [Operations](../operations/README.md) covers installation and backups. The [release report](../../backlog/vwht-release.md#outcome) lists verified workflows and limits.

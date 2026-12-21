@@ -40,7 +40,7 @@ All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0
 
 ## Spec
 
-**Prerequisites** — [tqap](tqap-codex.md) and all preceding [queue entries](../AGENTS.md#autonomous-v1-run) integrated. Review their Outcomes, known limitations and the [v1 scope](../docs/architecture/design.md#first-version-scope-and-constraints). Fix omissions and regressions within that scope here. Keep later ideas outside the release.
+**Prerequisites** — [tqap](tqap-codex.md) and its prerequisites integrated. Review their Outcomes, known limitations and the [v1 scope](../docs/architecture/design.md#first-version-scope-and-constraints). Fix omissions and regressions within that scope here. Keep later ideas outside the release.
 
 **Five required journeys**
 
@@ -56,14 +56,14 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 
 **Release checks**
 
-- Automate all four [failure checks](../docs/architecture/design.md#checks-for-the-first-working-build). Lose a reschedule reply, crash a linked move at each specified point with and without outside edits, conflict a disconnected draft, and stop a browserless assignment with confirmation pending. Assert the exact Git index, changed paths, cards, drafts and rejection of late confirmations.
+- Automate all four [failure checks](../docs/architecture/design.md#release-checks). Lose a reschedule reply, crash a linked move at each specified point with and without outside edits, conflict a disconnected draft, and stop a browserless assignment with confirmation pending. Assert the exact Git index, changed paths, cards, drafts and rejection of late confirmations.
 - Run the [copy and clone checks](../docs/architecture/design.md#portable-markdown-workspace) with fresh browser state and a changed absolute path. Verify tab restoration differences, saved settings and code, message search, citations, full file comparisons and selective undo before sign-in.
 - Repeat the [search checks](../docs/architecture/design.md#checks-for-the-space-implementation), [custom view checks](../docs/architecture/design.md#saving-and-checking-a-view) and [action coverage check](../docs/architecture/design.md#space-api-and-visible-results). Record workload, VM resources, cold start, memory and query latency. Check partial indexing, fresh data after bulk changes, narrow layouts, keyboard use and the English UI with multilingual content.
 - Exercise unavailable internet, CLI, isolation and expired login. Test isolation of workspaces, view instances and assignment attempts. Verify denied writes have no effects. Inspect diagnostics, committed records and browser responses for test credential leakage. Confirm that local features need no remote assets.
 - Provide a repeatable default suite with a controlled model fixture and a separate, opt-in live smoke test for the [installed CLI](../docs/architecture/design.md#messages-and-tools). With permission and a signed-in disposable environment, verify real streaming, tool calls, interruption and reconnect. Record any unmet prerequisite and exact rerun command. Never count fixture results as live verification.
 - Verify setup from a clean checkout and write the tested VM startup, configuration, troubleshooting, backup and recovery steps in [operations](../docs/operations/README.md). Update README and product docs, validate C4 and the data model against the delivered build and record decisions. Keep generated fixtures, personal files and credentials out of commits.
 
-**Exit** — Fix in-scope failures and add regression coverage. Record the tested environment, commands, results per journey, review disposition and any unverified live checks in Outcome. Keep the task open for required checks that remain blocked. Distinguish locally passing automation from verified live readiness. Leave the integrated branch for review under the [run rules](../AGENTS.md#autonomous-v1-run).
+**Exit** — Fix in-scope failures and add regression coverage. Record the tested environment, commands, results per journey, review disposition and any unverified live checks in Outcome. Keep the task open for required checks that remain blocked. Distinguish locally passing automation from verified live readiness. Leave the integrated branch for developer review.
 
 ## Plan
 

@@ -1,27 +1,82 @@
-# Private Codex tools
+# How Codex uses Space
 
-Space starts a stdio MCP bridge inside each App Server process namespace. The bridge has one Unix socket, specific to an attempt. A tool request cannot grant itself access to another attempt, window or workspace.
+Space v1 gives two private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
 
-The App Server runs with CLI approval prompts disabled. Its process configuration explicitly enables and approves calls to `space` and `run_script` only. Both are advertised on the first turn. Space checks the active attempt and handles user confirmations. This configuration ends with the child process.
+| Tool | What it can do | Example |
+| --- | --- | --- |
+| `space` | Read files and conversations, request edits and control the window where you asked. | Postpone a task in Markdown and open its source line. |
+| `run_script` | Analyze read-only files in an isolated environment. | Count messages in a large export before creating notes. |
 
-## Space
+Only `space` can apply an agent edit. You can review it in **Change history** and undo it. **Only you can confirm deletion**, including a deletion requested through a patch or undo. Codex cannot approve its own requests, save tab snapshots or start assignments.
 
-Use tool `space` with `action`, `argsJson` (an encoded JSON object), and a stable `op` for each mutation. Use 1–96 letters, digits, hyphens or underscores for the operation ID. Set `requested` for edits the user explicitly requested. Unclassified changes initially show their diff. A repeated operation with a different payload fails.
+[Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
 
-Call `actions` with `{}` to discover the [catalog](../../shared/api.ts). The model cannot confirm a deletion, write tab snapshots or manage assignments. Use `inspect` to see the current window and custom actions. A `command` or `invokeView` carries the observed revision. A custom invocation needs the exact instance, name and arguments. Only the browser can acknowledge a command. Reinspect before reconsidering a failed request.
+## Space actions
 
-| Additional action | Arguments and effect |
-|---|---|
-| ask | `question` pauses the turn for a user answer |
-| pin | `path` sets the note destination in the original conversation. Pass null to unpin |
-| transcript | `conversation` retrieves messages, IDs, quotes and pin |
-| enumerate | `folder` and optional `cursor` walk the live folder in pages of 200 with revisions and completion flags. Pass back the complete next cursor. Restart if the inventory changes |
-| processed | `path` and `rev` mark an observed input complete for this assignment |
-| document | `path`, `base`, optional one-based PDF `page` and text `cursor` return up to 16,000 UTF-16 units. Scanned pages may have no extractable text |
-| batch | `items` contains up to 100 operations with `action`, object `args`, and individual `op` and `requested` values. Check every result. An interrupted batch retains completed changes |
-| patch | `base` is the current file revision or `absent`. `patch` contains one Codex-format Add, Update or Delete File block. Use a batch for several files. Include exact, unique context for each update |
+Codex asks `space` for the current catalog with `{"action":"actions","argsJson":"{}"}`. The response lists each action, its argument schema and whether it needs an operation ID.
 
-For example, the following patch changes one line in a note. A conflicting revision requires a fresh read.
+| Purpose | Actions |
+| --- | --- |
+| Discovery, file lists, links and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
+| Text, file bytes and embedded images | `read`, `resource`, `attachment` |
+| Find passages and tasks or retry skipped files | `search`, `tasks`, `retryIndex` |
+| Markdown, targeted edits, checkboxes and dates | `save`, `patch`, `task` |
+| Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
+| Saved views, examples and task variants | `readView`, `example`, `saveView` |
+| Custom variants and shared code | `saveCustom`, `loadSource`, `updateSource` |
+| Copy missing instructions and skills | `installInstructions` |
+| Reverse or restore changes individually or by assignment | `undo`, `redo`, `undoGroup`, `redoGroup` |
+| Ask a question, read messages or pin a note in the original chat | `ask`, `transcript`, `pin` |
+| Bulk work and document extraction | `enumerate`, `processed`, `document`, `batch` |
+| Live window | `inspect`, `command`, `invokeView` |
+
+Search and task queries report `coverage` and return `next` when more results are available. For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`.
+
+## Window controls
+
+`inspect` returns the live revision, tabs, selections, panels, filters and custom controls. Both calls below use this `revision`.
+
+- **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries data. The `tasks` command opens Tasks.
+- **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note or request an edit once per instance and revision in an attempt.
+
+| Window operation | Nested `command` actions |
+| --- | --- |
+| Navigation, note mode and history | `open`, `back`, `forward`, `read`, `edit`, `history` |
+| Tabs | `activate`, `close`, `reorder` |
+| Search, folders, conversations and the visible chat's pin | `search`, `folder`, `conversation`, `pin` |
+| Tasks and filters | `tasks`, `filters`, `resetFilters`, `builtInTasks` |
+| Temporary custom views and examples | `temporary`, `example` |
+| Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
+
+Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or the browser fails to acknowledge a command, Codex must inspect again before acting.
+
+## From request to result
+
+> Create Plan.md with a Travel heading and “By car” underneath. Open it in a new tab.
+
+Each `space` call names an `action` and passes a JSON object encoded as the string `argsJson`. Here `base` requires a new file, `op` identifies this edit and `requested` marks it as explicit.
+
+```json
+{
+  "action": "save",
+  "argsJson": "{\"path\":\"Plan.md\",\"base\":\"absent\",\"text\":\"## Travel\\nBy car\\n\"}",
+  "op": "create-plan",
+  "requested": true
+}
+```
+
+Space checks that the path is free, commits the note and returns a change record. Codex then calls `inspect` with `{}`. Suppose the window reports revision 12.
+
+```json
+{
+  "action": "command",
+  "argsJson": "{\"revision\":12,\"action\":\"open\",\"args\":{\"path\":\"Plan.md\",\"newTab\":true}}"
+}
+```
+
+Only the browser can acknowledge the new tab. Even if it disconnects, the saved note remains available for review and undo in **Change history**.
+
+For a targeted edit, `patch` takes the current file revision as `base` and one Add, Update or Delete File block. This example replaces a line under a known heading. A conflict requires another read.
 
 ```diff
 *** Begin Patch
@@ -33,6 +88,21 @@ For example, the following patch changes one line in a note. A conflicting revis
 *** End Patch
 ```
 
-## Analysis
+## Edits and retries
 
-The `run_script` tool accepts Bash source in `script`. The process can inspect ordinary materials under `/workspace`, read the example code and [SDK](../../sdk/README.md) at `/sdk` and prepare data under `/scratch` for the current attempt. It has no network. Use the Space tool to apply edits. See [process limits](../operations/README.md#codex-in-the-vm).
+- Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. Reuse it with identical arguments after a lost reply. Space rejects changed arguments for a committed ID.
+- Set `requested` to true only for explicit requests. Other edits initially show their diff.
+- [Background work](../product/README.md#long-running-assignments) can continue without a browser. Questions and deletions wait for you. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
+
+## Working through a folder
+
+- `enumerate` walks a `folder` in pages of 200 files with revisions and completion flags. Pass the entire `next` as `cursor`. Restart if the inventory changes.
+- `document` takes `path`, `base` and optional one-based PDF `page`. Follow `next` as `cursor` for up to 16,000 UTF-16 units per chunk of PDF or UTF-8 text. Scans may require external OCR.
+- `processed` records a completed input's `path` and verified `rev` for this assignment.
+- `batch` takes 1–100 `items`, each with `action`, object `args` and its own `op` and `requested` where applicable. Check each outcome. Completed edits survive interruption.
+
+## Isolation
+
+Space starts a private Model Context Protocol (MCP) connection for each attempt. A local bridge forwards calls over a Unix socket. The CLI allows these two tools without extra prompts. Space checks each request. There is no public endpoint or change to global Codex settings.
+
+`run_script` takes Bash code in `script`. Python, Node and ripgrep can read `/workspace` and the [view SDK](../../sdk/README.md) in `/sdk`. Scripts can share temporary files in `/scratch` during one attempt. Scripts have no network, Codex login, Git internals or service records. [Limits](../operations/README.md#codex-in-the-vm) are 30 seconds, 512 KiB per output stream and 256 MiB per file.

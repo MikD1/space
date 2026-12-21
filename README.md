@@ -1,10 +1,22 @@
 # Space
 
-Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Your files stay in a folder you own. You can ask Codex to organize material, create linked notes or build a view over the same files.
+Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Your folder holds the files and their Git history. Notes, search, tasks, views and undo work offline while the local service is running.
+
+**Space v1 is implemented.** The [release report](backlog/vwht-release.md#outcome) covers the five user journeys, recovery tests and signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
+
+## How Codex works in Space
+
+Ask in **Chat** for an ongoing discussion or use **Search Space** for a one-off request. For example, “Organize my inbox” draws on the `inbox` skill. Codex can inspect files, ask how to handle an ambiguous note and request a move. Space repairs links and records the change for undo. Only you can approve a deletion.
+
+| Question | Guide |
+| --- | --- |
+| What can Codex read, change or open? | [Agent tools, window commands and safeguards](docs/architecture/tools.md) |
+| Which workflows come with Space? | [Six built-in skills and how to customize them](docs/product/skills.md) |
+| How do I connect my account? | [Codex setup, sign-in and isolation](docs/operations/README.md#codex-in-the-vm) |
 
 ## Run locally
 
-Use Linux, Node.js 26.13.0 and Git 2.53.0. Install dependencies once and start the bundled app in a disposable workspace.
+Use Linux, Node.js 26.13.0 and Git 2.53.0. Try a disposable folder first.
 
 ```sh
 npm ci
@@ -13,37 +25,22 @@ notes=$(mktemp -d)
 npm start -- "$notes"
 ```
 
-Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name, write and save. Inspect the result in **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space creates Git commits in this directory, including observed external edits. See [operations](docs/operations/README.md) before opening an existing folder.
+Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, write and save, then open **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space commits edits, including observed external changes. Read [operations](docs/operations/README.md) before opening an existing folder.
 
-To use Chat, follow [Codex setup](docs/operations/README.md#codex-in-the-vm) in the VM. Local notes, views, search and history work before sign-in. Use **Search Space** for **Open tasks**, **Bookshelf** or a one-time request.
+## Checks
 
-For tests install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and run the following from the repository root. The offline suite uses disposable files, local Chromium and a controlled App Server fixture. Install the [VM isolation dependencies](docs/operations/README.md#codex-in-the-vm) for the fixture. With the native CLI installed, two signed-out checks exercise direct calls and a simulated model turn.
+Install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and the [VM isolation dependencies](docs/operations/README.md#codex-in-the-vm). Run the checks from the repository root.
 
 ```sh
 npx playwright install chromium
 bk check && npm test && npm run build
 ```
 
-Run `npm run test:release` for the packaged browser journeys alone. See [release checks](docs/operations/README.md#release-checks) for the host browser, fresh VM, benchmark and optional authenticated check. The [release report](backlog/vwht-release.md#outcome) covers the single-VM build and signed-in Codex check.
-
-The [interactive prototype](docs/product/mockup.html) is an offline reference with simulated data. The [technical design](docs/architecture/design.md) defines the release scope.
-
-## Develop the first release
-
-With [agent-flow](https://github.com/MikD1/agent-flow) installed and this setup on local `main`, send the following request to the coding agent in this checkout. Send it again to resume.
-
-```text
-$agent-flow:af-work Run or resume the full Space v1 queue in AGENTS.md. Integrate each reviewed, passing task into local v1 and continue through release verification. Leave main unchanged.
-```
-
-The agent works through six tasks in order, recording progress in each file. The [run rules](AGENTS.md#autonomous-v1-run) let it integrate a task locally once tests and review pass. The run ends with a local branch for review. A live Codex test needs a signed-in VM and permission to send a request. The default tests use disposable workspaces and a controlled substitute for the model.
-
-Use `bk ls` in the active checkout for progress, `bk show 3vgy --full` for the first task and `bk check` to validate task files. Each task includes its prerequisites, acceptance checks and remaining steps.
+The default suite uses disposable data and simulated model responses. Run `npm run test:release` for the packaged browser journeys. See [release checks](docs/operations/README.md#release-checks) for benchmarks, transfer and the separate opt-in live test.
 
 ## Docs
 
-- [Product](docs/product/README.md) covers the user workflows, release boundaries and interface.
-- [Architecture](docs/architecture/README.md) explains the running components and data model.
-- [Operations](docs/operations/README.md) covers the local environment, data, credentials and recovery.
-- [View SDK](sdk/README.md) documents the offline runtime and examples available through Search Space.
-- [Backlog](backlog/) contains the implementation tasks.
+- [Product](docs/product/README.md) describes the interface and workflows. The [interactive prototype](docs/product/mockup.html) uses simulated data.
+- [Architecture](docs/architecture/README.md) explains the running system and links to the [v1 design](docs/architecture/design.md).
+- [View SDK](sdk/README.md) explains how to build interactive views over your notes.
+- [Backlog](backlog/) holds task outcomes. Use `bk ls` for open work or `bk ls --all` for the full list.

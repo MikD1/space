@@ -2,7 +2,7 @@
 
 Space is a personal app for working with Markdown notes and an AI agent. You can write, read, search and manage tasks in a folder you own. When you need help, ask Codex to work with those same files. You can build custom views and teach Codex how to handle recurring assignments.
 
-[First-release scenarios](#first-release-scenarios) · [Interactive prototype](#interactive-prototype) · [Key concepts](#key-concepts) · [Working with Codex](#working-with-codex) · [Technical decisions](#technical-decisions) · [Long-term vision](#long-term-vision)
+[First-release scenarios](#first-release-scenarios) · [Interactive prototype](#interactive-prototype) · [Key concepts](#key-concepts) · [Working with Codex](#working-with-codex) · [Tools](../architecture/tools.md) · [Skills](skills.md) · [Technical decisions](#technical-decisions) · [Long-term vision](#long-term-vision)
 
 ## Who Space is for
 
@@ -14,7 +14,7 @@ Space is for people who want to draw on what they already know, delegate routine
 
 ## First-release scenarios
 
-The [technical design agreed on 21 December 2026](../architecture/design.md#first-version-scope-and-constraints) sets the scope of the first release. Space runs in a local Linux virtual machine (VM). The browser shows one workspace per running instance and one active document at a time. Codex is the only integrated agent. The [prototype](#interactive-prototype) also explores some later ideas.
+[Space v1](../architecture/design.md#first-version-scope-and-constraints) runs in a local Linux virtual machine (VM). The browser shows one workspace per running instance and one active document at a time. Codex is the only integrated agent. The [prototype](#interactive-prototype) also explores some later ideas.
 
 ### Build a personal knowledge base
 
@@ -101,7 +101,7 @@ You decide whether to keep work and personal materials together. Separate worksp
 
 ### The .space folder
 
-Space creates `.space` at the root. It contains interface settings, the open tab list, conversations, assignment and change records, instructions, skills and custom view code. You can [show the folder](#file-browser) in `Files`. Git stores version history in `.git`, which stays hidden.
+Space creates `.space` at the root. It holds settings, the open tab list, conversations, assignment and change records, custom view code and any local [instructions and skills](skills.md). You can [show the folder](#file-browser) in `Files`. Git stores version history in `.git`, which stays hidden.
 
 To move the entire workspace, let pending writes finish, stop the service and copy the folder, including both `.space` and `.git`. Start Space with the new path. A full Git clone carries committed notes, settings, conversations and versions. Only a folder copy includes local tab state. Codex credentials stay outside the workspace.
 
@@ -200,19 +200,11 @@ You or Codex could save several templates as text files under `.space`. Later ch
 
 ### Shared actions
 
-Each user action in Space has an equivalent in the [internal Space API](../architecture/design.md#space-api-and-visible-results). Codex can discover available actions, inspect open views and see their selections. It can initiate an action that requires confirmation, but only you can confirm it. All edits follow the same [review and undo rules](#applying-and-undoing-edits).
-
-For example, open a note in another tab from its menu, with a modifier click or by asking Codex. Each method preserves the first tab and its state.
+Codex can open a note in another tab, postpone a task or move a folder with its links. It uses the same [Space actions](../architecture/tools.md) as the interface. All edits follow the same [review and undo rules](#applying-and-undoing-edits). Only you can approve a deletion.
 
 ### Instructions and skills
 
-The Space core defines the available actions and enforces their rules. Space ships with basic instructions and skills. You can customize the copies in your workspace.
-
-Choose **Install instructions** in **Search Space** to copy missing defaults to `.space/instructions.md` and `.space/skills/`. Existing files are preserved. Each new assignment reads current local instructions and uses the installed defaults for missing files.
-
-An instruction might say when Codex should cite sources. Regardless of the instructions, Space shows every agent edit, records it in [change history](#change-history) and supports undo.
-
-Create a skill with Codex to describe how to organize incoming material. Next time, “Organize my inbox” is enough for Codex to apply the rules through the Space API.
+Instructions set workspace-wide preferences. A skill describes how to handle a particular request. For example, `retrieval` guides Codex to check a decision against the original conversation before citing it. See [the six built-in skills](skills.md) for examples and how to customize them.
 
 ### Examples for new users
 
@@ -412,7 +404,7 @@ External dictation tools can supply text. Built-in voice input and opening the o
 
 ## Working with Codex
 
-Start an assignment in the side chat for an ongoing discussion or in the overlay for a single question or action. The first release integrates only Codex sessions started by Space. There is no agent picker, external agent connection or public Space API.
+Start an assignment in the side chat for an ongoing discussion or in the overlay for a single question or action. Space v1 provides [private tools](../architecture/tools.md) and [workspace skills](skills.md) only to Codex sessions it starts. There is no public Space API.
 
 During a conversation Codex may suggest actions and make relevant edits on its own initiative. Accepted work can continue in the background. Schedules and events such as a new file arriving never start an assignment in this release.
 
@@ -420,7 +412,7 @@ During a conversation Codex may suggest actions and make relevant edits on its o
 
 On first use, Space checks for the Codex CLI in the VM. Before connecting, Space explains that Codex can read workspace materials, edit them through Space and send your prompt and relevant tool results to the model. You can review and undo the edits.
 
-Choose [`Connect Codex`](./mockup.html#chat) in Chat. From the overlay, `Connect and ask` connects and sends the current request. The [connection guide](../architecture/design.md#connection-and-account) covers installation and sign-in. Credentials stay outside the workspace.
+Choose [`Connect Codex`](./mockup.html#chat) in Chat. From the overlay, `Connect and ask` connects and sends the current request. The [connection guide](../operations/README.md#codex-in-the-vm) covers installation and sign-in. Credentials stay outside the workspace.
 
 If the CLI is missing, sign-in has expired, usage limits are exhausted or the network is unavailable, Space explains what to do. Notes, tasks, search and history remain available.
 
@@ -582,7 +574,7 @@ For example, ask Codex to include only agreed decisions in final project documen
 
 ## Technical decisions
 
-The [technical design](../architecture/design.md) records the first-release decisions. Its [build checks](../architecture/design.md#checks-for-the-first-working-build) describe what still needs to be verified on a working service.
+The [architecture overview](../architecture/README.md) explains how Space v1 works. The [release report](../../backlog/vwht-release.md#outcome) records the results and limits of testing on one VM.
 
 | Topic | First-release decision |
 | --- | --- |

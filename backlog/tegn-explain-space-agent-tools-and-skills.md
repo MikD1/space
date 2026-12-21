@@ -29,11 +29,13 @@ Document the two private tools, data and window actions, safety boundaries, skil
 ## Plan
 
 - [x] Check the release state, project rules and runtime sources.
-- [ ] Explain the tools and list the bundled skills with practical examples.
-- [ ] Update navigation and retire the initial queue instructions.
+- [x] Explain the tools and list the bundled skills with practical examples.
+- [x] Update navigation and retire the initial queue instructions.
 - [ ] Check the documentation against the running service, validate links and run the project checks.
 - [ ] Obtain independent review and record the result.
 
 ## Log
 
 - Use local `v1` as the base for this follow-up. It contains the implemented product. The designated main branch still has only the original plan. Keep the task separate for merge approval.
+- The private catalog includes seven extra actions and excludes browser-only operations. Check it through an active disposable assignment to avoid publishing the broader shared schema as the agent interface.
+- Link the two guides from the README and their parent documents. Retire the one-time run instructions and repair links in two completed tasks. Their outcomes and the original v1 requirements remain unchanged.

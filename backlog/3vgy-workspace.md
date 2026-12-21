@@ -25,7 +25,7 @@ The local app opens one existing folder and saves notes with a durable Git histo
 
 ## Spec
 
-**Prerequisites** — First in the [v1 queue](../AGENTS.md#autonomous-v1-run). The checkout starts with documentation and a [prototype](../docs/product/mockup.html). Build the actual service and a minimal usable browser path with real disk I/O. The full editor and history UI belong to [9u5f](9u5f-notes.md).
+**Prerequisites** — The starting point was documentation and a [prototype](../docs/product/mockup.html). Build the actual service and a minimal usable browser path with real disk I/O. The full editor and history UI belong to [9u5f](9u5f-notes.md).
 
 **Delivery**
 

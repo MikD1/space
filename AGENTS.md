@@ -29,26 +29,7 @@ Rules:
 - Main branch: main
 - Test command: `bk check && npm test && npm run build` from the repository root.
 - The [product brief](docs/product/README.md) and [technical design](docs/architecture/design.md) define v1. Keep their agreed requirements intact. The [scope](docs/architecture/design.md#first-version-scope-and-constraints) takes precedence over exploratory prototype behavior. Keep the prototype as a reference. Use the actual paths here in place of the generic skill filenames above.
-- For a single task, use normal `af-work` merge approval. The following override applies only when the developer requests the full v1 run.
-
-### Autonomous v1 run
-
-Use `af-work` for each task in this order. The first unfinished task on local `v1` is next. A task is integrated only when its file is `done` on that branch. The task files hold the plans and logs.
-
-1. [3vgy](backlog/3vgy-workspace.md) serves one workspace and records recoverable writes.
-2. [9u5f](backlog/9u5f-notes.md) delivers the note editor, navigation, files and history.
-3. [asds](backlog/asds-search-tasks.md) adds local search, commands, tasks and saved filters.
-4. [j6si](backlog/j6si-views.md) runs custom views and ships the SDK.
-5. [tqap](backlog/tqap-codex.md) connects Codex and delivers conversations and background work.
-6. [vwht](backlog/vwht-release.md) verifies the integrated service and fixes release defects.
-
-**Start or resume.** Inspect the current branch, working tree and local task branches first. On the first run, verify that local `main` contains this setup and create `v1` from it. On later runs, reuse `v1`. Treat `v1` as the base and integration target for these six tasks. Keep the same checkout. Inspect task status on `v1` with `git show v1:backlog/<filename>` even when a task branch is checked out. Preserve work in progress and unrelated changes.
-
-**Work.** Resume the existing `t/<id>` or `t/<id>-<slug>` branch for the next task from its Plan and Log, including any uncommitted progress belonging to it. Otherwise create `t/<task filename without .md>` from `v1`. Record decisions and checkpoint meaningful progress in commits with the task ID. A task marked `done` only on its own branch still needs integration. Resolve in-scope defects before advancing. Record unrelated ideas separately in the backlog without extending this run.
-
-**Verify and integrate.** Run the project checks, exercise the task's acceptance cases, update the affected docs and obtain the independent review required by `af-work`. Fix confirmed issues and rerun affected checks. Record results, limitations and decisions in the task. Mark it `done` with its Outcome and commit. Switch to `v1`, fast-forward it to the checked branch with `git merge --ff-only <task-branch>`, then remove the merged task branch with `git branch -d <task-branch>`. Continue automatically. On resume, clean up a leftover completed task branch only after verifying it is already merged. Never reset a divergent branch to force progress.
-
-**Boundaries.** Make routine engineering decisions locally. Use disposable workspaces and deterministic test doubles for external services. An authenticated model call requires permission. Keep live checks separate and identify unverified results explicitly. Follow the remaining `af-work` approval rules for sensitive or irreversible operations and external effects. If blocked, finish independent checks, record the exact blocker and next step, and keep unfinished work resumable. Do not mark missing evidence as a pass.
-
-**Finish.** Report the six outcomes, test and review evidence, any pending live checks and the diff against `main`. Leave `v1` ready for the developer's decision. Do not merge into `main`, push or deploy as part of this run.
+- Space v1 is implemented. The [release report](backlog/vwht-release.md#outcome) records the verified scope. Use the normal `af-work` workflow for new tasks, including independent review and developer approval before merging.
+- Keep the [agent tools](docs/architecture/tools.md) and [agent skills](docs/product/skills.md) guides aligned with the actions and guidance Space actually gives Codex. The agent-flow skills above are for repository work.
+- Use disposable workspaces and deterministic substitutes for external services. An authenticated model call requires permission. Report live checks separately and identify unverified results explicitly.
 <!-- agent-flow:end -->
