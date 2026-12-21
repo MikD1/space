@@ -25,7 +25,7 @@ notes=$(mktemp -d)
 npm start -- "$notes"
 ```
 
-Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, write and save, then open **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space commits edits, including observed external changes. Read [operations](docs/operations/README.md) before opening an existing folder.
+Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name and press Enter. Write and save, then open **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space commits edits, including observed external changes. Read [operations](docs/operations/README.md) before opening an existing folder.
 
 ## Checks
 

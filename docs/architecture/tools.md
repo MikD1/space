@@ -48,7 +48,7 @@ Search and task queries report `coverage` and return `next` when more results ar
 | Temporary custom views and examples | `temporary`, `example` |
 | Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
 
-Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or the browser fails to acknowledge a command, Codex must inspect again before acting.
+Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or a reply is lost, check the window and change history before acting. Repeating an `invokeView` call can fail even with the same operation ID because the view action has already been used.
 
 ## From request to result
 
@@ -90,7 +90,7 @@ For a targeted edit, `patch` takes the current file revision as `base` and one A
 
 ## Edits and retries
 
-- Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. Reuse it with identical arguments after a lost reply. Space rejects changed arguments for a committed ID.
+- Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. If the reply to a direct edit such as `save` is lost, repeat the request with the same ID and arguments. Space rejects changed arguments for a committed ID.
 - Set `requested` to true only for explicit requests. Other edits initially show their diff.
 - [Background work](../product/README.md#long-running-assignments) can continue without a browser. Questions and deletions wait for you. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
 
