@@ -340,13 +340,17 @@ export class History {
     // A nested create also owns parents that did not previously exist.
     // Leave them in place if someone has since added another child.
     if (!redo) {
-      const implicit = row.dirsAfter?.filter(path => !row.paths.includes(path)) ?? []
-      if (implicit.length) {
-        for (const dir of implicit.sort((a,b) => b.length - a.length)) {
-          if (this.store.read(dir) === 'dir' && emptyAfter(dir)) {
-            add(dir, 'dir', null)
-            removed.add(dir)
-          }
+      // A folder may have been moved or recreated under the same name.
+      // Redo owns only the parents it had to create on that application.
+      const events = [...this.records.values()]
+      const applied = events.findLast(e => e.inverse === id && e.action === 'redo') ?? row
+      const implicit = applied.dirsAfter?.filter(dir => !applied.paths.includes(dir)) ?? []
+      for (const dir of implicit.sort((a,b) => b.length - a.length)) {
+        const owner = events.findLast(e => e.dirsBefore?.includes(dir) || e.dirsAfter?.includes(dir))
+        if (owner !== applied || ![...removed].some(path => path.startsWith(dir + '/'))) continue
+        if (this.store.read(dir) === 'dir' && emptyAfter(dir)) {
+          add(dir, 'dir', null)
+          removed.add(dir)
         }
       }
     }

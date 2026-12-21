@@ -188,3 +188,26 @@ test('undo removes implicit parents only while empty', t => {
   assert.equal(app.store.read('one/two'),null)
   assert.equal(app.store.read('one/other'),'dir')
 })
+
+test('undo of a nested note never claims a replacement parent, even after redo or restart', t => {
+  for (const move of [true,false]) {
+    const root = folder(t)
+    let app = new Workspace(root)
+    const run = (action:string,args:object,op?:string) =>
+      app.execute(action,args,op,{window:'me'}) as {change:Row,token:string,targets:{path:string}[]}
+    const path = 'Trips/Plan.md'
+    const {id} = run('save',{path,base:'absent',text:'By rail'},'start').change
+    if (move) run('move',{path:'Trips',to:'Journeys',base:'dir'},'rename')
+    else run('confirm',{token:run('undo',{id},'first').token})
+    run('mkdir',{path:'Trips'},'replacement')
+    if (!move) run('redo',{id},'restore')
+    app = new Workspace(root)
+    const {token,targets} = run('undo',{id},'reverse')
+    const note = move ? 'Journeys/Plan.md' : path
+    assert.deepEqual(targets.map(e=>e.path),[note])
+    run('confirm',{token})
+    assert.equal(app.store.read(note),null)
+    assert.equal(app.store.read('Trips'),'dir')
+    if (move) assert.equal(app.store.read('Journeys'),'dir')
+  }
+})

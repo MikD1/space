@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { Worker } from 'node:worker_threads'
+import { execFileSync } from 'node:child_process'
 import { start } from '../server/http.ts'
 import { SearchIndex } from '../server/search.ts'
 import { Store, rev } from '../server/store.ts'
@@ -176,4 +177,44 @@ test('external replacement, moves, directory substitution, bulk Git checkout and
   rmSync(path('Bulk'),{recursive:true})
   await settle(index,'baseline',0)
   assert.equal((await index.execute('tasks',{})).items.length,0)
+})
+
+test('a fast-forward pull refreshes note text, links and tasks and revokes a stale checkbox', async t => {
+  const {root,write} = fixture(t)
+  const path = 'List.md'
+  write('Osaka.md','Original plan')
+  write('Kyoto.md','Revised plan')
+  write(path,'- [ ] Book hotel\n\nSee [[Osaka]]')
+  const app = await start(root,0)
+  t.after(() => app.close())
+  const git = (folder:string,...args:string[]) => execFileSync('git',['-C',folder,'-c','core.hooksPath=/dev/null',
+    '-c','user.name=Fixture','-c','user.email=test@localhost','-c','commit.gpgSign=false',...args],{encoding:'utf8'}).trim()
+  await settle(app.index,'Book hotel',1)
+  const [{box,rev:base}] = (await app.index.execute('tasks',{})).items
+  const refs = (target:string) => app.execute('window','references',{path:target})
+  assert.deepEqual(await refs('Osaka.md'),{references:[path]})
+  const upstream = mkdtempSync(join(tmpdir(),'space-notes-upstream-'))
+  t.after(() => rmSync(upstream,{recursive:true,force:true}))
+  git(upstream,'clone','-q','--no-local',root,'.')
+  const revised = '- [ ] Reserve tickets 📅 2027-01-02\n\nSee [[Kyoto]]'
+  writeFileSync(join(upstream,path),revised)
+  git(upstream,'commit','-qam','Revise travel plans')
+  git(root,'pull','--ff-only','-q',upstream,'HEAD')
+  const fresh = await settle(app.index,'Reserve tickets',1)
+  assert.equal(fresh.items[0].path,path)
+  assert.equal(fresh.coverage.partial,false)
+  assert.equal((await settle(app.index,'Book hotel',0)).items.length,0)
+  assert.equal((await settle(app.index,'[[Kyoto]]',1)).items[0].path,path)
+  assert.deepEqual(await refs('Osaka.md'),{references:[]})
+  assert.deepEqual(await refs('Kyoto.md'),{references:[path]})
+  const {items} = await app.index.execute('tasks',{})
+  assert.equal(items.length,1)
+  assert.equal(items[0].text,'Reserve tickets')
+  assert.equal(items[0].due,'2027-01-02')
+  assert.equal(items[0].box,box)
+  assert.equal(items[0].rev,fresh.items[0].rev)
+  await assert.rejects(app.execute('window','task',{path,box,base,edit:{done:true}},'stale'),/stale|changed/i)
+  assert.equal(app.workspace.store.read(path)?.toString(),revised)
+  assert.equal(git(root,'rev-parse','HEAD'),git(upstream,'rev-parse','HEAD'))
+  assert.equal(git(root,'status','--porcelain'),'')
 })

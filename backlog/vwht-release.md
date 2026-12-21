@@ -52,9 +52,10 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 
 ## Plan
 
-- [ ] Audit the five prior Outcomes against the release design and reproduce installation in a clean environment.
+- [x] Audit the five prior Outcomes against the release design and reproduce installation in a clean environment.
 - [x] Build reusable fixtures and automate all five user journeys through the production build.
-- [ ] Run interruption, recovery, offline, portability, isolation and full action coverage checks.
+- [x] Run interruption, recovery, offline, same-VM portability, isolation and full action coverage checks.
+- [ ] Repeat the packaged journeys through the real host port forward and import the generated fixture in a fresh VM.
 - [x] Measure representative workloads and check keyboard, layout and multilingual behavior.
 - [ ] Run the separate live check when authorized and record its actual status and rerun instructions.
 - [ ] Fix release defects, add regressions and repeat the complete suite against the final build.
@@ -66,5 +67,9 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - Use Chromium over a local TCP relay for routine runs and a fixed loopback port with an optional CDP tunnel for a dedicated host browser. The relay verifies HTTP and WebSocket traffic. It cannot establish host forwarding or a different VM installation.
 - Kill a disposable service with SIGKILL after the first replacement and immediately after advancing the ref. All four combinations with and without intervening edits preserved separate index and working versions, repaired or retained links and restored the correct receipt count. Conflicts preserve the journal and warn. The disconnected draft blocked close and showed both versions.
 - A release case exposed a folder undo defect. A separately created folder with a later child prompted for an empty deletion and failed on confirmation. Check actual children while planning reversals and again before publication. Keep the folder when children remain. The user must remove that folder manually if it becomes empty later.
-- Ubuntu 26.04 LTS arm64, 8 vCPUs, 7.7 GiB RAM, Node 26.13.0, Git 2.53.0, bubblewrap 0.11.1, native Codex 0.177.1. `node test/bench.ts` measured 3,000 notes, 2,000 transcripts, 12,000 messages, 18,000 tasks and 7,139,680 bytes. Listen 454 ms, full index 2,404 ms, peak process RSS 327 MiB. HTTP p95 10.2 ms during startup (67 queries), 8.7 ms idle (30), 16.7 ms during 1,000 replacements (19). All 1,000 new results appeared in 735 ms. Chromium verified KY and fauc against the prototype. Reviewed Tasks at 390 px.
+- Ubuntu 26.04 LTS arm64, 8 vCPUs, 7.7 GiB RAM, Node 26.13.0, Git 2.53.0, bubblewrap 0.11.1, native Codex 0.177.1. `node test/bench.ts` measured 3,000 notes, 2,000 transcripts, 12,000 messages, 18,000 tasks and 7,139,680 bytes. Listen 454 ms, full index 2,404 ms, peak process RSS 327 MiB. HTTP p95 10.2 ms during startup (67 queries), 8.7 ms idle (30), 16.7 ms during 1,000 replacements (19). The last numbered replacement became searchable in 735 ms. A separate paginated count found all 1,000 replacements. Chromium verified KY and fauc against the prototype. Reviewed Tasks at 390 px.
 - Keep the live check opt-in because it uses the signed-in account. Require the exact random note marker from real delta events, an accepted interrupt or interrupted completion, and a fresh account connection. The test can fail if the model finishes before interruption.
+
+- Clean `git archive` of e19d06f with `npm ci --offline`, `bk check`, 142 tests and `npm run build` passed. Two `PORT=0 npm start` launches on the same disposable folder verified a browser save, unchanged Git tip, tab restoration and history after SIGINT. This used cached packages and Chromium.
+- Independent review reproduced two ways for an implicit parent to be replaced, after moving the original folder or after undo and redo with a new parent. The failing preview named a different folder. Restrict cleanup to parents created by the current application, untouched by later folder operations and containing a removal. The confirmation tests now preserve both replacements after restart.
+- Review also prompted a separate local `git pull --ff-only` with a changed task and link. The worker picked up the new text and date and the service rejected a stale checkbox at the same offset. Revised the benchmark wording to distinguish timing one query from checking all results. Added a dedicated Chat check for the live shelf selection and its original card.
