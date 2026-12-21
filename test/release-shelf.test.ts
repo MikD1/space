@@ -28,6 +28,11 @@ const plain = {
   api:1,html:'<output></output><ol></ol>',css:'',
   js:`
     let version = 0
+    // Opening the source replaces the frame and cancels outstanding requests.
+    function report(error) {
+      if (error.message !== 'The view was closed.') throw error
+      document.querySelector('output').textContent = error.message
+    }
     async function render() {
       const current = ++version
       const {source,filter} = Space.settings
@@ -45,7 +50,7 @@ const plain = {
           actions.push(binding)
           const button = document.createElement('button')
           button.textContent = label
-          button.onclick = event => Space.invoke(event,binding.name)
+          button.onclick = event => Space.invoke(event,binding.name).catch(report)
           row.append(button)
         }
         const label = done?'Mark as unread':'Mark as read'
@@ -61,8 +66,9 @@ const plain = {
       document.querySelector('ol').replaceChildren(...rows)
       document.querySelector('output').textContent = rows.length+' books · '+(blocked?'Blocked':'Allowed')
     }
-    Space.subscribe(render)
-    render()
+    const refresh = () => render().catch(report)
+    Space.subscribe(refresh)
+    refresh()
   `
 }
 
