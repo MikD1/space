@@ -101,9 +101,19 @@ test('reload during scan and live progress converge on a late hit, reporting unr
   const coverage = page.locator('.index-coverage')
   await coverage.locator('summary').click()
   await coverage.getByText('Skipped.md').waitFor()
-  put('Skipped.md','One more witness')
-  await page.getByRole('button',{name:/Retry/}).first().click()
+  // Repair the file when Retry leaves the browser. An earlier write lets
+  // the file watcher finish the repair and remove the button mid-click.
+  await page.route('**/api',route => {
+    if (route.request().postDataJSON().action === 'retryIndex') put('Skipped.md','One more witness')
+    return route.fallback()
+  })
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/api') && r.request().postDataJSON().action === 'retryIndex'),
+    coverage.getByRole('button',{name:'Retry'}).click()
+  ])
+  assert.ok(response.ok())
   await page.getByRole('option').filter({hasText:'witness'}).nth(1).waitFor({timeout:18000})
+  await coverage.waitFor({state:'detached'})
   const result = await service.index.execute('search',{query:'witness'})
   assert.deepEqual(result.coverage.skipped,[])
   assert.equal(result.items.length,2)
