@@ -1,0 +1,39 @@
+import { z } from 'zod'
+import type { Entry } from './model.ts'
+
+const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
+const path = z.string().min(1).max(4096)
+const quote = z.strictObject({path,text:z.string(),rev:z.string().optional(),from:z.int().optional(),to:z.int().optional()})
+const context = z.strictObject({
+  path:z.string().optional(), timezone:z.string(), settings:z.unknown().optional(),
+  filters:z.unknown().optional(), selection:z.unknown().optional(),
+  quote:quote.optional(), mentions:z.array(path).optional(), pin:path.optional()
+})
+const text = z.string().trim().min(1).max(100000)
+const identity = {id:key,attempt:key}
+export const agentRequest = z.discriminatedUnion('action',[
+  z.strictObject({action:z.literal('status')}),
+  z.strictObject({action:z.literal('connect')}),
+  z.strictObject({action:z.literal('chat'),conversation:key}),
+  z.strictObject({action:z.literal('send'),id:key,conversation:key.optional(),text,context}),
+  z.strictObject({action:z.literal('pin'),conversation:key,path:path.nullable()}),
+  z.strictObject({action:z.literal('answer'),...identity,text}),
+  z.strictObject({action:z.literal('approve'),...identity,token:key,allow:z.boolean()}),
+  z.strictObject({action:z.literal('stop'),...identity}),
+  z.strictObject({action:z.literal('retry'),...identity})
+])
+export type AgentRequest = z.infer<typeof agentRequest>
+export type Context = z.infer<typeof context>
+export type ChatMessage = {
+  id:string,role:'user'|'assistant',text:string,assignment?:string,quote?:Context['quote']
+}
+export type Chat = {id:string,title:string,pin?:string,messages:ChatMessage[]}
+export type Job = {
+  id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
+  progress:string,partial:string,time:string,changes:string[],unsolicited:string[],
+  question?:string,deletion?:{token:string,targets:Entry[],references:string[]}
+}
+export type AgentState = {
+  connected:boolean,error?:string,chats:{id:string,title:string,pin?:string}[],jobs:Job[]
+}
+
