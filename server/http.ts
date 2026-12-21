@@ -10,6 +10,12 @@ import { asQuery } from '../shared/tasks.ts'
 import { SearchIndex } from './search.ts'
 import { Workspace, checkPath } from './workspace.ts'
 
+import { agentRequest } from '../shared/agent.ts'
+import type { Driver } from './driver.ts'
+import { Assignments } from './assignments.ts'
+import { toolServer } from './tools.ts'
+import { instructions } from './guidance.ts'
+
 const dist = join(import.meta.dirname, '..', 'dist')
 const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
 
@@ -103,7 +109,7 @@ function connect(client: Client, socket: WebSocket, revoke:(instance:string)=>vo
   socket.send(JSON.stringify({ type:'refresh' }))
 }
 
-export async function start(root: string, port = 4317) {
+export async function start(root: string, port = 4317, driver?:Driver) {
   if (!root || !Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected a workspace path and valid port')
   const selected = realpathSync(root)
   if (!relative(selected, dist).startsWith('../') || !relative(dist, selected).startsWith('../'))
@@ -179,6 +185,14 @@ export async function start(root: string, port = 4317) {
     const authority = assignment && attempts.get(assignment)
     if (attempt && (!authority || authority.attempt !== attempt || authority.window !== window))
       throw Error('Assignment attempt unavailable')
+    if (action === 'agent') {
+      if (assignment) throw Error('Only the user can manage Codex assignments.')
+      return assignments.handle(window,agentRequest.parse(args))
+    }
+    if (action === 'snapshot' && !assignment) {
+      const result = workspace.execute(action,args,op,{window}) as object
+      return {...result,agent:await assignments.handle(window,{action:'status'})}
+    }
     if (action === 'invokeView') {
       if (!authority || !attempt || !op) throw Error('Active assignment invocation required')
       const client = clients.get(window)
@@ -244,6 +258,19 @@ export async function start(root: string, port = 4317) {
         client.socket.send(JSON.stringify({type:'index'}))
   })
   workspace.indexUpdate = paths => index.update(paths)
+  const assignments = new Assignments({
+    workspace, activate:activateAttempt,
+    invoke:toolServer(workspace,execute,(id,attempt,window) => {
+      const active = attempts.get(id)
+      return active?.attempt === attempt && active.window === window
+    }),
+    instructions:() => instructions(workspace.store),
+    driver:driver ?? new (await import('./codex.ts')).Codex(),
+    notify:() => {
+      for (const ws of sockets.clients) if (ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({type:'agent'}))
+    }
+  })
   let closed = false
   const timer = setInterval(() => {
     for (const [id, client] of clients)
@@ -256,6 +283,7 @@ export async function start(root: string, port = 4317) {
       if (closed) return
       closed = true
       clearInterval(timer)
+      await assignments.close()
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
       await index.close()

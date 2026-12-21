@@ -1,0 +1,165 @@
+import { createHash } from 'node:crypto'
+import { setImmediate } from 'node:timers/promises'
+import { isUtf8 } from 'node:buffer'
+import { z } from 'zod'
+import { catalog, describe, validate, type Result, type WindowState } from '../shared/api.ts'
+import type { Invocation } from './hooks.ts'
+import type { AgentCall } from './driver.ts'
+import { allowed, checkPath, within } from './files.ts'
+import type { Workspace } from './workspace.ts'
+import { rev } from './store.ts'
+
+const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
+const input = z.strictObject({
+  action:key,args:z.record(z.string(),z.unknown()),op:z.string().regex(/^[A-Za-z0-9_-]{1,96}$/).optional(),
+  requested:z.boolean().optional()
+})
+const path = z.string().min(1).max(4096)
+const offset = z.int().nonnegative().optional()
+const privateActions = {
+  ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
+  transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
+  pin:['Pin an existing note in the original conversation',z.strictObject({path})],
+  enumerate:['Walk every file under a folder with revisions and completion status',
+    z.strictObject({folder:z.string().max(4096),cursor:offset})],
+  processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
+  document:['Read a PDF page (1-based) or UTF-8 original in chunks',z.strictObject({
+    path,base:key,page:z.int().positive().optional(),cursor:offset
+  })],
+  batch:['Run up to 100 independent operations with individual IDs and outcomes',z.strictObject({items:z.array(input).min(1).max(100)})]
+} as const
+
+type Execute = (window:string,action:string,args:unknown,op?:string,assignment?:string,attempt?:string)=>Promise<unknown>
+
+function completedOperation(id:string,op:string) {
+  const full = id+':'+op
+  return full.length <= 160 ? full : createHash('sha256').update(full).digest('hex')
+}
+
+function discover() {
+  const shared = describe().filter(item => item.name !== 'saveTabs')
+    .map(({name,description,requiresOperationId,args}) => ({name,description,requiresOperationId,args}))
+  return [...shared,...Object.entries(privateActions).map(([name,[description,args]]) =>
+    ({name,description,requiresOperationId:false,args:z.toJSONSchema(args)}))]
+}
+
+async function document(workspace:Workspace,args:unknown) {
+  const {path,base,page=1,cursor=0} = privateActions.document[1].parse(args)
+  checkPath(path)
+  const data = workspace.store.read(path)
+  if (!Buffer.isBuffer(data) || rev(data) !== base) throw Error('Read the latest revision of '+path)
+  let text:string, pages = 1
+  if (/\.pdf$/i.test(path)) {
+    const {getDocument} = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const task = getDocument({data:new Uint8Array(data),useSystemFonts:false,verbosity:0,stopAtErrors:true})
+    try {
+      const pdf = await task.promise
+      pages = pdf.numPages
+      const content = await (await pdf.getPage(page)).getTextContent()
+      text = content.items.map(i => 'str' in i ? i.str+(i.hasEOL?'\n':' ') : '').join('').trim()
+      if (!text) throw Error()
+    } catch { throw Error('Cannot extract text from '+path+' page '+page+'. Check the file, page or need for OCR.') }
+    finally {await task.destroy()}
+  } else {
+    if (page !== 1 || !isUtf8(data) || data.includes(0)) throw Error('Expected PDF or UTF-8 text')
+    text = data.toString()
+  }
+  const end = cursor+16000
+  return {path,rev:base,page,pages,text:text.slice(cursor,end),next:end<text.length ? end : undefined}
+}
+
+// The capability is a closure over the transport, not a model argument.
+// Capture the attempt once, including across awaits and queued batch items.
+export function toolServer(workspace:Workspace, execute:Execute,
+  active:(id:string,attempt:string,window:string)=>boolean) {
+  return async (request:AgentCall,invocation:Invocation) => {
+    const {job,window} = invocation
+    const {id,attempt,conversation} = job
+    function current() {
+      if (!active(id,attempt,window)) throw Error('Assignment attempt unavailable')
+    }
+    const call = (action:string,args:object,op?:string) => {
+      current()
+      return execute(window,action,args,op,id,attempt)
+    }
+    async function run(item:AgentCall,inside=false):Promise<unknown> {
+      current()
+      const {action,args,op} = input.parse(item)
+      switch (action) {
+        case 'actions': return discover()
+        case 'ask': return invocation.ask(privateActions.ask[1].parse(args).question)
+        case 'transcript': return invocation.chat(privateActions.transcript[1].parse(args).conversation)
+        case 'pin': {
+          const {path} = privateActions.pin[1].parse(args)
+          checkPath(path)
+          if (!conversation || !/\.md$/i.test(path) || /\.view\.md$/i.test(path) ||
+              !Buffer.isBuffer(workspace.store.read(path))) throw Error('Choose an existing note in Chat.')
+          invocation.pin(path)
+          return {path}
+        }
+        case 'enumerate': {
+          const {folder,cursor=0} = privateActions.enumerate[1].parse(args)
+          if (folder) {
+            checkPath(folder)
+            if (workspace.store.revision(folder) !== 'dir') throw Error('Folder unavailable')
+          }
+          const done = new Map(job.processed?.map(row => [row.path,row.rev]))
+          const all = workspace.store.tree(true).filter(entry => !entry.dir && allowed(entry.path) &&
+            (!folder || within(entry.path,folder)))
+          const items = all.slice(cursor,cursor+200).map(({path,rev}) =>
+            ({path,rev,processed:rev === done.get(path),unreadable:rev === 'unreadable'}))
+          return {items,total:all.length,next:cursor+200<all.length ? cursor+200 : undefined}
+        }
+        case 'processed': {
+          const record = privateActions.processed[1].parse(args)
+          checkPath(record.path)
+          const data = workspace.store.read(record.path)
+          if (!Buffer.isBuffer(data) || rev(data) !== record.rev) throw Error('Input changed. Check this file again.')
+          job.processed = [...(job.processed ?? []).filter(i => i.path !== record.path),record]
+          return record
+        }
+        case 'document': return document(workspace,args)
+        case 'batch': {
+          if (inside) throw Error('Nested batches are unavailable')
+          const results:unknown[] = []
+          for (const child of privateActions.batch[1].parse(args).items) {
+            await setImmediate()
+            current()
+            try { results.push({op:child.op,result:await run(child,true)}) }
+            catch (e) { results.push({op:child.op,error:e instanceof Error ? e.message : 'Action failed'}) }
+          }
+          return results
+        }
+        case 'confirm': case 'agent': case 'saveTabs': throw Error('User action required')
+      }
+      const parsed = validate(action,args)
+      if (parsed.action === 'command' || parsed.action === 'invokeView') {
+        const state = await call('inspect',{}) as WindowState
+        if (conversation && (!state.chat || state.conversation !== conversation))
+          throw Error('Original conversation is hidden. Leave the window unchanged.')
+        if (parsed.args.revision !== state.revision) return {error:'Window changed. Inspect it again.',state}
+        if (parsed.action === 'command' && parsed.args.action === 'open') {
+          const tabs = state.tabs as {edit?:boolean}[]
+          if (tabs?.[Number(state.active)]?.edit && parsed.args.args.newTab && parsed.args.args.background === undefined)
+            parsed.args.args.background = true
+        }
+      }
+      if (!catalog[parsed.action].mutation) return call(parsed.action,parsed.args)
+      if (!op) throw Error('Provide a stable op for this change.')
+      const operation = completedOperation(id,op)
+      let result = await call(parsed.action,parsed.args,operation) as Result
+      while ('token' in result) {
+        current()
+        const {token} = result
+        const approved = await invocation.confirm(result)
+        current()
+        if (!approved) throw Error('The user declined deletion.')
+        result = await execute(window,'confirm',{token}) as Result
+      }
+      return result
+    }
+    const result = await run(request)
+    current()
+    return result
+  }
+}

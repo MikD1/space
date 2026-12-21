@@ -4,7 +4,7 @@ import type { Entry } from './model.ts'
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const path = z.string().min(1).max(4096)
 const quote = z.strictObject({path,text:z.string(),rev:z.string().optional(),from:z.int().optional(),to:z.int().optional()})
-const context = z.strictObject({
+export const context = z.strictObject({
   path:z.string().optional(), timezone:z.string(), settings:z.unknown().optional(),
   filters:z.unknown().optional(), selection:z.unknown().optional(),
   quote:quote.optional(), mentions:z.array(path).optional(), pin:path.optional()
@@ -31,6 +31,7 @@ export type Chat = {id:string,title:string,pin?:string,messages:ChatMessage[]}
 export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
   progress:string,partial:string,time:string,changes:string[],unsolicited:string[],
+  processed?:{path:string,rev:string}[]
   question?:string,deletion?:{token:string,targets:Entry[],references:string[]}
 }
 export type AgentState = {

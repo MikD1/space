@@ -293,7 +293,7 @@ export class History {
       // Re-scan current sources. This also repairs links added since the move.
       // An H1-driven rename may include prose from the same save.
       let text: string | undefined
-      if (row.action === 'save' && Buffer.isBuffer(live)) {
+      if (['save','patch'].includes(row.action) && Buffer.isBuffer(live)) {
         const result = apply(this.version(row,from,redo), this.version(row,to,!redo), live)
         if (!Buffer.isBuffer(result)) return kept
         text = result.toString()
@@ -345,7 +345,7 @@ export class History {
         }
       }
     }
-    if (row.action === 'updateSource' && row.implementation)
+    if (['updateSource','patch'].includes(row.action) && row.implementation)
       return {edits, implementation:row.implementation, variants:variants(this.store,row.implementation)}
     return {edits, moves}
   }

@@ -1,3 +1,4 @@
+import type { AgentState } from './agent.ts'
 import { z } from 'zod'
 import { searchArgs, searchResult, tasksResult, coverage } from './search.ts'
 import { taskQuery, taskEdit, filters } from './tasks.ts'
@@ -46,6 +47,9 @@ const command = z.discriminatedUnion('action', [
     view:customView, newTab:z.boolean().optional()
   }), revision }),
   z.strictObject({ action: z.literal('example'), args:example.extend({newTab:z.boolean().optional()}), revision }),
+  z.strictObject({ action:z.literal('folder'),args:target,revision }),
+  z.strictObject({ action:z.literal('conversation'),args:z.strictObject({conversation:key,message:key.optional()}),revision }),
+  z.strictObject({ action:z.literal('pin'),args:target,revision }),
   z.strictObject({ action: z.literal('back'), args: empty, revision }),
   z.strictObject({ action: z.literal('forward'), args: empty, revision }),
   z.strictObject({ action: z.literal('edit'), args: empty, revision }),
@@ -71,6 +75,7 @@ export type Command = z.infer<typeof command> & { id: string, type: 'command' }
 export type Tabs = z.infer<typeof tabs>
 export type MoveEvent = { id: string, moves: Move[] }
 export type Snapshot = {
+  agent?: AgentState
   tree: Entry[], history: Row[], warning: string,
   tabs: Tabs, icons: Record<string,string>, moveEvents: MoveEvent[]
 }
@@ -93,6 +98,9 @@ export const catalog = {
   retryIndex: action('Retry indexing skipped sources', empty, coverage),
   task: mutation('Edit the checkbox or final date at the exact source position',
     base.extend({ box:revision, edit:taskEdit })),
+  installInstructions: mutation('Copy missing instructions and skills to this workspace',empty),
+  patch: mutation('Apply one Codex-format Markdown or shared source patch at an exact revision',
+    z.strictObject({base:key,patch:z.string().min(1)})),
   saveView: mutation('Save a named task variant as a new *.view.md file', target.extend({ filters })),
   readView: action('Read a saved view and its default filters',target,z.union([savedView,customView])),
   example: action('Load an installed example without saving it',example,customView),

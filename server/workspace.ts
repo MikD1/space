@@ -3,6 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
 import type { Change, Edit, Move } from '../shared/model.ts'
 import { Store, rev } from './store.ts'
+import { planPatch } from './patch.ts'
+import { transcriptPath } from './citations.ts'
+import { installInstructions } from './guidance.ts'
 import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { readView, saveView, saveCustom, updateSource, loadSource, example, attachment, sources } from './views.ts'
@@ -145,6 +148,12 @@ export class Workspace {
       const inverse = members?.[index] ?? (action === 'undo' || action === 'redo' ? args.id : undefined)
       let plan: Plan
       switch (action) {
+        case 'patch':
+          plan = planPatch(this.store,args.base,args.patch)
+          break
+        case 'installInstructions':
+          plan = installInstructions(this.store)
+          break
         case 'saveCustom':
           plan = saveCustom(this.store,args)
           break
@@ -198,9 +207,10 @@ export class Workspace {
       }
       const { edits, moves, kept } = plan
       for (const edit of edits) {
+        if (moves && transcriptPath(edit.path) && Buffer.isBuffer(edit.data)) continue
         if (edit.path === settings && (inverse || action === 'icon' || action === 'delete' || moves)) continue
         checkPath(edit.path)
-        if (within(edit.path,'.space/views') && !inverse && action !== 'saveCustom' && action !== 'updateSource')
+        if (within(edit.path,'.space/views') && !inverse && action !== 'saveCustom' && action !== 'updateSource' && action !== 'patch')
           throw Error('Use the shared implementation editor to change view code')
       }
       const targets = edits.filter(edit => edit.path !== settings && edit.data === null && !moves?.some(move => move.from === edit.path))
@@ -223,13 +233,13 @@ export class Workspace {
         id: randomUUID(), op: currentOp, hash: currentHash, time: new Date().toISOString(),
         implementation:plan.implementation, variants:plan.variants,
         origin: actor.assignment ? 'Codex' : 'You', assignment: actor.assignment,
-        action: inverse ? (redo ? 'redo' : 'undo') : action, paths: edits.map(e => e.path),
+        action: inverse ? (redo ? 'redo' : 'undo') : action, paths: edits.map(e => e.path).filter(path => !transcriptPath(path)),
         dirsBefore: edits.filter(e => e.base === 'dir').map(e => e.path),
         dirsAfter: edits.filter(e => e.data === 'dir').map(e => e.path),
         moves, inverse, kept, group: group ? op : undefined, members: index === 0 ? members : undefined
       }
       this.store.commit(change, edits)
-      try { this.indexUpdate(change.paths) }
+      try { this.indexUpdate(edits.map(e => e.path)) }
       catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
       if (moves?.length) {
         try { readTabs(this.store,this.store.tree(),this.history.moveEvents(),true) }

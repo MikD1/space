@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium, type BrowserContextOptions } from 'playwright'
+import type { Driver } from '../server/driver.ts'
 import { start } from '../server/http.ts'
 
-export async function windowTest(t:TestContext, files:Record<string,string|Buffer>, options:BrowserContextOptions = {}) {
+export async function windowTest(t:TestContext, files:Record<string,string|Buffer>, options:BrowserContextOptions = {}, driver?:Driver) {
   const root = mkdtempSync(join(tmpdir(),'space-window-'))
   t.after(() => rmSync(root,{recursive:true,force:true}))
   const put = (path:string, value:string|Buffer) => {
@@ -14,7 +15,7 @@ export async function windowTest(t:TestContext, files:Record<string,string|Buffe
     writeFileSync(join(root,path),value)
   }
   for (const [path, value] of Object.entries(files)) put(path,value)
-  const service = await start(root,0)
+  const service = await start(root,0,driver)
   t.after(() => service.close())
   const browser = await chromium.launch()
   t.after(() => browser.close())

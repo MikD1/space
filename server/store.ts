@@ -178,6 +178,25 @@ export class Store {
     return content
   }
 
+  localJob(id:string,data?:Buffer|null):Buffer|null {
+    check(/^[A-Za-z0-9_-]{1,160}$/.test(id),'Invalid local job ID')
+    const path = '.space/pending/job-' + id + '.md'
+    if (data !== undefined) {
+      this.checkBranch()
+      if (data === null) {
+        const file = this.file(path)
+        if (stat(file)) {
+          unlinkSync(file)
+          flushDir(dirname(file))
+        }
+      } else this.replace(path,data)
+      return data
+    }
+    const result = this.contents(path)
+    check(result !== directory,'Invalid local job state')
+    return result
+  }
+
   private digest(data: Buffer) {
     return createHash(this.zero.length === 64 ? 'sha256' : 'sha1')
       .update('blob ' + data.length + '\0').update(data).digest('hex')
