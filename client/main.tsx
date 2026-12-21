@@ -1,6 +1,6 @@
 import './fonts.ts'
 import './style.css'
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, FileText, SquareCheckBig, Search, History, MessageSquareText, PanelLeft,
@@ -83,7 +83,7 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
   const label = panel === 'files' ? 'Resize Files' : 'Resize Chat'
   const width = (x: number) => panel === 'files' ? x : innerWidth - x
   return <div role="separator" aria-label={label} title={label} aria-orientation="vertical" tabIndex={0}
-    className={'divider resize-' + panel}
+    className={'divider resize-' + panel} inert={!!floatingPanel()}
     onDoubleClick={() => app.resize(panel, 0)}
     onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
     onPointerMove={e => {
@@ -97,7 +97,7 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
     }}/>
 }
 
-function Tabs() {
+function Tabs({hasNotes}: {hasNotes: boolean}) {
   const key = 'application/x-space-tab'
   const {tab, page, draft} = app
   const folder = page && parent(page.path)
@@ -142,7 +142,8 @@ function Tabs() {
           </div>
         })}
       </div>
-      <Icon label="New tab" icon={Plus} click={() => app.showSearch('', 'All', true)}/>
+      <Icon label="Open note in new tab" icon={Plus} disabled={!hasNotes}
+        click={() => { app.dialog = 'open'; app.changed() }}/>
       <div className="tools">
         <Icon label="Change history" icon={History} disabled={!app.link.connected}
           click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
@@ -191,7 +192,18 @@ function Workspace() {
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)
   const overlay = floatingPanel()
+  const previousPanel = useRef(overlay)
 
+  useLayoutEffect(() => {
+    const previous = previousPanel.current
+    previousPanel.current = overlay
+    if (overlay) {
+      const panel = document.querySelector<HTMLElement>('.panel.' + overlay)!
+      if (!panel.contains(document.activeElement)) panel.querySelector<HTMLElement>('.toolbar button')?.focus()
+    } else if (previous && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('main [aria-selected=true], main .welcome button')?.focus()
+    }
+  }, [overlay])
   useEffect(() => { document.title = (page ? pageTitle(page) : workspace || 'Files') + ' · Space' }, [page?.path, page?.id, workspace])
   useEffect(() => {
     if (!toast) return
@@ -202,8 +214,8 @@ function Workspace() {
   return <div className="window">
     {app.files && <><Files app={app} entries={files}/><Divider panel="files"/></>}
     {overlay && <div className="backdrop" onClick={() => closePanel(app, overlay)}/>}
-    <main>
-      <Tabs/>
+    <main inert={!!overlay}>
+      <Tabs hasNotes={!!notes.length}/>
       {link.error && <div className="banner" role="alert">{link.error}</div>}
       {data.warning && <div className="banner" role="alert">{data.warning}</div>}
       {app.error && draft?.conflict === undefined && !app.creating && !app.dialog && <div className="banner" role="alert">{app.error}</div>}
@@ -227,11 +239,11 @@ function Workspace() {
       </div>}
       <Notifications app={app}/>
     </main>
-    {app.chat && <><Divider panel="chat"/><ChatPanel app={app}/></>}
-    {app.dialog === 'open' && <Modal name="Open note">
-      {notes.map(e => <button key={e.path} className="option" onClick={event => app.run(() =>
-        app.open(e.path, event.ctrlKey || event.metaKey))}>
-        <FileText/><span className="ellipsis">{e.path}</span>
+    {app.chat && <><Divider panel="chat"/><ChatPanel app={app} covered={overlay === 'files'}/></>}
+    {app.dialog === 'open' && <Modal name={app.tab ? 'Open note in new tab' : 'Open note'}>
+      {notes.map(e => <button key={e.path} className="option" onClick={() => app.run(() =>
+        app.open(e.path, true))}>
+        <FileText/><span>{e.path}</span>
       </button>)}
     </Modal>}
     {app.dialog === 'conflict' && draft && <Conflict/>}
@@ -270,12 +282,12 @@ window.addEventListener('keydown', e => {
     e.preventDefault()
     app.run(() => app.save())
   }
-  if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+  const panel = floatingPanel()
+  if (!panel && e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault()
     const delta = e.key === 'ArrowLeft' ? -1 : 1
     if (app.tab?.stack[app.tab.index + delta]) app.run(() => app.go(delta))
   }
-  const panel = floatingPanel()
   if (e.key === 'Escape' && !app.creating && panel) closePanel(app, panel)
 })
 

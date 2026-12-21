@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { writeTranscript } from '../shared/search.ts'
 import { windowTest } from './browser.ts'
 
 test('offline Inter, responsive panels and active document across window sizes', async t => {
@@ -10,7 +11,7 @@ test('offline Inter, responsive panels and active document across window sizes',
   await button('Search Space').click()
   await page.getByRole('option',{name:'Open tasks'}).click()
   await tab('Tasks').waitFor()
-  await button('New tab').click()
+  await button('Search Space').click()
   const query = page.getByRole('combobox',{name:'Search Space'})
   await query.fill('apart')
   const hit = page.locator('.match-title mark')
@@ -19,8 +20,10 @@ test('offline Inter, responsive panels and active document across window sizes',
   assert.equal(await hit.evaluate(el => getComputedStyle(el).backgroundColor),'rgb(255, 234, 171)')
   assert.equal((await page.locator('.chooser').boundingBox())!.width,646)
   assert.equal((await query.boundingBox())!.height,36)
-  await query.press('ArrowDown')
-  await query.press('Enter')
+  await query.press('Escape')
+  await button('Open note in new tab').click()
+  const picker = page.getByRole('dialog',{name:'Open note in new tab'})
+  await picker.getByRole('button',{name:'Apartment.md'}).press('Enter')
   await tab('Apartment').waitFor()
   assert.equal(await tab('Tasks').getAttribute('aria-selected'),'false')
   await page.getByText('Latin Кириллица').waitFor()
@@ -52,21 +55,30 @@ test('offline Inter, responsive panels and active document across window sizes',
   await page.setViewportSize({width:900,height:768})
   await button('Show Files').waitFor()
   assert.equal(await width('main'),580)
-  await button('Show Files').click()
+  await button('Show Files').press('Enter')
+  assert.ok(await page.locator('.files').evaluate(el => el.contains(document.activeElement)))
+  assert.ok(await page.locator('main').evaluate(el => el instanceof HTMLElement && el.inert))
+  assert.ok(await page.locator('.chat').evaluate(el => el instanceof HTMLElement && el.inert))
   await page.locator('.backdrop').click()
   await button('Show Files').waitFor()
   assert.equal(await width('.chat'),320)
   await page.setViewportSize({width:390,height:844})
   assert.equal(await width('.chat'),390)
   await page.keyboard.press('Escape')
+  await button('Chat').press('Enter')
+  await page.keyboard.press('Tab')
+  assert.ok(await page.locator('.chat').evaluate(el => el.contains(document.activeElement)))
+  assert.ok(await page.locator('main').evaluate(el => el instanceof HTMLElement && el.inert))
+  await page.keyboard.press('Escape')
   await button('Chat').waitFor()
+  assert.ok(await tab('Apartment').evaluate(el => document.activeElement === el))
   assert.equal(await page.locator('.tabstrip').evaluate(el => el.scrollWidth <= el.clientWidth),true)
   assert.equal(await heading.evaluate(el => getComputedStyle(el).fontSize),'29px')
-  await button('New tab').click()
+  await button('Search Space').click()
   assert.ok(Math.abs((await page.locator('.chooser').boundingBox())!.y - 42.2) < 1)
   assert.equal(await query.evaluate(el => getComputedStyle(el).fontSize),'16px')
   await query.fill('document')
-  await page.locator('.match-title mark').click()
+  await page.locator('.match-title mark').click({modifiers:['Control']})
   await page.waitForFunction(() => {
     const strip = document.querySelector('.tabstrip')!
     const active = strip.querySelector('.tab[aria-current]')!
@@ -105,4 +117,37 @@ test('links and mentions show distinct previews and support keyboard selection',
   await page.keyboard.press('Enter')
   await list.waitFor({state:'hidden'})
   assert.match(await editor.innerText(),/\[\[B\/Kyoto\]\]/)
+})
+
+test('long duplicate folders, quotes and multiline chat matches stay readable on a phone', async t => {
+  const folder = 'A long path with components 101'
+  const {page,button,file} = await windowTest(t,{
+    'A long path with components 100/Kyoto.md':'',
+    [folder+'/Kyoto.md']:'City temples',
+    '.space/chats/archive.md':writeTranscript({id:'archive',title:'Japan',messages:[
+      {role:'assistant',id:'reply',text:'Overview\n\n- item 1\n- item 2\n- item 3\n- Sapporo'}
+    ]})
+  },{viewport:{width:390,height:844}})
+  await button('Show Files').click()
+  await file(folder).click()
+  await file('Kyoto').click()
+  await page.getByText('City temples').evaluate(el => window.getSelection()!.setBaseAndExtent(el.firstChild!,0,el.firstChild!,4))
+  await button('Search Space').click()
+  await page.locator('.quotation').getByText(folder+'/Kyoto').waitFor()
+  const input = page.getByRole('combobox',{name:'Search Space'})
+  await input.fill('Sapporo')
+  const match = page.locator('.excerpt mark')
+  await match.waitFor()
+  assert.ok(await match.evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement!.getBoundingClientRect().bottom))
+  await input.fill('@Kyo')
+  const mention = page.locator('.mentions small').getByText(folder)
+  assert.ok(await mention.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await input.press('Escape')
+  await input.press('Escape')
+  await button('Edit Markdown').click()
+  await page.locator('.cm-content').press('Control+End')
+  await page.keyboard.type(' [[Kyo')
+  const detail = page.locator('.cm-completionDetail').filter({hasText:folder})
+  await detail.waitFor()
+  assert.ok(await detail.evaluate(el => el.scrollWidth <= el.clientWidth))
 })

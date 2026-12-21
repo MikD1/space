@@ -149,8 +149,8 @@ export class SpaceWindow {
     })
   }
 
-  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All', newTab = false) {
-    this.overlay = {query, group, newTab}
+  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All') {
+    this.overlay = {query, group}
     this.agent.quote(this.overlay)
     this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob
     this.changed()

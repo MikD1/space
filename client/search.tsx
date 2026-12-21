@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
   MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
-import { type SpaceWindow } from './window.ts'
+import type { SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { Coverage } from './tasks.tsx'
@@ -97,10 +97,6 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     if (group !== 'Commands' && group !== 'All' || !fold(title).includes(fold(term))) return
     choices.push({title,icon,group:'Commands',run:async newTab => {
       close()
-      if (newTab && action === 'history') {
-        app.run(() => app.open(':history',true))
-        return
-      }
       const {revision} = await app.link.call<WindowState>('inspect')
       await app.link.call('command',{action,revision,args: ['tasks','example'].includes(action) ? {...args,newTab} : args})
     }})
@@ -149,7 +145,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   const position = Math.min(selected,choices.length-1)
   useLayoutEffect(() => {active.current?.scrollIntoView({block:'nearest'})},[position,key])
   function choose(index:number,newTab:boolean) {
-    void Promise.resolve(choices[index].run(newTab || !!overlay.newTab)).catch(e => {
+    void Promise.resolve(choices[index].run(newTab)).catch(e => {
       if (app.overlay) setError(e.message)
       else {app.error = e.message; app.changed()}
     })
@@ -157,7 +153,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   return <dialog className="chooser" aria-label="Search Space" ref={dialog} onClose={close}
     onClick={e => { if (e.target === dialog.current) close() }}>
     <div className="query"><Search/>
-      <input ref={input} role="combobox" aria-label="Search Space" placeholder={overlay.newTab ? 'Open in a new tab' : 'Ask Codex or search Space'}
+      <input ref={input} role="combobox" aria-label="Search Space" placeholder="Ask Codex or search Space"
         aria-expanded="true" aria-controls={mentions.controls ?? 'choices'}
         aria-activedescendant={mentions.active ?? 'choice-'+position}
         autoComplete="off" spellCheck={false} value={query} onChange={e => mentions.change(e.target)}
@@ -214,7 +210,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
       {cursor > 0 && <button onClick={() => { page(Math.max(0,cursor-40)); select(0) }}>Previous</button>}
       {result?.next !== undefined && <button onClick={() => { page(result.next!); select(0) }}>Next</button>}
       <div className="tools"><kbd><ArrowUp/></kbd><kbd><ArrowDown/></kbd> Navigate
-        <kbd><CornerDownLeft/></kbd>{position ? overlay.newTab && choices[position].group === 'Notes' ? 'New tab' : 'Open' : 'Ask'}</div>
+        <kbd><CornerDownLeft/></kbd>{position ? 'Open' : 'Ask'}</div>
     </footer>
   </dialog>
 }

@@ -132,7 +132,7 @@ dialog {
 dialog::backdrop { background: #222c451f }
 dialog h2 { font-size: 17px; letter-spacing: -.02em; margin: 0 }
 dialog > header { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; position: sticky; top: 0; background: #fff }
-dialog .option { width: 100%; justify-content: flex-start }
+dialog .option { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere }
 dialog pre { white-space: pre-wrap; overflow-wrap: anywhere }
 dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 dialog details { margin: 12px 0 }

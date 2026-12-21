@@ -192,11 +192,11 @@ function Composer({app}:Props) {
   </div>
 }
 
-export function ChatPanel({app}:Props) {
+export function ChatPanel({app,covered}:Props & {covered:boolean}) {
   const {agent} = app
   const {state,id,pin,current,browsing} = agent
   const intro = !state.connected && !current && !pin && !agent.target && !agent.chats.some(j => j.conversation === id)
-  return <aside aria-label="Chat" className="panel chat" style={{flexBasis: app.chatWidth || undefined}}>
+  return <aside aria-label="Chat" className="panel chat" inert={covered} style={{flexBasis: app.chatWidth || undefined}}>
     <header className="toolbar">
       {browsing && <Icon label="Back to chat" icon={ArrowLeft} click={() => agent.show(id)}/>}
       <strong>

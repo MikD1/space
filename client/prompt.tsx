@@ -9,8 +9,13 @@ import { Icon } from './files.tsx'
 export function Quotation({app,prompt}:{app:SpaceWindow,prompt:Prompt}) {
   const {quote} = prompt
   if (!quote) return null
+  const name = title(quote.path)
+  const duplicate = app.data.tree.some(e => !e.dir && notePath(e.path) && e.path !== quote.path &&
+    title(e.path).toLowerCase() === name.toLowerCase())
   return <div className="quotation">
-    <div><small>Selection from <strong className="ellipsis" title={quote.path}>{title(quote.path)}</strong></small>
+    <div><small>Selection from <strong title={quote.path}>
+      {duplicate ? quote.path.replace(/\.md$/i,'') : name}
+    </strong></small>
       <div>{quote.text}</div></div>
     <Icon label="Remove quotation" icon={X} click={() => {
       delete prompt.quote
@@ -25,8 +30,8 @@ function Mention({app,entry}: {app:SpaceWindow,entry:Entry}) {
   return <>
     <FileText/>
     <span>
-      <span className="match-title"><strong className="ellipsis">{title(entry.path)}</strong>
-        <small><FolderClosed/><span className="ellipsis">{parent(entry.path) || '/'}</span></small>
+      <span className="match-title"><strong>{title(entry.path)}</strong>
+        <small><FolderClosed/><span>{parent(entry.path) || '/'}</span></small>
       </span>
       <span ref={preview} className="note-preview" aria-hidden="true"/>
     </span>

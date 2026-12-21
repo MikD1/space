@@ -183,7 +183,7 @@ The first release has one ordered row of tabs. One tab is active whenever the ro
 | --- | --- |
 | Click a note or saved view in `Files`, an internal link or the text of a task. | The target opens in the active tab. Space creates the first tab if necessary. |
 | Choose `Open in new tab` or hold `Cmd` on macOS or `Ctrl` on Windows and Linux when clicking. | The target opens in a new Space tab. |
-| Click `+` beside the tabs and select a note or view in `Search Space`. | The target opens in a new tab. Closing the overlay leaves the existing tabs unchanged. |
+| Click `+` beside the tabs and choose a note in `Open note`. | The note opens in a new tab. Closing the picker leaves the existing tabs unchanged. |
 | Use `Back` or `Forward`, or press `Alt+←` or `Alt+→`. | Return to the previous or next location in this tab. Going back from a task's source restores the list filters and scroll position. |
 | Close the last tab. | The document area is empty. The underlying file remains available. |
 
