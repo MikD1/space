@@ -5,10 +5,11 @@ import {
   PanelRightClose, Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, narrow, notePath, regular, title, viewPath } from './window.ts'
+import { SpaceWindow, narrow, notePath, regular, pageTitle, viewPath } from './window.ts'
 import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
+import { CustomPane, ChooseCustom } from './custom.tsx'
 import { Tasks } from './tasks.tsx'
 import { Editor } from './editor.tsx'
 import './style.css'
@@ -122,7 +123,7 @@ function Tabs() {
         }}>
         {app.tabs.map((item, index) => {
           const path = item.stack[item.index].path
-          const name = title(path)
+          const name = pageTitle(item.stack[item.index])
           const selected = item === tab
           return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
             draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
@@ -137,7 +138,7 @@ function Tabs() {
                   closePanelFocus()
                 })
               }}>
-              {path === ':history' ? <History/> : path === ':tasks' || viewPath(path) ? <ListChecks/> : <FileText/>}<span className="ellipsis">{name}</span>
+              {path === ':history' ? <History/> : path === ':tasks' || path === ':temporary' || viewPath(path) ? <ListChecks/> : <FileText/>}<span className="ellipsis">{name}</span>
             </button>
             <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
           </div>
@@ -156,7 +157,7 @@ function Tabs() {
         <Icon label="Back" icon={ArrowLeft} disabled={!tab.index} click={() => app.run(() => app.go(-1))}/>
         <Icon label="Forward" icon={ArrowRight} disabled={!tab.stack[tab.index+1]} click={() => app.run(() => app.go(1))}/>
       </div>
-      <span className="ellipsis">{page.path.startsWith(':') ? title(page.path) : page.path}</span>
+      <span className="ellipsis">{page.path.startsWith(':') ? pageTitle(page) : page.path}</span>
       {draft && <div className="tools">
         {page.edit && <>
           <span role="status">{draft.text !== draft.saved ? 'Unsaved' : 'Saved'}</span>
@@ -181,7 +182,7 @@ function Workspace() {
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)
 
-  useEffect(() => { document.title = (page ? title(page.path) : workspace || 'Files') + ' · Space' }, [page?.path, workspace])
+  useEffect(() => { document.title = (page ? pageTitle(page) : workspace || 'Files') + ' · Space' }, [page?.path, page?.id, workspace])
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => { app.toast = undefined; app.changed() }, 7000)
@@ -201,6 +202,7 @@ function Workspace() {
         <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
       </div>}
       {page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
+        page && (page.custom || page.viewError) ? <CustomPane app={app} key={page.id} page={page}/> :
         page && (page.path === ':tasks' || viewPath(page.path)) ? <Tasks app={app} key={page.id}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
         <section className="welcome scroll">
@@ -231,6 +233,7 @@ function Workspace() {
     </Modal>}
     {app.dialog === 'conflict' && draft && <Conflict/>}
     {app.confirmation && <Confirm/>}
+    {app.choosingView && <ChooseCustom app={app}/>}
     {app.overlay && <SearchSpace app={app}/>}
   </div>
 }
@@ -239,7 +242,7 @@ window.addEventListener('beforeunload', e => {
   if (app.dirty) { e.preventDefault(); e.returnValue = true }
 })
 window.addEventListener('keydown', e => {
-  if (app.dialog || app.confirmation) return
+  if (app.dialog || app.confirmation || app.choosingView || document.querySelector('dialog.view-form[open]')) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     if (!app.overlay) app.showSearch()

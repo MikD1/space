@@ -4,6 +4,7 @@ import type { Coverage as Scope, TasksResult } from '../shared/search.ts'
 import { defaults, filters as schema, type Filters } from '../shared/tasks.ts'
 import { dateLabel, DateControls, useLocalDay } from './editor.tsx'
 import { join, parent, regular, title, viewPath, type SpaceWindow } from './window.ts'
+import { taskControls } from '../sdk/task.ts'
 import './tasks.css'
 
 type Item = TasksResult['items'][number]
@@ -96,16 +97,17 @@ function Toolbar({app, filters}: {app: SpaceWindow, filters: Filters}) {
 function TaskRow({app, item, filters}: {app: SpaceWindow, item: Item, filters: Filters}) {
   const page = app.page!
   const {path, done, rev, box, text, heading} = item
+  const controls = taskControls(item)
   return <div className={'task-line' + (page.focusTask === key(item) ? ' source-hit' : '')}>
-    <input type="checkbox" checked={done} aria-label={(done ? 'Reopen ' : 'Complete ') + text}
-      disabled={app.busy || !app.link.connected} onChange={() => app.changeTask(path, rev, box, {done: !done})}/>
+    <input type="checkbox" checked={done} aria-label={controls.label}
+      disabled={app.busy || !app.link.connected} onChange={() => app.changeTask(path, rev, box, controls.toggle)}/>
     <button className="task-source" title={path} aria-label={text} onClick={e => {
       const extra = e.ctrlKey || e.metaKey
       app.run(async () => {
         const disk = await app.link.call<{rev:string}>('read', {path})
         if (disk.rev !== rev) throw Error('Task changed. Review the refreshed list.')
         page.focusTask = key(item)
-        await app.open(path, extra, [item.from, item.to])
+        await app.open(path, extra, controls.source)
       })
     }}>
       <span>{text || 'Untitled task'}</span>

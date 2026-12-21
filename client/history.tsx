@@ -103,6 +103,7 @@ export function ChangeLine({app,row,open,toggle}:{app:SpaceWindow,row:Row,open:b
       {row.state !== 'Kept' && <button className="action" disabled={app.busy || !app.link.connected}
         onClick={() => app.reverse(row)}>{row.state === 'Applied' ? 'Undo' : 'Redo'}</button>}
     </header>
+    {open && !!row.variants?.length && <p>Shared by {row.variants.join(', ')}</p>}
     {open && <Details app={app} row={row}/>}
   </div>
 }

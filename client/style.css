@@ -1,13 +1,7 @@
+@import '../sdk/theme.css';
 :root {
   color-scheme: light;
-  --ink: #20232c;
-  --subtle: #636b7a;
-  --dim: #757c89;
-  --line: #e6e8ed;
-  --hover: #f3f5f9;
-  --blue: #405bcc;
-  --wash: #edf1ff;
-  font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 14px/1.5 var(--font);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }

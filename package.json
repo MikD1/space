@@ -7,10 +7,11 @@
     "node": "26.13.0"
   },
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "tsc && npm run bundle",
     "start": "node server/main.ts",
-    "pretest": "vite build",
-    "test": "node --test --test-concurrency=2 test/*.test.ts"
+    "pretest": "npm run bundle",
+    "test": "node --test --test-concurrency=2 test/*.test.ts",
+    "bundle": "vite build && node scripts/build-frame.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

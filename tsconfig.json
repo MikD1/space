@@ -11,5 +11,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "shared", "client", "test"]
+  "include": ["server", "shared", "client", "test", "scripts", "sdk"]
 }

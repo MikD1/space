@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, ListChecks,
+import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, ListChecks,
   MessageSquare, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import type { SpaceWindow } from './window.ts'
 import type { SearchHit, SearchResult } from '../shared/search.ts'
@@ -91,10 +91,18 @@ export function SearchSpace({app,ask,message,children}:Props) {
     choices.push({title,icon,group:'Commands',run:async newTab => {
       close()
       const {revision} = await app.link.call<WindowState>('inspect')
-      await app.link.call('command',{action,revision,args: action === 'tasks' ? {newTab} : args})
+      await app.link.call('command',{action,revision,args: ['tasks','example'].includes(action) ? {...args,newTab} : args})
     }})
   }
   command('Open tasks',ListChecks,'tasks')
+  command('Bookshelf',BookOpen,'example',{implementation:'bookshelf'})
+  command('Task overview',ListChecks,'example',{implementation:'overview'})
+  if (['All','Commands'].includes(group) && 'open custom view'.includes(fold(term))) {
+    choices.push({title:'Open custom view',icon:PanelsTopLeft,group:'Commands',run:newTab => {
+      app.choosingView = {newTab}
+      close()
+    }})
+  }
   command('Change history',History,'history')
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
   command(app.files ? 'Hide Files' : 'Show Files',PanelLeft,'files',{show:!app.files})

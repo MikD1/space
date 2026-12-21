@@ -1,0 +1,140 @@
+import { createUI } from '../sdk/ui.ts'
+import css from '../sdk/theme.css?raw'
+import type { ViewState } from '../shared/bridge.ts'
+import type { Source } from '../shared/views.ts'
+
+// Bundled as an IIFE. Only the public API is installed on the global object.
+// Capture native operations before any workspace markup can run.
+const channel = new MessageChannel()
+const send = channel.port1.postMessage.bind(channel.port1)
+const later = window.setTimeout.bind(window)
+const stringify = JSON.stringify
+const NativePromise = Promise
+const NativeError = Error
+const phase = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Event.prototype,'eventPhase')!.get!)
+const timestamp = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Event.prototype,'timeStamp')!.get!)
+const data = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data')!.get!)
+const cancel = Function.prototype.call.bind(Event.prototype.preventDefault)
+const repeat = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'repeat')!.get!)
+const listeners = new Set<() => void>()
+const pending = new Map<number,{resolve:(value:unknown)=>void, reject:(error:Error)=>void}>()
+let state: ViewState, serial = 0, publication = 0, closed = false
+let input: Event | undefined, keyboard = false, consumedKey = false, consumedAt = -1
+
+// CSP covers fetch, sockets and subresources. Disable peer connections, which
+// can initiate traffic outside those browser request paths.
+for (const key of ['RTCPeerConnection','webkitRTCPeerConnection'])
+  Object.defineProperty(window,key,{value:undefined,configurable:false,writable:false})
+
+window.addEventListener('pointerdown', event => {
+  if (event.isTrusted) consumedKey = false
+},true)
+for (const type of ['click','keydown','drop']) {
+  window.addEventListener(type, event => {
+    if (!event.isTrusted) return
+    keyboard = type === 'keydown'
+    if (keyboard) consumedKey = repeat(event)
+    if (type === 'drop') consumedKey = false
+    // A label can also forward the same trusted click to its input.
+    input = consumedKey || timestamp(event) === consumedAt ? undefined : event
+  },true)
+}
+
+function call(type: 'query'|'publish'|'invoke', name: string, value?: unknown) {
+  return new NativePromise<unknown>((resolve,reject) => {
+    if (closed) throw new NativeError('The view was closed.')
+    if (typeof name !== 'string') throw new NativeError('Expected an action name.')
+    const payload = stringify(value)
+    const id = ++serial
+    if (type === 'publish') publication = id
+    pending.set(id,{resolve,reject})
+    send({type,id,name,payload,publication})
+  })
+}
+
+async function invoke(event: Event, name: string) {
+  // A retained event no longer has a dispatch phase. A proxy or a fabricated
+  // object never has the identity seen by the native capture listener.
+  if (!input || input !== event || !event.isTrusted || !phase(event))
+    throw new NativeError('A current click, keyboard command or drop is required.')
+  input = undefined
+  consumedAt = timestamp(event)
+  // Suppress a second activation (e.g. Enter turning into a button click).
+  if (keyboard) {
+    consumedKey = true
+    cancel(event)
+  }
+  return call('invoke',name)
+}
+
+function start(source: Source, initial: ViewState) {
+  state = initial
+  const style = document.createElement('style')
+  style.textContent = css + '\n' + source.css
+  document.head.append(style)
+  const root = getComputedStyle(document.documentElement)
+  const tokens = ['ink','subtle','dim','line','hover','blue','wash','focus','paper','space','font']
+  const theme = Object.fromEntries(tokens.map(key => [key,root.getPropertyValue('--' + key).trim()]))
+  const api = {
+    version:1, theme,
+    get settings() { return state.settings },
+    get selection() { return state.selection },
+    get filters() { return state.filters },
+    query: (name:string, args:object = {}) => call('query',name,args),
+    async publish(update:Partial<ViewState>) {
+      state = await call('publish','',update) as ViewState
+    },
+    invoke,
+    subscribe(callback: () => void) {
+      listeners.add(callback)
+      return () => listeners.delete(callback)
+    }
+  }
+  Object.defineProperty(window,'Space',{value:Object.freeze(Object.assign(api,{ui:createUI(api)}))})
+  document.body.innerHTML = source.html
+  const script = document.createElement('script')
+  script.textContent = source.js
+  document.body.append(script)
+  send({type:'ready'})
+}
+
+function close() {
+  if (closed) return
+  closed = true
+  send({type:'close'})
+  listeners.clear()
+  for (const request of pending.values()) request.reject(new NativeError('The view was closed.'))
+  pending.clear()
+}
+
+window.addEventListener('pagehide',close)
+window.addEventListener('error', event => {
+  if (event.message) {
+    event.preventDefault()
+    send({type:'failed',payload:event.message})
+  }
+})
+
+// User callbacks must never run with a MessagePort as window.event.target.
+// Even the data getter is captured so a replaced prototype cannot see the port.
+channel.port1.onmessage = event => {
+  const message = data(event)
+  later(() => {
+    if (closed) return
+    switch (message.type) {
+      case 'start': return start(message.source,message.state)
+      case 'close': return close()
+      case 'refresh':
+        for (const callback of listeners) callback()
+        return
+      case 'response': {
+        const request = pending.get(message.id)
+        if (!request) return
+        pending.delete(message.id)
+        if (message.error) request.reject(new NativeError(message.error))
+        else request.resolve(message.result)
+      }
+    }
+  },0)
+}
+parent.postMessage('space-runtime',location.origin,[channel.port2])

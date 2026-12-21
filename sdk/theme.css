@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light;
+  --ink: #20232c;
+  --subtle: #636b7a;
+  --dim: #757c89;
+  --line: #e6e8ed;
+  --hover: #f3f5f9;
+  --blue: #405bcc;
+  --wash: #edf1ff;
+  --paper: #fff;
+  --focus: #536cde;
+  --space: 4px;
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 14px/1.5 var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.space-button, .space-filter, .space-menu, .space-date input {
+  font: inherit;
+  color: inherit;
+  border-radius: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.space-button, .space-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 9px;
+  overflow-wrap: anywhere;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.space-button:enabled:hover, .space-filter:hover { background: var(--hover) }
+.space-button:disabled { opacity: .6; cursor: default }
+.space-icon { width: 17px; height: 17px; flex: none }
+.space-button:has(> .space-icon:only-child) { width: 30px; padding: 0 }
+.space-menu { border: 1px solid var(--line); background: var(--paper); cursor: pointer; padding: 4px }
+.space-filter { padding: 2px 6px; font-size: 13px; color: var(--subtle) }
+.space-filter .space-menu { border: none; background: transparent; color: var(--ink) }
+.space-checkbox { margin: 4px 0; width: 17px; height: 17px; flex: none; accent-color: var(--blue); cursor: pointer }
+.space-heading { font-size: 19px; line-height: 1.35; letter-spacing: -.03em; margin: 28px 0 10px; overflow-wrap: anywhere }
+.space-list { padding: 0; margin: 0; list-style: none }
+.space-card { padding: 16px; border-radius: 10px; border: 1px solid var(--line); overflow-wrap: anywhere }
+.space-empty { margin: 24px auto; color: var(--subtle); overflow-wrap: anywhere }
+.space-link { text-align: left; justify-content: flex-start; color: var(--blue) }
+.space-image { display: block; max-width: 100%; height: auto; border-radius: 9px }
+.space-task { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; font-size: 16px }
+.space-task .space-link { display: inline; padding: 0; min-height: 25px; flex: 1; color: var(--ink) }
+.space-task .space-link:hover { background: transparent; color: var(--blue) }
+.space-task .space-link small { margin-left: 10px; color: var(--subtle); font-size: 13px }
+.space-task input:checked + .space-link { text-decoration: line-through; color: var(--subtle) }
+.space-date { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; font-size: 12px; color: var(--subtle) }
+.space-date > .space-button { min-height: 25px; padding-block: 0 }
+.space-date > .space-button:first-child { background: var(--hover) }
+.space-date > .space-button.today { color: var(--blue); background: var(--wash) }
+.space-date > .space-button.late { color: #a54728; background: #fceee9 }
+.space-date dialog {
+  width: min(250px,96vw);
+  color: var(--ink);
+  background: var(--paper);
+  padding: 12px;
+  font: 14px/1.5 var(--font);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 60px #2531492e;
+}
+.space-date dialog::backdrop { background: #222c451f }
+.space-date input { display: block; width: 100%; padding: 4px; border: 1px solid var(--line); margin-bottom: 8px }
+.space-date dialog button:first-of-type { background: var(--blue); color: var(--paper) }
+@media (max-width: 480px) {
+  .space-task { flex-wrap: wrap; gap: 6px }
+  .space-task .space-link { flex-basis: calc(100% - 34px) }
+  .space-task .space-link small { display: block; margin-left: 0 }
+  .space-date { margin-left: 23px }
+}

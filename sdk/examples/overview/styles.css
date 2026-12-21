@@ -1,0 +1,11 @@
+main { max-width: 940px; margin: auto; padding: 28px 7% 48px; overflow-wrap: anywhere }
+h1 { margin: 0 0 12px; font-size: 32px; letter-spacing: -.042em }
+h3 { margin: 18px 0 6px; font-size: 16px; font-weight: 580 }
+.space-heading { display: flex; align-items: baseline; gap: calc(var(--space) * 2) }
+.space-heading small { font-size: 13px; font-weight: 400; color: var(--subtle) }
+.space-empty { margin: 8px auto }
+[role=alert] { color: #963425 }
+[role=alert]:empty { display: none }
+.coverage { color: #805100 }
+footer { display: flex; gap: calc(2 * var(--space)); margin-block: 20px; flex-wrap: wrap }
+@media (max-width: 500px) { main { padding: 18px 5% 32px } }

@@ -1,0 +1,8 @@
+.view-bar { display:flex; align-items:center; justify-content:space-between; padding: 2px 18px; font-size:13px; color:var(--subtle) }
+.view-host { min-height:0; flex:1; display:flex }
+.view-host iframe { width:100%; min-width:0; border:none; flex:1 }
+.view-form label { display:block; margin-block:12px }
+.view-form :is(textarea, input:not([type=checkbox]), select) { display:block; width:100%; padding:6px; border:1px solid var(--line); border-radius:5px }
+.view-form textarea { font:13px/1.5 monospace; resize:vertical }
+.view-error { padding: 20px; overflow-wrap:anywhere }
+.view-error pre { white-space:pre-wrap }
