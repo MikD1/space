@@ -1,0 +1,112 @@
+#!/runtime/node
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { readFileSync, existsSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { setTimeout as wait } from 'node:timers/promises'
+
+const {mode} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
+assert.equal(process.argv[2],'app-server')
+assert.ok(process.argv.includes('--stdio'))
+for (const key of ['shell_tool','unified_exec','view_image','code_mode','plugins','apps','hooks']) {
+  assert.equal(process.argv[process.argv.indexOf(key)-1],'--disable')
+}
+assert.equal(process.env.OPENAI_API_KEY,undefined)
+for (const path of ['/home/codex/config.toml','/bin/bash','/workspace','/scratch','/etc/passwd']) {
+  assert.ok(!existsSync(path))
+}
+
+const threadId = 'thread', turnId = 'turn', itemId = 'message'
+const send = message => console.log(JSON.stringify(message))
+const notify = (method,params) => send({method,params:{threadId,turnId,...params}})
+const sensitive = 'SENSITIVE_ACCOUNT_RESPONSE'
+let toolId = 0, mcp, responses
+async function rpc(method,params={}) {
+  const id = toolId++
+  mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n')
+  const {value} = await responses.next()
+  const response = JSON.parse(value)
+  assert.equal(response.id,id)
+  return response
+}
+
+async function startTools() {
+  const config = process.argv.find(arg => arg.startsWith('mcp_servers.space='))
+  const [,command,bridge] = config.match(/command="([^"]+)",args=\["([^"]+)"\]/)
+  mcp = spawn(command,[bridge])
+  responses = createInterface({input:mcp.stdout})[Symbol.asyncIterator]()
+  assert.equal((await rpc('server/discover')).error.code,-32601)
+  assert.equal((await rpc('initialize',{protocolVersion:'2025-06-18'})).result.protocolVersion,'2025-06-18')
+  mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n')
+  const {result} = await rpc('tools/list')
+  return Object.fromEntries(result.tools.map(tool => [tool.name,tool]))
+}
+
+const finish = (status,error) => notify('turn/completed',{turn:{id:turnId,status,error}})
+async function run(steps) {
+  notify('item/agentMessage/delta',{turnId:'old',delta:sensitive})
+  notify('item/agentMessage/delta',{threadId:'other',delta:sensitive})
+  let text = ''
+  const delta = value => {
+    text += value
+    notify('item/agentMessage/delta',{itemId,delta:value})
+  }
+  for (const step of steps) {
+    if ('wait' in step) await wait(step.wait)
+    else if ('delta' in step) delta(step.delta)
+    else if ('failure' in step) return finish('failed',{codexErrorInfo:step.failure,message:sensitive})
+    else {
+      const {expect,reply,script,args,...request} = step
+      const name = script === undefined ? 'space' : 'run_script'
+      const input = script === undefined ? {...request,argsJson:JSON.stringify(args)} : {script}
+      notify('item/started',{item:{type:'mcpToolCall',tool:name}})
+      const {result} = await rpc('tools/call',{name,arguments:input})
+      const content = result.content[0].text
+      if (expect !== undefined) assert.ok(content.includes(expect))
+      if (reply) delta(content)
+    }
+  }
+  if (text) notify('item/completed',{item:{id:itemId,type:'agentMessage',text}})
+  finish('completed')
+}
+
+let initialized = false
+for await (const line of createInterface({input:process.stdin})) {
+  const {method,id,params} = JSON.parse(line)
+  const reply = result => send({id,result})
+  switch (method) {
+    case 'initialize':
+      assert.equal(params.clientInfo.name,'space')
+      reply({userAgent:'space/0.177.1 (offline fixture)'})
+      break
+    case 'initialized': initialized = true; break
+    case 'account/read':
+      assert.ok(initialized)
+      if (mode === 'exit') process.exit(1)
+      if (mode === 'expired') send({id,error:{message:'unauthorized '+sensitive}})
+      else reply({account:mode === 'signed-out' ? null : {type:mode,email:sensitive}})
+      break
+    case 'thread/start':
+      assert.ok(params.ephemeral && params.sandbox === 'read-only' && params.approvalPolicy === 'never')
+      assert.equal(mode,'chatgpt')
+      reply({thread:{id:threadId,ephemeral:true},modelProvider:'openai',approvalPolicy:'never',
+        sandbox:{type:'readOnly',networkAccess:false}})
+      break
+    case 'mcpServerStatus/list':
+      assert.equal(params.threadId,threadId)
+      reply({data:[{name:'space',tools:await startTools()}]})
+      break
+    case 'turn/start':
+      assert.equal(params.threadId,threadId)
+      reply({turn:{id:turnId,status:'inProgress'}})
+      run(JSON.parse(params.input[0].text).steps).catch(() => finish('failed',{message:'Fixture assertion'}))
+      break
+    case 'turn/interrupt':
+      assert.deepEqual(params,{threadId,turnId})
+      notify('item/agentMessage/delta',{itemId,delta:'too late'})
+      reply({})
+      finish('interrupted')
+      break
+    default: process.exit(1)
+  }
+}
