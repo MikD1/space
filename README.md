@@ -15,6 +15,8 @@ npm start -- "$notes"
 
 Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name, write and save. Inspect the result in **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space creates Git commits in this directory, including observed external edits. See [operations](docs/operations/README.md) before opening an existing folder.
 
+To use Chat, follow [Codex setup](docs/operations/README.md#codex-in-the-vm) in the VM. Local notes, views, search and history work before sign-in. Use **Search Space** for **Open tasks**, **Bookshelf** or a one-time request.
+
 For tests install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and run the following from the repository root. Tests use disposable files and a local Chromium browser.
 
 ```sh

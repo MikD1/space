@@ -50,3 +50,15 @@ The browser supplies its time zone. Check the browser clock and time zone if **T
 The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the two examples. A workspace supplies its own code under `.space/views/<id>/`. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
 
 For a missing or incompatible implementation, inspect the settings and open the source note from the affected tab. Restore the four implementation files together from a backup or Git with Space stopped, or undo the relevant change in **Change history**. Check other variants after the repair.
+
+## Codex in the VM
+
+Install native Codex CLI 0.177.1 on PATH, bubblewrap at `/usr/bin/bwrap`, Bash, util-linux including `prlimit`, Python 3 and ripgrep. Use Linux with unprivileged user namespaces enabled. The service checks its isolated process before accepting work. Keep the installation, login directory and workspace separate.
+
+1. Check `codex --version`. Use the same VM account for login and Space. Sign in with ChatGPT through `codex login --device-auth` and check `codex login status`. Use Codex file credential storage in `$CODEX_HOME` or `~/.codex`. Keep `auth.json` private. Keyring-only and API-key sessions are unsupported.
+2. Run Space and open **Chat**. Read the access notice and choose **Connect Codex**. The first request sends your prompt, relevant context and tool results to the model. The overlay offers **Connect and ask**. Search text stays local until you ask.
+3. For an expired login, sign in again outside Space and reconnect. The CLI sees its login read-only. For connection or usage errors, check connectivity or wait for the account limit to reset. When isolation fails, check `bwrap --version` and the VM namespace policy. Keep manual features available without weakening isolation.
+
+The working directory of a model script is a read-only view of workspace materials. Per-attempt scratch lives outside the workspace. Script limits are 30 seconds, 512 KiB per output stream and 256 MiB per file. PDF text extraction runs locally. No OCR is included.
+
+Closing the browser leaves accepted work in the service. Return to the original Chat or Search Space for questions and confirmations. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Retain the local pending directory for partial output and one-off recovery. A clone carries transcripts, completed changes and assignment metadata. It lacks unsent drafts, local stream checkpoints and the original one-off prompt.

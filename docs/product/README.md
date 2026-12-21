@@ -206,6 +206,8 @@ For example, open a note in another tab from its menu, with a modifier click or 
 
 The Space core defines the available actions and enforces their rules. Space ships with basic instructions and skills. You can customize the copies in your workspace.
 
+Choose **Install instructions** in **Search Space** to copy missing defaults to `.space/instructions.md` and `.space/skills/`. Existing files are preserved. Each new assignment reads current local instructions and uses the installed defaults for missing files.
+
 An instruction might say when Codex should cite sources. Regardless of the instructions, Space shows every agent edit, records it in [change history](#change-history) and supports undo.
 
 Create a skill with Codex to describe how to organize incoming material. Next time, “Organize my inbox” is enough for Codex to apply the rules through the Space API.
@@ -556,7 +558,7 @@ Conversations, including quotations, are committed to the workspace repository. 
 
 [`Chat history`](./mockup.html#history) opens a list in the side panel. Choose a conversation to continue it. Search is part of the [shared overlay](#search-and-command-overlay).
 
-Message text is searchable by default. Choose a result under `Chats` to open the conversation, scroll to the message and highlight the match. The arrows move between matches and a counter shows the current position. `Results` returns to the previous query, filter and selected row. You can save a link to a message in a note.
+Message text is searchable by default. Choose a result under `Chats` to open the conversation, scroll to the message and highlight the match. The arrows move between matches and a counter shows the current position. `Results` returns to the previous query, filter and selected row. Use **Copy message link** and paste the link in a note. Opening it returns to the original message even after a workspace copy.
 
 ### How Codex uses chat history
 

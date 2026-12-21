@@ -1,5 +1,6 @@
 model {
   user = person 'Workspace owner' 'Edits files in one local workspace'
+  modelService = external 'OpenAI' 'Processes an authorized request with the signed-in ChatGPT account'
   space = system 'Space' 'Personal Markdown workspace' {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6'
@@ -11,6 +12,12 @@ model {
       technology 'Node.js, TypeScript'
       http = component 'Transport' 'Validates hosts, origins, sessions and window bindings' {
         technology 'HTTP, WebSocket'
+      }
+      jobs = component 'Assignments' 'Owns work, transcripts, prompts and attempt revocation' {
+        technology 'TypeScript'
+      }
+      tools = component 'Private tools' 'Binds each call to the original assignment and window' {
+        technology 'MCP, Unix socket'
       }
       actions = component 'Workspace actions' 'Validates requests and confirms destructive actions' {
         technology 'TypeScript, Zod'
@@ -28,6 +35,12 @@ model {
         technology 'Node.js, Git CLI'
       }
     }
+    codex = container 'Codex App Server' 'Runs an ephemeral thread in an isolated Linux process' {
+      technology 'Codex CLI 0.177.1, bubblewrap'
+    }
+    scripts = container 'Analysis process' 'Runs scripts with private scratch and no network' {
+      technology 'bubblewrap, Bash'
+    }
     files = database 'Workspace' 'User files and local recovery state' {
       technology 'Linux filesystem, Markdown'
     }
@@ -40,6 +53,15 @@ model {
     http -> queries 'searches text, messages and tasks'
     actions -> queries 'invalidates affected paths'
     queries -> files 'observes and indexes current files'
+    http -> jobs 'connects, sends, answers and stops'
+    jobs -> codex 'controls temporary threads and turns' { technology 'JSON-RPC, stdio' }
+    codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
+    jobs -> tools 'grants and revokes each attempt'
+    tools -> scripts 'starts confined analysis'
+    scripts -> files 'reads user materials'
+    tools -> http 'requests checked actions for the originating window'
+    jobs -> store 'saves progress and conversations'
+    jobs -> history 'reconciles completed operations'
     http -> actions 'dispatches requests'
     actions -> documents 'plans note and file edits'
     documents -> store 'verifies source files'
@@ -50,6 +72,7 @@ model {
     store -> files 'checks and replaces files'
     store -> git 'advances the current branch' { technology 'Git CLI' }
   }
+  space.codex -> modelService 'sends prompts and relevant results' { technology 'HTTPS' }
   user -> web 'uses Space'
   user -> files 'edits files externally'
 }

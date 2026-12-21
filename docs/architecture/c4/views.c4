@@ -9,7 +9,7 @@ views {
   }
   view service of space.api {
     title 'C3 · VM service'
-    include *, space.web, space.files, space.git
+    include *, space.web, space.files, space.git, space.codex, space.scripts
   }
   deployment view personal {
     title 'Deployment · Personal installation'

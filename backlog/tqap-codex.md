@@ -47,14 +47,19 @@ Pending implementation.
 
 ## Plan
 
-- [ ] Implement local CLI discovery, account handling, process isolation and deterministic protocol tests.
-- [ ] Expose the complete catalog through private tools, including patches, batches and window actions.
-- [ ] Build Chat, one-off requests, send-time context, citations and searchable Markdown conversations.
-- [ ] Deliver durable assignment progress, input, cards, notifications, Stop, recovery and Retry.
-- [ ] Ship workspace guidance and run the knowledge base, inbox, decision and custom view workflows.
+- [x] Implement local CLI discovery, account handling, process isolation and deterministic protocol tests.
+- [x] Expose the complete catalog through private tools, including patches, batches and window actions.
+- [x] Build Chat, one-off requests, send-time context, citations and searchable Markdown conversations.
+- [x] Deliver durable assignment progress, input, cards, notifications, Stop, recovery and Retry.
+- [x] Ship workspace guidance and run the knowledge base, inbox, decision and custom view workflows.
 - [ ] Verify offline degradation, tool parity and isolation. Document CLI requirements and separate live checks.
 - [ ] Update docs and diagrams, run project checks, review and record the Outcome.
 
 ## Log
 
 The [design verification note](../docs/architecture/design.md#messages-and-tools) records schema inspection only. Track which checks ran with a real process, a protocol fixture or an authorized signed-in session.
+
+- Pin the protocol to native CLI 0.177.1. Use a private, ephemeral runtime per attempt to avoid shared configuration and state. Mount file-based ChatGPT login read-only. Other credential backends and CLI upgrades need separate validation.
+- Separate networked account handling from a second, networkless script process with read-only materials and private scratch. Expose one schema-discovering Space tool and one script tool. Each mutation has an attempt check and an assignment-scoped stable operation ID.
+- Use one target per patch with exact context. Batch larger changes for independent receipts and cancellation. Read UTF-8 exports and PDF text by page locally. Image-only pages require other extraction tools.
+- Keep installed defaults available without changing new workspaces. Install instructions copies missing files as a single reversible action. Local checkpoints coalesce streamed deltas for up to 120 ms. Git clones omit the local prompt for interrupted one-off requests.

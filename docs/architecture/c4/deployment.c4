@@ -6,6 +6,8 @@ deployment {
     }
     node vm 'Linux VM' 'Runs under the local account' {
       instanceOf space.api
+      instanceOf space.codex
+      instanceOf space.scripts
       instanceOf space.files
       instanceOf space.git
     }

@@ -13,10 +13,15 @@ title: "C1 · System context"
 graph TB
   User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
   Space@{ shape: rectangle, label: "Space" }
+  ModelService@{ shape: rectangle, label: "OpenAI" }
   User -. "`[...]`" .-> Space
+  Space -. "`sends prompts and
+relevant results`" .-> ModelService
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space primary
-  linkStyle 0 stroke:#8D8D8D,stroke-dasharray:8 4
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class ModelService gray
+  linkStyle 0,1 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C2 · Containers
@@ -31,9 +36,12 @@ graph TB
     Space.Web@{ shape: rounded, label: "Browser window" }
     Space.Frame@{ shape: rounded, label: "View runtime" }
     Space.Api@{ shape: rectangle, label: "VM service" }
-    Space.Files@{ shape: disk, label: "Workspace" }
+    Space.Codex@{ shape: rectangle, label: "Codex App Server" }
+    Space.Scripts@{ shape: rectangle, label: "Analysis process" }
     Space.Git@{ shape: disk, label: "Repository" }
+    Space.Files@{ shape: disk, label: "Workspace" }
   end
+  ModelService@{ shape: rectangle, label: "OpenAI" }
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
   Space.Web -. "`loads code and
@@ -42,11 +50,20 @@ invalidates subscriptions`" .-> Space.Frame
 receives updates`" .-> Space.Api
   Space.Frame -. "`queries data and requests
 a named operation`" .-> Space.Web
+  Space.Api -. "`controls temporary
+threads and turns`" .-> Space.Codex
+  Space.Api -. "`starts confined analysis`" .-> Space.Scripts
   Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`advances the current branch`" .-> Space.Git
+  Space.Codex -. "`requests private tools`" .-> Space.Api
+  Space.Scripts -. "`reads user materials`" .-> Space.Files
+  Space.Codex -. "`sends prompts and
+relevant results`" .-> ModelService
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class Space.Web,Space.Frame,Space.Api,Space.Files,Space.Git primary
-  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
+  class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Files primary
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class ModelService gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -57,20 +74,32 @@ title: "C3 · VM service"
 ---
 graph TB
   SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
   subgraph SpaceApi["`VM service`"]
+    SpaceApi.Tools@{ shape: rectangle, label: "Private tools" }
     SpaceApi.Http@{ shape: rectangle, label: "Transport" }
+    SpaceApi.Jobs@{ shape: rectangle, label: "Assignments" }
     SpaceApi.Actions@{ shape: rectangle, label: "Workspace actions" }
     SpaceApi.History@{ shape: rectangle, label: "History" }
     SpaceApi.Queries@{ shape: rectangle, label: "Search worker" }
     SpaceApi.Documents@{ shape: rectangle, label: "Document operations" }
     SpaceApi.Store@{ shape: rectangle, label: "Store" }
   end
+  SpaceScripts@{ shape: rectangle, label: "Analysis process" }
   SpaceFiles@{ shape: disk, label: "Workspace" }
   SpaceGit@{ shape: disk, label: "Repository" }
   SpaceWeb -. "`requests actions and
 receives updates`" .-> SpaceApi.Http
+  SpaceCodex -. "`requests private tools`" .-> SpaceApi.Tools
+  SpaceApi.Http -. "`connects, sends,
+answers and stops`" .-> SpaceApi.Jobs
   SpaceApi.Http -. "`dispatches requests`" .-> SpaceApi.Actions
   SpaceApi.Http -. "`searches text, messages and tasks`" .-> SpaceApi.Queries
+  SpaceApi.Tools -. "`requests checked actions
+for the originating window`" .-> SpaceApi.Http
+  SpaceApi.Jobs -. "`grants and revokes each attempt`" .-> SpaceApi.Tools
+  SpaceApi.Jobs -. "`reconciles completed operations`" .-> SpaceApi.History
+  SpaceApi.Jobs -. "`saves progress and conversations`" .-> SpaceApi.Store
   SpaceApi.Actions -. "`plans note and file edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations
 and plans reversals`" .-> SpaceApi.History
@@ -79,14 +108,18 @@ and plans reversals`" .-> SpaceApi.History
   SpaceApi.Documents -. "`verifies source files`" .-> SpaceApi.Store
   SpaceApi.History -. "`resolves links again on reversal`" .-> SpaceApi.Documents
   SpaceApi.History -. "`reads versions`" .-> SpaceApi.Store
+  SpaceApi.Jobs -. "`controls temporary
+threads and turns`" .-> SpaceCodex
+  SpaceApi.Tools -. "`starts confined analysis`" .-> SpaceScripts
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks and replaces files`" .-> SpaceFiles
   SpaceApi.Store -. "`advances the current branch`" .-> SpaceGit
+  SpaceScripts -. "`reads user materials`" .-> SpaceFiles
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class SpaceWeb,SpaceFiles,SpaceGit primary
+  class SpaceWeb,SpaceCodex,SpaceScripts,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class SpaceApi.Http,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
+  class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Deployment · Personal installation
@@ -102,19 +135,26 @@ graph TB
   end
   subgraph LocalVm["`Linux VM`"]
     LocalVm.Api@{ shape: rectangle, label: "VM service" }
-    LocalVm.Files@{ shape: disk, label: "Workspace" }
+    LocalVm.Codex@{ shape: rectangle, label: "Codex App Server" }
+    LocalVm.Scripts@{ shape: rectangle, label: "Analysis process" }
     LocalVm.Git@{ shape: disk, label: "Repository" }
+    LocalVm.Files@{ shape: disk, label: "Workspace" }
   end
   LocalHost.Web -. "`loads code and
 invalidates subscriptions`" .-> LocalHost.Frame
   LocalHost.Frame -. "`queries data and requests
 a named operation`" .-> LocalHost.Web
+  LocalVm.Api -. "`controls temporary
+threads and turns`" .-> LocalVm.Codex
+  LocalVm.Api -. "`starts confined analysis`" .-> LocalVm.Scripts
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`advances the current branch`" .-> LocalVm.Git
+  LocalVm.Codex -. "`requests private tools`" .-> LocalVm.Api
+  LocalVm.Scripts -. "`reads user materials`" .-> LocalVm.Files
   LocalHost.Web -. "`requests actions and
 receives updates`" .-> LocalVm.Api
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class LocalHost.Web,LocalHost.Frame,LocalVm.Api,LocalVm.Files,LocalVm.Git primary
-  linkStyle 0,1,2,3,4 stroke:#8D8D8D,stroke-dasharray:8 4
+  class LocalHost.Web,LocalHost.Frame,LocalVm.Api,LocalVm.Codex,LocalVm.Scripts,LocalVm.Git,LocalVm.Files primary
+  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

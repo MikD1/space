@@ -25,3 +25,11 @@ To support interactive views offline, [saved variants](design.md#shared-code-and
 ## 2026-12-21: Keep assignments and conversations in Space
 
 To resume discussions after a restart or folder move, Space owns [transcripts and citations](design.md#chat-history-and-credentials) and [assignment state](design.md#background-assignments). Codex threads are temporary. This requires reconstructing context and reconciling partial work on retry. One-off requests leave only their applicable work records and change history.
+
+## 2026-12-21: Separate account access from scripts
+
+The App Server needs a ChatGPT login and a network route. Model-supplied scripts need neither. Run the native CLI with a private configuration and no native shell, and run analysis separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. A CLI upgrade requires another compatibility check.
+
+## 2026-12-21: Commit chat turns and checkpoint streams locally
+
+A transcript and its assignment metadata share a recoverable publication at turn boundaries. This makes links and change cards portable and adds local Git commits. Coalesced local checkpoints reduce write frequency but a crash can lose the last unflushed text delta. Overlay text stays outside Git. Retrying an interrupted overlay needs the original local copy.
