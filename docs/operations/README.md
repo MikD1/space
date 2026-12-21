@@ -31,13 +31,13 @@ The prototype stores no durable work. For a service workspace, the [portability 
 
 Check startup errors in the VM terminal and recovery warnings in the window. An inaccessible or missing folder stops startup. A stale revision requires comparing your draft with disk. Keep the window open until the service acknowledges a save.
 
-When writes are blocked, stop Space, preserve a complete copy and inspect `git status`, `git diff --cached` and `git check-ignore -v .space/changes/probe.md` in the workspace. Resolve conflicts or finish your own staged work. Allow tracking of change records and affected inputs. Restart to reconcile the branch and pending operations.
+When writes are blocked, stop Space, preserve a complete copy and inspect `git status`, `git diff --cached` and `git check-ignore -v .space/changes/probe.md` in the workspace. Resolve conflicts or finish your own staged work. Allow tracking of change records and affected inputs. Restart to reconcile the branch and pending operations. If the warning persists, keep editing disabled and preserve the backup for manual reconciliation.
 
 When a draft conflicts, compare the two versions in the open window. Copy text you need from each before choosing which to keep. To recover an earlier version, open **Change history**, select a note and expand the matching entry. Check **Compare with current** before undo. A **Kept** entry indicates that Space could not locate the old change safely. Recover the desired passage manually from **Previous version**.
 
 If tab restoration fails, stop Space and back up `.space/tabs.md`. Check the target paths and active position. A missing file starts with no tabs. Session drafts, selections and navigation stacks live in browser memory only.
 
-A journal in `.space/pending/` can indicate interrupted publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. Never reset a branch or discard a journal to recover an individual change.
+A journal in `.space/pending/` can indicate interrupted publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. For a conflict at a single file, keep its outside version separately. With the service stopped and the branch unchanged, use the journal to identify the expected tree. A published candidate needs its resulting version. An unpublished candidate needs the original version. Restore only that path after comparison, restart and verify the warning clears before merging the outside text back. Never reset a branch or discard a journal to recover an individual change.
 
 ## Search and saved tasks
 
@@ -53,7 +53,7 @@ For a missing or incompatible implementation, inspect the settings and open the 
 
 ## Codex in the VM
 
-Install native Codex CLI 0.177.1 on PATH, bubblewrap at `/usr/bin/bwrap`, Bash, util-linux including `prlimit`, Python 3 and ripgrep. Use Linux with unprivileged user namespaces enabled. The service checks its isolated process before accepting work. Keep the installation, login directory and workspace separate.
+The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and `--disable-userns` (tested with 0.11.1), Bash, util-linux including `prlimit`, Python 3 and ripgrep. Use Linux with unprivileged user namespaces enabled. For real accounts add the native Codex CLI 0.177.1 binary on PATH. The service checks its isolated process before accepting work. Keep the installation, login directory and workspace separate.
 
 1. Check `codex --version`. Use the same VM account for login and Space. Sign in with ChatGPT through `codex login --device-auth` and check `codex login status`. Use Codex file credential storage in `$CODEX_HOME` or `~/.codex`. Keep `auth.json` private. Keyring-only and API-key sessions are unsupported.
 2. Run Space and open **Chat**. Read the access notice and choose **Connect Codex**. The first request sends your prompt, relevant context and tool results to the model. The overlay offers **Connect and ask**. Search text stays local until you ask.
@@ -62,3 +62,28 @@ Install native Codex CLI 0.177.1 on PATH, bubblewrap at `/usr/bin/bwrap`, Bash, 
 The working directory of a model script is a read-only view of workspace materials. Per-attempt scratch lives outside the workspace. Script limits are 30 seconds, 512 KiB per output stream and 256 MiB per file. PDF text extraction runs locally. No OCR is included.
 
 Closing the browser leaves accepted work in the service. Return to the original Chat or Search Space for questions and confirmations. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Retain the local pending directory for partial output and one-off recovery. A clone carries transcripts, completed changes and assignment metadata. It lacks unsent drafts, local stream checkpoints and the original one-off prompt.
+
+## Release checks
+
+The reference VM runs Ubuntu 26.04 LTS on arm64 with 8 virtual CPUs and 7.7 GiB of RAM. Use the [root setup](../../README.md#run-locally) with `npm ci`, Playwright Chromium and the isolation dependencies above. The default `bk check && npm test && npm run build` includes the release journeys. It uses no existing login. A missing native CLI skips its signed-out compatibility check.
+
+- `npm run test:release` rebuilds the app and runs the packaged journeys sequentially. In the VM, a TCP relay forwards HTTP and WebSocket traffic. The harness blocks remote page assets. A fixture supplies model events and tool requests. The crash cases send SIGKILL only to a child service using generated files.
+- `node test/bench.ts` measures HTTP search from a cold start through 1,000 external replacements. It generates 3,000 notes and 2,000 transcripts. The resident high water mark includes the worker and excludes Chromium and short-lived Git processes.
+- `SPACE_LIVE_CODEX=1 npm run test:live` requires explicit permission for an authenticated request and a signed-in test VM. It sends a single one-off request using a random marker in a disposable note. It requires a private tool read, a streamed marker, an acknowledged interrupt and a fresh account connection. The runner removes its workspace. If the turn ends before interruption, the check fails. Check login, CLI version, isolation and network before a newly authorized run.
+
+### Host browser
+
+Use a dedicated, empty Chromium profile on the host. For example, on a Linux host run the following in separate terminals, substituting the VM SSH alias for `space-vm`. Keep both endpoints on loopback. Skip the `-L` option if the VM already forwards 14317 to the same host port.
+
+```sh
+chromium --headless --user-data-dir="$(mktemp -d)" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:14317:127.0.0.1:14317 -R 127.0.0.1:19222:127.0.0.1:9222 space-vm
+```
+
+In the VM run `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release`. This uses a fresh browser context for each launch and reserves port 14317 for the temporary Space service. Stop the tunnel and dedicated browser when finished. Do not expose the debugging port to other users or use a personal browser session.
+
+### Fresh VM transfer
+
+After building in both installations, use `SPACE_COPY_EXPORT=/tmp/space-transfer-v1 node --test test/release-copy.test.ts` to generate a test workspace and manifest in a new directory. Transfer that whole directory, including hidden files and Git objects, to another path on the fresh VM. Use only a trusted fixture from this run. The manifest checks file integrity and carries no proof of origin.
+
+Run `SPACE_COPY_IMPORT=/tmp/relocated-space-v1 node --test test/release-copy.test.ts` there with the actual absolute path. This stages new temporary copies for the folder and clone checks. Set `SPACE_HOST_CDP` as above to include the host browser. Keep all transfer and CDP variables unset for routine tests.

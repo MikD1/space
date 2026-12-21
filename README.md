@@ -17,12 +17,14 @@ Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **Ne
 
 To use Chat, follow [Codex setup](docs/operations/README.md#codex-in-the-vm) in the VM. Local notes, views, search and history work before sign-in. Use **Search Space** for **Open tasks**, **Bookshelf** or a one-time request.
 
-For tests install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and run the following from the repository root. Tests use disposable files and a local Chromium browser.
+For tests install [agent-flow](https://github.com/MikD1/agent-flow) for `bk` and run the following from the repository root. The offline suite uses disposable files, local Chromium and a controlled App Server fixture. Install the [VM isolation dependencies](docs/operations/README.md#codex-in-the-vm) for the fixture. The native CLI check runs signed out when the binary is present.
 
 ```sh
 npx playwright install chromium
 bk check && npm test && npm run build
 ```
+
+Run `npm run test:release` for the packaged browser journeys alone. See [release checks](docs/operations/README.md#release-checks) for the host browser, fresh VM, benchmark and optional authenticated check. The [release task](backlog/vwht-release.md) separates verified results from pending checks.
 
 The [interactive prototype](docs/product/mockup.html) is an offline reference with simulated data. The [technical design](docs/architecture/design.md) defines the release scope.
 
