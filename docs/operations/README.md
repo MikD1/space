@@ -53,7 +53,7 @@ For a missing or incompatible implementation, inspect the settings and open the 
 
 ## Codex in the VM
 
-The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and `--disable-userns` (tested with 0.11.1), Bash, util-linux including `prlimit`, Python 3 and ripgrep. Use Linux with unprivileged user namespaces enabled. For real accounts add the native Codex CLI 0.177.1 binary on PATH. The service checks its isolated process before accepting work. Keep the installation, login directory and workspace separate.
+The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and `--disable-userns` (tested with 0.11.1), Bash, util-linux including `prlimit`, Python 3 and ripgrep. Use Linux with unprivileged user namespaces enabled. For real accounts add the native Codex CLI 0.177.1 binary on PATH. The service checks its isolated process before accepting work. Running the service inside an additional sandbox can prevent creation of the user namespaces needed even by the offline fixture. Run directly in the VM if this occurs. Keep the installation, login directory and workspace separate.
 
 1. Check `codex --version`. Use the same VM account for login and Space. Sign in with ChatGPT through `codex login --device-auth` and check `codex login status`. Use Codex file credential storage in `$CODEX_HOME` or `~/.codex`. Keep `auth.json` private. Keyring-only and API-key sessions are unsupported.
 2. Run Space and open **Chat**. Read the access notice and choose **Connect Codex**. The first request sends your prompt, relevant context and tool results to the model. The overlay offers **Connect and ask**. Search text stays local until you ask.

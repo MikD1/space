@@ -17,7 +17,23 @@ Prove that a fresh installation can run the five agreed workflows on real files,
 
 ## Outcome
 
-Local verification is in progress on `t/vwht-release`. The service and Chromium run in the same VM. Host-browser forwarding, transfer to a fresh VM and an authorized model turn remain open. See [rerun instructions](../docs/operations/README.md#release-checks).
+**Open for environment checks.** All five packaged journeys passed locally on Ubuntu 26.04 arm64, Node 26.13.0 and Git 2.53.0. Two folder undo defects were fixed. A controlled driver or isolated App Server fixture supplied the model side.
+
+| Journey | Local evidence |
+|---|---|
+| New knowledge base | Reviewed notes, JSON and a PDF, stopped, retried once and checked the two linked notes. Deletion required review. Undo kept a new booking file and its folder. |
+| Reuse an original | Reopened the PDF after restart, cited the second page and undid extraction. Source bytes matched in Git and on disk. |
+| Organize Inbox | Answered the question, closed the browser, reopened the card and restored four of five changes. Stop rejected a delayed approval after two moves. |
+| Daily tasks | Dropped the reply after commit. One operation moved one due date. Both custom rows and the source reflected it. Undo, Back, filters, scroll and offline reopening passed. |
+| Record decisions | Wrote to the pinned note while browsing, returned from a cited search result, undid selectively and continued after restarting. |
+
+The full project checks and a clean install each passed 145 tests. Independent review identified a parent replacement bug and evidence gaps. Fixes and targeted re-review passed. See the Log for the environment, commands and measurements.
+
+The available browser and both installations ran in one VM. No external host browser tunnel, second VM or authorization for a signed-in model request was available. Leave this task on its branch. To complete it, follow [release checks](../docs/operations/README.md#release-checks) for the following runs, then repeat the project checks before integration.
+
+- On a dedicated host browser tunnel run `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release`.
+- Transfer the generated fixture from `SPACE_COPY_EXPORT=/tmp/space-transfer-v1 node --test test/release-copy.test.ts`. On the fresh VM use `SPACE_COPY_IMPORT=/tmp/relocated-space-v1 node --test test/release-copy.test.ts`.
+- Only with explicit permission in the signed-in test environment run `SPACE_LIVE_CODEX=1 npm run test:live`. The real CLI passed an offline signed-out thread and private tool probe. Authenticated streaming, model tool use, interrupt and reconnect remain unverified.
 
 ---
 
@@ -58,8 +74,8 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - [ ] Repeat the packaged journeys through the real host port forward and import the generated fixture in a fresh VM.
 - [x] Measure representative workloads and check keyboard, layout and multilingual behavior.
 - [ ] Run the separate live check when authorized and record its actual status and rerun instructions.
-- [ ] Fix release defects, add regressions and repeat the complete suite against the final build.
-- [ ] Verify the runbooks and architecture, complete independent review and record the release evidence.
+- [x] Fix release defects, add regressions and repeat the complete suite against the final build.
+- [x] Verify the runbooks and architecture, complete independent review and record the release evidence.
 
 ## Log
 
@@ -69,7 +85,11 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - A release case exposed a folder undo defect. A separately created folder with a later child prompted for an empty deletion and failed on confirmation. Check actual children while planning reversals and again before publication. Keep the folder when children remain. The user must remove that folder manually if it becomes empty later.
 - Ubuntu 26.04 LTS arm64, 8 vCPUs, 7.7 GiB RAM, Node 26.13.0, Git 2.53.0, bubblewrap 0.11.1, native Codex 0.177.1. `node test/bench.ts` measured 3,000 notes, 2,000 transcripts, 12,000 messages, 18,000 tasks and 7,139,680 bytes. Listen 454 ms, full index 2,404 ms, peak process RSS 327 MiB. HTTP p95 10.2 ms during startup (67 queries), 8.7 ms idle (30), 16.7 ms during 1,000 replacements (19). The last numbered replacement became searchable in 735 ms. A separate paginated count found all 1,000 replacements. Chromium verified KY and fauc against the prototype. Reviewed Tasks at 390 px.
 - Keep the live check opt-in because it uses the signed-in account. Require the exact random note marker from real delta events, an accepted interrupt or interrupted completion, and a fresh account connection. The test can fail if the model finishes before interruption.
-
-- Clean `git archive` of e19d06f with `npm ci --offline`, `bk check`, 142 tests and `npm run build` passed. Two `PORT=0 npm start` launches on the same disposable folder verified a browser save, unchanged Git tip, tab restoration and history after SIGINT. This used cached packages and Chromium.
+- Clean `git archive` of 74230ea with `npm ci --offline`, `bk check`, 145 tests and `npm run build` passed. Two `PORT=0 npm start` launches on the same disposable folder verified a browser save, unchanged Git tip, tab restoration and history after SIGINT. This used cached packages and Chromium.
 - Independent review reproduced two ways for an implicit parent to be replaced, after moving the original folder or after undo and redo with a new parent. The failing preview named a different folder. Restrict cleanup to parents created by the current application, untouched by later folder operations and containing a removal. The confirmation tests now preserve both replacements after restart.
-- Review also prompted a separate local `git pull --ff-only` with a changed task and link. The worker picked up the new text and date and the service rejected a stale checkbox at the same offset. Revised the benchmark wording to distinguish timing one query from checking all results. Added a dedicated Chat check for the live shelf selection and its original card.
+- Review also prompted a separate local `git pull --ff-only` with a changed task and link. The worker picked up the new text and date and the service rejected a stale checkbox at the same offset. Revised the benchmark wording to distinguish timing one query from checking all results. Chat chose three unread titles from the active shelf including the selected book. Both variants gained independent author sorting and one undo restored title order. A plain JavaScript redraw retained the same actions, blocked passive writes and made one requested edit through the original conversation. The reviewer rechecked both folder cases and the shelf after the fixes.
+- A full run inside an extra bubblewrap namespace denied nested user namespaces. Six CLI fixture journeys could not connect there. Use the VM directly for the service and keep script isolation enabled. With only loopback in that namespace, all 37 local editor, search, task, view, isolation and recovery tests passed. A separate export passed, followed by all four import checks against the read-only fixture in the isolated filesystem. The same VM kernel served both runs.
+- The slower CDP tunnel exposed an unhandled cancellation when a plain custom button opened a source in the same tab. The fixture now handles frame closure and propagates other failures. Documented cancellation in the SDK.
+- LikeC4 validated four source files. A clean export matched the checked-in README byte for byte, including its generated final blank line. Reviewed stored records, assignment receipts and the data model. Build warnings concern the 1.06 MB uncompressed app chunk and client-only directives in Lucide.
+- Final `bk check && npm test && npm run build` passed on 948ad6a with 145 tests and no skips. Catalog checks covered each shared operation and browser command. Tests rejected cross-workspace, expired attempt and passive view writes. Simulated account details were absent from diagnostics, API replies, the transcript and Git history. The installed 0.177.1 CLI used an empty offline home. The live runner rejected a missing opt-in.
+- `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release` passed all 18 checks with Chrome 160 in a separate loopback-only network namespace. A pair of local forwards carried application and CDP traffic, with the service running directly in the Linux VM. This validates the harness and offline assets. Both endpoints still ran within the VM. The two open Plan items require external prerequisites listed in Outcome.
