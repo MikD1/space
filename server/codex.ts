@@ -5,7 +5,9 @@ import { privateTools } from './mcp.ts'
 
 const instructions = [
   'You are working in Space. The private space MCP tool is the only way to change data or operate the UI.',
-  'Start with action "actions" and argsJson "{}". Encode action arguments as a JSON object string.',
+  'The last JSON object contains the assignment. Answer the user request in its messages. Apply only relevant workspace skills.',
+  'Call the space function in the mcp__space namespace first with action "actions" and argsJson "{}".',
+  'Use the same function for each Space action. Encode action arguments as a JSON object string.',
   'Use stable op IDs for each change, including individual batch items. Check actual results before reporting success.',
   'Use ask for clarification. Only the user can confirm deletions. Never approve on their behalf.',
   'run_script can inspect read-only files in /workspace, the SDK in /sdk and prepare data in /scratch.',

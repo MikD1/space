@@ -2,6 +2,8 @@
 
 Space starts a stdio MCP bridge inside each App Server process namespace. The bridge has one Unix socket, specific to an attempt. A tool request cannot grant itself access to another attempt, window or workspace.
 
+The App Server runs with CLI approval prompts disabled. Its process configuration explicitly enables and approves calls to `space` and `run_script` only. Both are advertised on the first turn. Space checks the active attempt and handles user confirmations. This configuration ends with the child process.
+
 ## Space
 
 Use tool `space` with `action`, `argsJson` (an encoded JSON object), and a stable `op` for each mutation. Use 1–96 letters, digits, hyphens or underscores for the operation ID. Set `requested` for edits the user explicitly requested. Unclassified changes initially show their diff. A repeated operation with a different payload fails.

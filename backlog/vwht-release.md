@@ -14,10 +14,11 @@ Prove that a fresh installation can run the five agreed workflows on real files,
 - Use disposable workspaces with realistic notes, conversations, attachments and Git history.
 - Check both the user-visible result and the files that remain after restarting.
 - Keep live account verification explicit. Deliver the local branch for review without publishing it.
+- At the developer's request, use only the current VM for this run. The developer will test a fresh VM separately. Keep the cross-machine procedures available.
 
 ## Outcome
 
-**Open for environment checks.** All five packaged journeys passed locally on Ubuntu 26.04 arm64, Node 26.13.0 and Git 2.53.0. Two folder undo defects were fixed. A controlled driver or isolated App Server fixture supplied the model side.
+All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0 and Git 2.53.0. A controlled driver or isolated App Server fixture supplied the model side for these journeys. Fixed folder undo and private tool execution through the native CLI.
 
 | Journey | Local evidence |
 |---|---|
@@ -27,13 +28,9 @@ Prove that a fresh installation can run the five agreed workflows on real files,
 | Daily tasks | Dropped the reply after commit. One operation moved one due date. Both custom rows and the source reflected it. Undo, Back, filters, scroll and offline reopening passed. |
 | Record decisions | Wrote to the pinned note while browsing, returned from a cited search result, undid selectively and continued after restarting. |
 
-The full project checks and a clean install each passed 145 tests. Independent review identified a parent replacement bug and evidence gaps. Fixes and targeted re-review passed. See the Log for the environment, commands and measurements.
+**Signed-in Codex.** With explicit permission, `SPACE_LIVE_CODEX=1 npm run test:live` passed using ChatGPT and native CLI 0.177.1. The model read a disposable note through the private tool and streamed its random marker. The CLI acknowledged interruption and a fresh connection preserved the stopped assignment. The note was unchanged and history was empty. Script execution and mutations were tested offline.
 
-The available browser and both installations ran in one VM. No external host browser tunnel, second VM or authorization for a signed-in model request was available. Leave this task on its branch. To complete it, follow [release checks](../docs/operations/README.md#release-checks) for the following runs, then repeat the project checks before integration.
-
-- On a dedicated host browser tunnel run `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release`.
-- Transfer the generated fixture from `SPACE_COPY_EXPORT=/tmp/space-transfer-v1 node --test test/release-copy.test.ts`. On the fresh VM use `SPACE_COPY_IMPORT=/tmp/relocated-space-v1 node --test test/release-copy.test.ts`.
-- Only with explicit permission in the signed-in test environment run `SPACE_LIVE_CODEX=1 npm run test:live`. The real CLI passed an offline signed-out thread and private tool probe. Authenticated streaming, model tool use, interrupt and reconnect remain unverified.
+**Coverage boundary.** The service, forwarded browser traffic, clean checkout, relocated copy and full clone ran inside this VM. The [separate host browser](../docs/operations/README.md#host-browser) and [fresh VM transfer](../docs/operations/README.md#fresh-vm-transfer) remain unverified. The developer will handle the fresh VM check.
 
 ---
 
@@ -45,7 +42,7 @@ The available browser and both installations ran in one VM. No external host bro
 
 **Five required journeys**
 
-Exercise the [design scenarios and recovery column](../docs/architecture/design.md#scenarios-that-drive-the-design) in a Linux VM through the forwarded port from a host browser. Use the actual packaged UI, service, worker, disk and Git. Automate the steps and inspect both UI and durable results.
+Exercise the [design scenarios and recovery column](../docs/architecture/design.md#scenarios-that-drive-the-design) through a forwarded port with the service and browser on the current Linux VM for this run. Use the actual packaged UI, service, worker, disk and Git. Automate the steps and inspect both UI and durable results.
 
 | Journey | Required evidence |
 |---|---|
@@ -71,9 +68,9 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - [x] Audit the five prior Outcomes against the release design and reproduce installation in a clean environment.
 - [x] Build reusable fixtures and automate all five user journeys through the production build.
 - [x] Run interruption, recovery, offline, same-VM portability, isolation and full action coverage checks.
-- [ ] Repeat the packaged journeys through the real host port forward and import the generated fixture in a fresh VM.
+- [x] Repeat the journeys with a forwarded browser connection and import the generated fixture at a new path within this VM.
 - [x] Measure representative workloads and check keyboard, layout and multilingual behavior.
-- [ ] Run the separate live check when authorized and record its actual status and rerun instructions.
+- [x] Run the separate authorized live check and record its actual status and rerun instructions.
 - [x] Fix release defects, add regressions and repeat the complete suite against the final build.
 - [x] Verify the runbooks and architecture, complete independent review and record the release evidence.
 
@@ -91,5 +88,8 @@ Exercise the [design scenarios and recovery column](../docs/architecture/design.
 - A full run inside an extra bubblewrap namespace denied nested user namespaces. Six CLI fixture journeys could not connect there. Use the VM directly for the service and keep script isolation enabled. With only loopback in that namespace, all 37 local editor, search, task, view, isolation and recovery tests passed. A separate export passed, followed by all four import checks against the read-only fixture in the isolated filesystem. The same VM kernel served both runs.
 - The slower CDP tunnel exposed an unhandled cancellation when a plain custom button opened a source in the same tab. The fixture now handles frame closure and propagates other failures. Documented cancellation in the SDK.
 - LikeC4 validated four source files. A clean export matched the checked-in README byte for byte, including its generated final blank line. Reviewed stored records, assignment receipts and the data model. Build warnings concern the 1.06 MB uncompressed app chunk and client-only directives in Lucide.
-- Final `bk check && npm test && npm run build` passed on 948ad6a with 145 tests and no skips. Catalog checks covered each shared operation and browser command. Tests rejected cross-workspace, expired attempt and passive view writes. Simulated account details were absent from diagnostics, API replies, the transcript and Git history. The installed 0.177.1 CLI used an empty offline home. The live runner rejected a missing opt-in.
-- `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release` passed all 18 checks with Chrome 160 in a separate loopback-only network namespace. A pair of local forwards carried application and CDP traffic, with the service running directly in the Linux VM. This validates the harness and offline assets. Both endpoints still ran within the VM. The two open Plan items require external prerequisites listed in Outcome.
+- `bk check && npm test && npm run build` passed on 948ad6a with 145 tests and no skips. Catalog checks covered each shared operation and browser command. Tests rejected cross-workspace, expired attempt and passive view writes. Simulated account details were absent from diagnostics, API replies, the transcript and Git history. The installed 0.177.1 CLI used an empty offline home. The live runner rejected a missing opt-in.
+- `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release` passed all 18 checks with Chrome 160 in a separate loopback-only network namespace. A pair of local forwards carried application and CDP traffic, with the service running directly in the Linux VM. This validates the harness and offline assets. Both endpoints still ran within the VM.
+- The developer limited the run to this VM and authorized the signed-in check. Early live turns streamed text without returning the private note marker. A signed-out, local model fixture reproduced the reason. CLI 0.177.1 denied model-initiated MCP calls under its noninteractive policy even though direct calls succeeded.
+- Advertise and authorize only `space` and `run_script` in the private App Server process. Keep the thread read-only, deny CLI approval prompts and require user confirmation in Space for deletions. The CLI version now matters for tool policy as well as transport. The offline regression runs a full turn with the real CLI and no login. Dropping either tool's approval made its assertion fail.
+- After the fix, the separate live check passed the private read, streamed marker, interruption and reconnect. It used a temporary workspace with one generated note. Only the authenticated read was exercised live. See [release checks](../docs/operations/README.md#release-checks) for opt-in requirements.

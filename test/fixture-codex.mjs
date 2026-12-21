@@ -32,6 +32,9 @@ async function rpc(method,params={}) {
 
 async function startTools() {
   const config = process.argv.find(arg => arg.startsWith('mcp_servers.space='))
+  assert.ok(config.includes('omit_tools_from=["deferred","code_mode"]'))
+  assert.ok(config.includes('enabled_tools=["space","run_script"]'))
+  assert.ok(!config.includes('default_tools_approval_mode'))
   const [,command,bridge] = config.match(/command="([^"]+)",args=\["([^"]+)"\]/)
   mcp = spawn(command,[bridge])
   responses = createInterface({input:mcp.stdout})[Symbol.asyncIterator]()
@@ -89,6 +92,7 @@ for await (const line of createInterface({input:process.stdin})) {
     case 'thread/start':
       assert.ok(params.ephemeral && params.sandbox === 'read-only' && params.approvalPolicy === 'never')
       assert.equal(mode,'chatgpt')
+      assert.match(params.developerInstructions,/space function in the mcp__space namespace/)
       reply({thread:{id:threadId,ephemeral:true},modelProvider:'openai',approvalPolicy:'never',
         sandbox:{type:'readOnly',networkAccess:false}})
       break

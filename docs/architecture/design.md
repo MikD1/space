@@ -265,7 +265,7 @@ For a request to process **every file** in a folder, enumerate that folder direc
 - Ask about a decision mentioned in an old conversation using different words. Include both a rejected option and a later decision. Check that Codex cites the deciding message. Remove the decision from the test copy and verify that the answer describes the remaining uncertainty.
 - In the [prototype](../product/mockup.html#overlay), check that `KY` finds `Kyoto` and `fauc` finds `faucet`. Separately test Russian text with U+0451 in a note and U+0435 in the query, then reverse the two. Normalize both query and searchable text, retaining the original for display and source highlighting. SQLite's [default LIKE](https://www.sqlite.org/lang_expr.html#like) only folds ASCII case. [FTS5 trigram](https://sqlite.org/fts5.html#the_trigram_tokenizer) full-text queries need a separate path for terms shorter than three characters.
 - Check a Space edit, an external editor replacing a file, a rename, deletion, undo and a Git pull. Refresh affected note text, links and tasks together. A move across the `.space/` boundary must update search membership. A stale search hit must never authorize editing the wrong line.
-- Compare results before and after rebuilding from Markdown. Verify that a chat hit opens the correct message and that a task hit opens the correct source line. Measure startup time, memory use and search latency during bulk changes with representative notes and conversations. Performance on the target VM remains unmeasured.
+- Compare results before and after rebuilding from Markdown. Verify that a chat hit opens the correct message and that a task hit opens the correct source line. Measure startup time, memory use and search latency during bulk changes with representative notes and conversations. See [measurements on the reference VM](../../backlog/vwht-release.md#log).
 
 ## One Git repository
 
@@ -545,7 +545,7 @@ This decision covers a personal installation in a local VM. Before offering a ho
 
 **Tool transport assumption.** Launch a private [stdio MCP server](https://developers.openai.com/codex/mcp/) with the Codex runtime. The small server forwards calls over a VM-local Unix socket to Space. Bind that connection to one active attempt on the service side. Use separate connections for concurrent assignments. The caller cannot supply an assignment identity or confirm a deletion. Revoke the binding at completion, failure or Stop.
 
-**Verification remaining.** The installed Codex CLI 0.177.1 exposes the App Server command and the required thread and turn parameters in its generated schema. Validate the selected release in the target VM with a signed-in account, streamed responses, tool execution, interruption and reconnect. No live account or paid model call was used for this design.
+**Verification.** On the reference VM, Codex CLI 0.177.1 passed the [signed-in check](../../backlog/vwht-release.md#outcome) for a private note read, streaming, interruption and reconnect. The [offline suite](../operations/README.md#release-checks) also exercises both private tools through a simulated model turn.
 
 ## Background assignments
 

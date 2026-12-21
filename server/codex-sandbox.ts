@@ -11,7 +11,7 @@ export const login = 'Sign in with ChatGPT using codex login --device-auth in th
 const cli = 'Install the native Codex CLI 0.177.1 on PATH in the VM and reconnect.'
 export type Options = {
   // Protocol tests run entirely offline with a disposable login directory.
-  offline?: {home:string, executable?:string, bwrap?:string}
+  offline?: {home:string, executable?:string, bwrap?:string, provider?:string}
 }
 
 const sdk = fileURLToPath(new URL('../sdk', import.meta.url))
@@ -59,7 +59,7 @@ export function appServer(root:string, socket:string, options:Options) {
     if (folder === '/' || inside(folder,'/tmp') || inside(folder,home) || inside(home,folder) ||
         inside(folder,realpathSync(binary)) || inside(folder,homedir())) throw Error()
     const file = lstatSync(auth,{throwIfNoEntry:false})
-    if (file && (!file.isFile() || file.nlink !== 1 || inside(folder,realpathSync(auth)))) throw Error()
+    if (file && (offline?.provider || !file.isFile() || file.nlink !== 1 || inside(folder,realpathSync(auth)))) throw Error()
     const args = [
       ...baseline, ...(offline ? [] : ['--share-net']),
       '--ro-bind','/etc/ssl/certs/ca-certificates.crt','/etc/ssl/certs/ca-certificates.crt',
@@ -69,12 +69,19 @@ export function appServer(root:string, socket:string, options:Options) {
       '--tmpfs','/home','--dir','/home/codex',
       ...(file ? ['--ro-bind',auth,'/home/codex/auth.json'] : []),
       '--setenv','HOME','/home','--setenv','CODEX_HOME','/home/codex','--setenv','PATH','/runtime',
-      '--dir','/space','--chdir','/space','--remount-ro','/',
-      '--','/runtime/codex','app-server','--stdio','--strict-config',
+      '--dir','/space','--chdir','/space',
+      ...(offline?.provider ? ['--ro-bind',offline.provider,'/runtime/provider.mjs'] : []),
+      '--remount-ro','/','--',
+      ...(offline?.provider ? ['/runtime/node','/runtime/provider.mjs'] : []),
+      '/runtime/codex','app-server','--stdio','--strict-config',
       ...disabled.flatMap(key => ['--disable',key]),
       '-c','forced_login_method="chatgpt"','-c','cli_auth_credentials_store="file"',
       '-c','web_search="disabled"','-c','projects."/space".trust_level="trusted"',
-      '-c','mcp_servers.space={command="/runtime/node",args=["/runtime/mcp.mjs"],tool_timeout_sec=3600,required=true}'
+      // Delegate only these two private entry points to the Space service.
+      // It verifies the attempt, isolates scripts and requires user confirmation for deletion.
+      '-c','mcp_servers.space={command="/runtime/node",args=["/runtime/mcp.mjs"],tool_timeout_sec=3600,'+
+        'required=true,omit_tools_from=["deferred","code_mode"],enabled_tools=["space","run_script"],'+
+        'tools={space={approval_mode="approve"},run_script={approval_mode="approve"}}}'
     ]
     return spawn(offline?.bwrap ?? '/usr/bin/bwrap',args,{env:{},stdio:['pipe','pipe','ignore']})
   } catch { throw new Disconnected(isolation) }

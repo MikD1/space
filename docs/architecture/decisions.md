@@ -1,6 +1,6 @@
 # Decisions
 
-These decisions come from the [agreed first-release design](design.md). Its implementation assumptions still need verification on a working service.
+These decisions come from the [agreed first-release design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
 ## 2026-12-21: Serve one local workspace per instance
 
@@ -28,7 +28,7 @@ To resume discussions after a restart or folder move, Space owns [transcripts an
 
 ## 2026-12-21: Separate account access from scripts
 
-The App Server needs a ChatGPT login and a network route. Model-supplied scripts need neither. Run the native CLI with a private configuration and no native shell, and run analysis separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. A CLI upgrade requires another compatibility check.
+The App Server needs a ChatGPT login and a network route. Model-supplied scripts need neither. Run the native CLI with a private configuration and no native shell, and run analysis separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. Authorize only the two [private tools](tools.md) in this process. Space retains ownership of user confirmations. A CLI upgrade requires checking a model turn as well as direct tool calls because the two paths apply different approval rules.
 
 ## 2026-12-21: Commit chat turns and checkpoint streams locally
 
