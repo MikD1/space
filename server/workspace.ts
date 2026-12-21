@@ -78,7 +78,7 @@ export class Workspace {
         let tabs = {targets:[] as string[],active:-1}, warning = this.store.warning
         try { tabs = readTabs(this.store,tree,moveEvents) }
         catch { warning = (warning + ' Cannot restore local tabs.').trim() }
-        return { tree, history: this.history.rows(), warning, tabs, moveEvents, icons: icons(this.store) }
+        return { tree, history: this.history.rows(true), warning, tabs, moveEvents, icons: icons(this.store) }
       }
       case 'sources': return sources(this.store)
       case 'attachment': return attachment(this.store,args.path,args.note)
@@ -97,7 +97,7 @@ export class Workspace {
         return { references: references(this.store,new Set(targets.map(e => e.path)),false) }
       }
       case 'detail': {
-        const row = this.history.rows().find(row => row.id === args.id)
+        const row = this.history.rows(true).find(row => row.id === args.id)
         if (!row) throw Error('Unknown change')
         row.paths.forEach(historicalPath)
         return this.history.detail(args.id)
@@ -131,6 +131,14 @@ export class Workspace {
     const prior = this.history.findOp(op)
     if (prior && prior.hash !== hash) throw Error('Operation ID reused with different arguments')
     if (prior && !prior.members) return { change: prior }
+    // A fresh temporary thread may choose a new operation ID after losing
+    // a reply. Match the exact logical request across attempts as well.
+    const effect = actor.attempt ? digest([action,args,actor.assignment]) : undefined
+    if (effect && !prior && !['undoGroup','redoGroup'].includes(action)) {
+      const completed = this.history.rows(true).find(row =>
+        row.assignment === actor.assignment && row.effect === effect && row.attempt !== actor.attempt)
+      if (completed) return {change:completed}
+    }
     const group = action === 'undoGroup' || action === 'redoGroup'
     const redo = action === 'redo' || action === 'redoGroup'
     const members = group ? prior?.members ?? this.history.members(args.assignment, redo) : undefined
@@ -225,7 +233,7 @@ export class Workspace {
           const token = randomUUID()
           for (const [key, item] of this.pending)
             if (item.expires < Date.now() || item.op === op) this.pending.delete(key)
-          this.pending.set(token, { request, actor, op, fingerprint, expires: Date.now() + 600_000 })
+          this.pending.set(token, { request, actor, op, fingerprint, expires: actor.attempt ? Infinity : Date.now() + 600_000 })
           return { token, targets, references: incoming }
         }
       } else if (approval) throw Error('Deletion targets changed. Please review again.')
@@ -233,6 +241,7 @@ export class Workspace {
         id: randomUUID(), op: currentOp, hash: currentHash, time: new Date().toISOString(),
         implementation:plan.implementation, variants:plan.variants,
         origin: actor.assignment ? 'Codex' : 'You', assignment: actor.assignment,
+        attempt:actor.attempt, effect,
         action: inverse ? (redo ? 'redo' : 'undo') : action, paths: edits.map(e => e.path).filter(path => !transcriptPath(path)),
         dirsBefore: edits.filter(e => e.base === 'dir').map(e => e.path),
         dirsAfter: edits.filter(e => e.data === 'dir').map(e => e.path),

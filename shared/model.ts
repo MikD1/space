@@ -10,6 +10,8 @@ export type Change = {
   action: string
   paths: string[]
   assignment?: string
+  attempt?: string
+  effect?: string
   implementation?: string
   variants?: string[]
   moves?: Move[]

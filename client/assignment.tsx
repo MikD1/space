@@ -48,9 +48,9 @@ export function DeletionPreview({targets,references}:{targets:Entry[],references
 }
 
 export function Progress({app,job,questionShown=false}:Props & {job:Job,questionShown?:boolean}) {
-  const {id,attempt,question,deletion,status,partial} = job
+  const {id,attempt,question,questionId,deletion,status,partial} = job
   const agent = app.agent
-  const [text,write] = useState('')
+  const text = questionId && agent.answers.get(questionId) || ''
   const disabled = !app.link.connected || agent.busy
   const approve = (allow:boolean) => agent.run(() =>
     agent.request({action:'approve',id,attempt,token:deletion!.token,allow}))
@@ -58,12 +58,18 @@ export function Progress({app,job,questionShown=false}:Props & {job:Job,question
     {partial && <Markdown text={partial} app={app}/>}
     {status !== 'done' && <>
       <div role="status">{job.progress || status}</div>
-      {status === 'waiting' && question && <form onSubmit={e => {
+      {status === 'waiting' && question && questionId && <form key={questionId} onSubmit={e => {
         e.preventDefault()
-        if (text.trim()) void agent.run(() => agent.request({action:'answer',id,attempt,text}))
+        if (text.trim()) void agent.run(async () => {
+          await agent.request({action:'answer',id,attempt,questionId,text})
+          agent.answers.delete(questionId)
+        })
       }}>
         {!questionShown && <Markdown text={question} app={app}/>}
-        <input aria-label="Your answer" value={text} placeholder="Your answer" onChange={e => write(e.target.value)}/>
+        <input aria-label="Your answer" value={text} placeholder="Your answer" onChange={e => {
+          agent.answers.set(questionId,e.target.value)
+          app.changed()
+        }}/>
         <button className="action" disabled={disabled || !text.trim()}>Answer</button>
       </form>}
       {status === 'waiting' && deletion && <section aria-label="Confirm deletion">

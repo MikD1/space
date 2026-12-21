@@ -23,7 +23,10 @@ function HistoryList({app}:Props) {
   const agent = app.agent
   return <div className="conversation-list scroll">
     <button className="action" onClick={() => app.showSearch('','Chats')}><Search/>Search chats</button>
-    {!agent.state.chats.length && <p>No conversations yet</p>}
+    {!agent.state.chats.length && !agent.unsent.length && <p>No conversations yet</p>}
+    {agent.unsent.map(([id,draft]) => <button key={id} onClick={() => agent.show(id)}>
+      <MessageSquare/><span className="ellipsis">Draft · {draft.text}</span>
+    </button>)}
     {agent.state.chats.map(chat => {
       const job = attention(agent.chats.filter(j => j.conversation === chat.id))
       return <button key={chat.id} title={chat.title} onClick={() => agent.show(chat.id)}>

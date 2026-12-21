@@ -151,7 +151,7 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await agent({action:'approve',id:'data',attempt:pending.attempt,token:pending.deletion.token,allow:true})
   await approval
   const clarify = use('ask',{question:'Where to file?'})
-  await agent({action:'answer',id:'data',attempt:pending.attempt,text:'On the desk'})
+  await agent({action:'answer',id:'data',attempt:pending.attempt,questionId:(await job('data')).questionId!,text:'On the desk'})
   assert.equal(await clarify,'On the desk')
   const source = Buffer.from('Group')
   app.workspace.execute('save',{path:'Independent.md',base:'absent',text:source.toString()},'prior',{window:'other',assignment:'prior'})
@@ -160,4 +160,73 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   assert.ok('change' in undo)
   await use('redoGroup',{assignment:'second'},'group-forward')
   assert.deepEqual(covered,names)
+})
+
+test('an in-flight open loses authority on manual navigation or Stop',async t => {
+  const control = controller()
+  const {page,file,tab,service} = await windowTest(t,{...files,'Third.md':'# Third','Fourth.md':'# Fourth'}, {},control.driver)
+  let window = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
+  await file('Third').click()
+  await file('Plan').click({modifiers:['Control']})
+  await tab('Plan').waitFor()
+  const {send,agent,job} = helpers(service,()=>window)
+  await send('wait')
+  for (const [i,path] of ['Fourth.md','Projects/Apartment.md'].entries()) {
+    const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>()
+    await page.route('**/api',async route => {
+      const body = route.request().postDataJSON()
+      if (body.action !== 'read' || body.args.path !== path) return route.fallback()
+      started.resolve()
+      await finish.promise
+      await route.fallback()
+    })
+    const {revision} = await control.turn.call({action:'inspect',args:{}}) as State
+    const action = control.turn.call({action:'command',args:{revision,action:'open',args:{path}}})
+    await started.promise
+    if (i===0) {
+      await tab('Third').click()
+      await page.getByRole('heading',{name:'Third'}).waitFor()
+      finish.resolve()
+      assert.match((await action as {error:string}).error,/Window changed/)
+    } else {
+      const rejected = assert.rejects(action,/attempt/)
+      await agent({action:'stop',id:'wait',attempt:(await job('wait')).attempt})
+      await rejected
+      finish.resolve()
+      await page.waitForTimeout(150)
+    }
+    assert.equal(await tab('Third').getAttribute('aria-selected'),'true')
+    assert.equal(await tab('Plan').count(),1)
+  }
+})
+
+test('stopping an unacknowledged pin leaves the original conversation intact',async t => {
+  const control = controller()
+  const {service,page,file,button} = await windowTest(t,files,{},control.driver)
+  let window = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
+  await file('Plan').click()
+  await button('Chat').click()
+  await button('Chat history').click()
+  await button('Trip').click()
+  await page.getByText('Question',{exact:true}).waitFor()
+  const {send,agent,job,chat} = helpers(service,()=>window)
+  await send('waiting')
+  await page.evaluate(() => {
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function(data) {
+      if (typeof data === 'string' && JSON.parse(data).type === 'ack') {
+        document.body.dataset.held = 'true'
+        setTimeout(() => send.call(this,data),300)
+      } else send.call(this,data)
+    }
+  })
+  const {revision} = await control.turn.call({action:'inspect',args:{}}) as State
+  const rejected = assert.rejects(control.turn.call({action:'command',args:{revision,action:'pin',args:{path}}}),/attempt/)
+  await page.locator('body[data-held=true]').waitFor()
+  await agent({action:'stop',id:'waiting',attempt:(await job('waiting')).attempt})
+  await rejected
+  await page.waitForTimeout(350)
+  assert.equal((await chat('c')).pin,undefined)
 })

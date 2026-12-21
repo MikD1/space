@@ -19,9 +19,9 @@ const offset = z.int().nonnegative().optional()
 const privateActions = {
   ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
   transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
-  pin:['Pin an existing note in the original conversation',z.strictObject({path})],
+  pin:['Pin an existing note or pass null to unpin',z.strictObject({path:path.nullable()})],
   enumerate:['Walk every file under a folder with revisions and completion status',
-    z.strictObject({folder:z.string().max(4096),cursor:offset})],
+    z.strictObject({folder:z.string().max(4096),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
   processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
   document:['Read a PDF page (1-based) or UTF-8 original in chunks',z.strictObject({
     path,base:key,page:z.int().positive().optional(),cursor:offset
@@ -39,7 +39,7 @@ function completedOperation(id:string,op:string) {
 function report(error:unknown) {
   const message = error instanceof Error ? error.message : ''
   // Raw process, Git and filesystem diagnostics can include host paths.
-  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder unavailable|Provide a stable op|Operation ID reused)/.test(message))
+  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused)/.test(message))
     return message.slice(0,1200)
   return 'Action rejected. Check permissions, arguments and current state.'
 }
@@ -99,14 +99,14 @@ export function toolServer(workspace:Workspace, execute:Execute,
         case 'transcript': return invocation.chat(privateActions.transcript[1].parse(args).conversation)
         case 'pin': {
           const {path} = privateActions.pin[1].parse(args)
-          checkPath(path)
-          if (!conversation || !/\.md$/i.test(path) || /\.view\.md$/i.test(path) ||
-              !Buffer.isBuffer(workspace.store.read(path))) throw Error('Choose an existing note in Chat.')
+          if (path !== null) checkPath(path)
+          if (!conversation || path !== null && (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) ||
+              !Buffer.isBuffer(workspace.store.read(path)))) throw Error('Choose an existing note in Chat.')
           invocation.pin(path)
           return {path}
         }
         case 'enumerate': {
-          const {folder,cursor=0} = privateActions.enumerate[1].parse(args)
+          const {folder,cursor} = privateActions.enumerate[1].parse(args)
           if (folder) {
             checkPath(folder)
             if (workspace.store.revision(folder) !== 'dir') throw Error('Folder unavailable')
@@ -114,9 +114,13 @@ export function toolServer(workspace:Workspace, execute:Execute,
           const done = new Map(job.processed?.map(row => [row.path,row.rev]))
           const all = workspace.store.tree(true).filter(entry => !entry.dir && allowed(entry.path) &&
             (!folder || within(entry.path,folder)))
-          const items = all.slice(cursor,cursor+200).map(({path,rev}) =>
+          const inventory = createHash('sha256').update(JSON.stringify([attempt,folder,all])).digest('hex')
+          if (cursor && cursor.inventory !== inventory)
+            throw Error('Folder inventory changed. Restart enumeration and check processed revisions.')
+          const at = cursor?.at ?? 0
+          const items = all.slice(at,at+200).map(({path,rev}) =>
             ({path,rev,processed:rev === done.get(path),unreadable:rev === 'unreadable'}))
-          return {items,total:all.length,next:cursor+200<all.length ? cursor+200 : undefined}
+          return {items,total:all.length,next:at+200<all.length ? {at:at+200,inventory} : undefined}
         }
         case 'processed': {
           const record = privateActions.processed[1].parse(args)
@@ -152,7 +156,14 @@ export function toolServer(workspace:Workspace, execute:Execute,
             parsed.args.args.background = true
         }
       }
-      if (!catalog[parsed.action].mutation) return call(parsed.action,parsed.args)
+      if (!catalog[parsed.action].mutation) {
+        try { return await call(parsed.action,parsed.args) }
+        catch (e) {
+          if (parsed.action === 'command' && e instanceof Error && 'state' in e)
+            return {error:e.message,state:e.state}
+          throw e
+        }
+      }
       if (!op) throw Error('Provide a stable op for this change.')
       const operation = completedOperation(id,op)
       let result = await call(parsed.action,parsed.args,operation) as Result

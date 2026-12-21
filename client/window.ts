@@ -83,7 +83,7 @@ export class SpaceWindow {
   constructor() {
     this.link.changed = this.changed
     this.link.reconcile = data => this.reconcile(data)
-    this.link.command = message => this.command(message)
+    this.link.command = (message,guard) => this.command(message,guard)
     this.link.agent = () => void this.agent.refresh()
   }
 
@@ -123,7 +123,7 @@ export class SpaceWindow {
         return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
-      folder:this.folder, conversation:this.agent.browsing ? undefined : this.agent.id,
+      folder:this.folder, savedConversation:!!this.agent.current, conversation:this.agent.browsing ? undefined : this.agent.id,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
       search: this.overlay && {group:this.overlay.group}, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })
@@ -165,15 +165,18 @@ export class SpaceWindow {
     this.changed()
   }
 
-  async resetFilters() {
+  async resetFilters(guard?:()=>void) {
     const page = this.page
     if (!page || page.custom || !viewPath(page.path)) throw Error('Open a saved view first.')
-    await this.loadView(page)
-    if (page.viewError) throw Error(page.viewError)
-    this.setFilters(page.savedView!.filters)
+    const current = {...page}
+    await this.loadView(current)
+    guard?.()
+    if (current.viewError || !current.savedView) throw Error(current.viewError ?? 'Task view changed.')
+    Object.assign(page,current)
+    this.setFilters(current.savedView.filters)
   }
 
-  private async command(command: Command) {
+  private async command(command: Command, guard:()=>void) {
     if (this.dialog || this.confirmation || this.creating || this.choosingView || this.busy) throw new Error('Window busy')
     const {action, args} = command
     switch (action) {
@@ -187,39 +190,43 @@ export class SpaceWindow {
       }
       case 'conversation': {
         const chat = await this.agent.transcript(args.conversation)
+        guard()
         if (args.message && !chat.messages.some(m => m.id === args.message)) throw Error('Message unavailable.')
         return this.agent.show(chat.id,{message:args.message})
       }
-      case 'pin': return this.agent.pinTo(args.path)
-      case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background)
+      case 'pin':
+        // For an existing conversation the service rechecks the attempt
+        // after this acknowledgment, before persisting a new pin.
+        if (!this.agent.current) return this.agent.pinTo(args.path)
+        return
+      case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background,false,guard)
       case 'search': return this.showSearch(args.query,args.group)
-      case 'temporary': return this.openTemporary(args.view,args.newTab)
+      case 'temporary': return this.openTemporary(args.view,args.newTab,guard)
       case 'example': {
         const view = await this.link.call<CustomView>('example',{implementation:args.implementation})
-        return this.openTemporary(view,args.newTab)
+        guard()
+        return this.openTemporary(view,args.newTab,guard)
       }
-      case 'tasks':
-        await this.open(':tasks', args.newTab)
-        if (args.filters) this.setFilters(args.filters)
-        return
+      case 'tasks': return this.open(':tasks',args.newTab,undefined,false,false,false,guard,args.filters)
       case 'filters': return this.setFilters(args.filters)
-      case 'resetFilters': return this.resetFilters()
-      case 'builtInTasks': return this.open(':tasks')
+      case 'resetFilters': return this.resetFilters(guard)
+      case 'builtInTasks': return this.open(':tasks',false,undefined,false,false,false,guard)
       case 'chat': case 'files': return this.panel(action, args.show)
       case 'space': this.space = args.show; this.changed(); return
       case 'setWidth': return this.resize(args.panel, args.width)
-      case 'activate': return this.activate(args.id)
-      case 'close': return this.close(args.id)
+      case 'activate': return this.activate(args.id,guard)
+      case 'close': return this.close(args.id,guard)
       case 'reorder': return this.reorder(args.id, args.before)
-      case 'history': return this.open(':history')
-      case 'back': case 'forward': return this.go(action === 'back' ? -1 : 1)
-      case 'edit': case 'read': return this.mode(action === 'edit')
+      case 'history': return this.open(':history',false,undefined,false,false,false,guard)
+      case 'back': case 'forward': return this.go(action === 'back' ? -1 : 1,guard)
+      case 'edit': case 'read': return this.mode(action === 'edit',guard)
       default: throw Error('Unsupported window action')
     }
   }
 
   panel(name: Panel, show: boolean) {
-    if (show && name === 'chat' && !this.chat && !this.agent.browsing) this.agent.quote(this.agent.draft)
+    if (show && name === 'chat' && !this.chat && !this.agent.browsing && !this.agent.draft.quote)
+      this.agent.quote(this.agent.draft)
     this[name] = show
     if (show && narrow()) this[name === 'files' ? 'chat' : 'files'] = false
     this.changed()
@@ -407,19 +414,26 @@ export class SpaceWindow {
     if (path === ':tasks') { page.settings = {filters: {...defaults}}; return }
     if (path === ':history') return
     if (!notePath(path)) throw Error('Choose a Markdown note.')
-    if (!this.drafts.has(path)) this.drafts.set(path, buffer(await this.link.call<Note>('read', {path})))
+    if (!this.drafts.has(path)) {
+      const note = await this.link.call<Note>('read',{path})
+      if (!this.drafts.has(path)) this.drafts.set(path,buffer(note))
+    }
   }
 
-  async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false, searchMatch = false) {
+  async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false,
+    searchMatch = false, guard?:()=>void, filters?:Filters) {
     if (!background) await this.save()
     const page = location(path, edit, selection)
     page.searchMatch = searchMatch
     await this.load(page)
+    guard?.()
+    if (filters) page.settings = {filters}
     await this.place(page,newTab,background)
   }
 
-  async openTemporary(view:CustomView, newTab = false) {
+  async openTemporary(view:CustomView, newTab = false,guard?:()=>void) {
     await this.save()
+    guard?.()
     this.choosingView = undefined
     const page = location(':temporary')
     page.custom = view
@@ -451,23 +465,26 @@ export class SpaceWindow {
     this.changed()
   }
 
-  async go(delta: number) {
+  async go(delta: number,guard?:()=>void) {
     await this.save()
+    guard?.()
     if (!this.tab?.stack[this.tab.index + delta]) throw Error('No more pages.')
     this.tab.index += delta
     await this.persist()
     this.changed()
   }
 
-  async mode(edit: boolean) {
+  async mode(edit: boolean,guard?:()=>void) {
     if (!this.draft || !this.page) throw Error('Open a note first.')
     if (!edit) await this.save()
+    guard?.()
     this.page.edit = edit
     this.changed()
   }
 
-  async activate(id: string) {
+  async activate(id: string,guard?:()=>void) {
     await this.save()
+    guard?.()
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
     this.active = index
@@ -475,10 +492,11 @@ export class SpaceWindow {
     this.changed()
   }
 
-  async close(id: string) {
+  async close(id: string,guard?:()=>void) {
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
     if (index === this.active || current(this.tabs[index]).path === this.page?.path) await this.save()
+    guard?.()
     this.tabs.splice(index, 1)
     if (index < this.active || this.active === this.tabs.length) this.active--
     await this.persist()
@@ -585,7 +603,7 @@ export class SpaceWindow {
   reverse(row: Row) {
     this.run(async () => {
       await this.save()
-      await this.mutate(row.state === 'Undone' ? 'redo' : 'undo', {id: row.id})
+      await this.mutate(row.state === 'Undone' ? 'redo' : 'undo', {id: row.inverse ?? row.id})
     })
   }
 }

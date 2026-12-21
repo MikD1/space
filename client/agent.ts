@@ -5,6 +5,7 @@ import type { SpaceWindow } from './window.ts'
 type Send = Extract<AgentRequest,{action:'send'}>
 export type Prompt = {
   quote?:Context['quote'], mentions?:Map<string,string>, pending?:Send
+  selection?:[number,number]
 }
 type Draft = Prompt & {text:string,scroll?:number,pin?:string}
 export type Overlay = Prompt & {
@@ -21,6 +22,7 @@ export const attention = (jobs:Job[]) =>
 export class Agent {
   private app:SpaceWindow
   private drafts = new Map<string,Draft>()
+  answers = new Map<string,string>()
   private refreshing = false
   private queued = false
   private generation = 0
@@ -39,6 +41,10 @@ export class Agent {
     return this.drafts.get(this.id)!
   }
   get current() { return this.state.chats.find(c => c.id === this.id) }
+  get unsent() {
+    const ids = new Set(this.state.chats.map(c => c.id))
+    return [...this.drafts].filter(([id,draft]) => draft.text.trim() && !ids.has(id))
+  }
   get pin() { return this.current ? this.current.pin : this.draft.pin }
   get chats() { return this.state.jobs.filter(j => j.conversation) }
   get overlays() { return this.state.jobs.filter(j => !j.conversation) }
@@ -47,7 +53,8 @@ export class Agent {
   // Local drafts and quoted text never enter the window inspection payload.
   quote(prompt:Prompt) {
     const {page,draft} = this.app
-    if (!page?.selection || !draft) return
+    if (!page?.selection || !draft || prompt.selection === page.selection) return
+    prompt.selection = page.selection
     const [from,to] = page.selection.toSorted((a,b) => a-b)
     const text = draft.text.slice(from,to)
     if (text.trim()) prompt.quote = {path:draft.path,text,rev:draft.rev,from,to}
@@ -113,7 +120,7 @@ export class Agent {
     this.state = state
     this.app.changed()
     // A turn can finish before the send acknowledgment reaches the browser.
-    if (request.action !== 'connect') void this.refresh()
+    if (request.action !== 'connect' && request.action !== 'status') void this.refresh()
     return state
   }
 
@@ -167,9 +174,11 @@ export class Agent {
         const state = await this.request({action:'status'})
         if (!state.jobs.some(job => job.id === request.id)) throw e
       }
-      if (!overlay && draft.text.trim() === text) draft.text = ''
-      delete prompt.quote
-      delete prompt.mentions
+      if (text === (overlay ? overlay.query : draft.text).trim()) {
+        if (!overlay) draft.text = ''
+        delete prompt.quote
+        delete prompt.mentions
+      }
       delete prompt.pending
     })
   }

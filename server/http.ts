@@ -53,10 +53,10 @@ type Client = {
   followsIndex?: boolean
   socket?: WebSocket
   state?: WindowState
-  pending?: { id: string, resolve: (value: WindowState) => void, reject: (error: Error) => void }
+  pending?: { id: string, attempt?: string, resolve: (value: WindowState) => void, reject: (error: Error) => void }
 }
 
-async function dispatch(client: Client, request: WindowRequest) {
+async function dispatch(client: Client, request: WindowRequest, attempt?:string) {
   if (client.socket?.readyState !== WebSocket.OPEN || !client.state) throw Error('Window unavailable')
   if (request.action === 'inspect') return client.state
   if (client.pending || client.state.revision !== request.args.revision)
@@ -70,9 +70,13 @@ async function dispatch(client: Client, request: WindowRequest) {
   try {
     return await new Promise<WindowState>((resolve, reject) => {
       timer = setTimeout(() => reject(Error('Command unacknowledged. Inspect the window again.')), 5000)
-      client.pending = { id, resolve, reject }
+      client.pending = { id, attempt, resolve, reject }
       socket.send(JSON.stringify({ type: 'command', id, ...request.args }))
     })
+  } catch (e) {
+    if (!(e instanceof WindowChanged) && socket.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({type:'cancel',id}))
+    throw e
   } finally {
     clearTimeout(timer)
     delete client.pending
@@ -119,16 +123,21 @@ export async function start(root: string, port = 4317, driver?:Driver) {
   const identity = createHash('sha256').update(workspace.store.root).digest('hex')
   const clients = new Map<string, Client>()
   const attempts = new Map<string,{ attempt:string, window:string, used:Set<string> }>()
+  function revoke(assignment:string,attempt:string,window:string) {
+    const pending = clients.get(window)?.pending
+    if (pending?.attempt === attempt) pending.reject(Error('Assignment attempt unavailable'))
+    workspace.revoke(assignment,attempt)
+  }
   function activateAttempt(assignment:string,attempt:string,window:string) {
     if (!assignment || !attempt || !window) throw Error('Missing assignment authority')
     const previous = attempts.get(assignment)
-    if (previous) workspace.revoke(assignment,previous.attempt)
+    if (previous) revoke(assignment,previous.attempt,previous.window)
     const active = {attempt,window,used:new Set<string>()}
     attempts.set(assignment,active)
     return () => {
       if (attempts.get(assignment) !== active) return
       attempts.delete(assignment)
-      workspace.revoke(assignment,attempt)
+      revoke(assignment,attempt,window)
     }
   }
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
@@ -211,13 +220,24 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       const operation = viewOperation(binding)
       authority.used.add(token)
       if (operation.action === 'open')
-        return dispatch(client,{action:'command',args:{...operation,revision:request.revision}})
+        return dispatch(client,{action:'command',args:{...operation,revision:request.revision}},attempt)
       return workspace.execute(operation.action,operation.args,op,{window,assignment,attempt,invocation})
     }
     if (action === 'inspect' || action === 'command') {
       const client = clients.get(window)
       if (!client) throw Error('Window unavailable')
-      return dispatch(client, validate(action, args) as WindowRequest)
+      const request = validate(action,args) as WindowRequest
+      if (request.action === 'command' && request.args.action === 'pin') {
+        const conversation = client.state?.conversation
+        if (!client.state?.chat || typeof conversation !== 'string') throw Error('Open the destination chat first.')
+        const state = await dispatch(client,request,attempt)
+        if (!state.chat || state.conversation !== conversation) throw new WindowChanged('Conversation changed.',state)
+        if (assignment && attempts.get(assignment) !== authority) throw Error('Assignment attempt unavailable')
+        if (state.savedConversation)
+          await assignments.handle(window,{action:'pin',conversation,path:request.args.args.path})
+        return state
+      }
+      return dispatch(client,request,attempt)
     }
     if (action === 'search' || action === 'tasks' || action === 'retryIndex') {
       const client = clients.get(window)

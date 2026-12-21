@@ -74,7 +74,7 @@ export function removeIcons(store: Store, paths: Set<string>) {
 
 type ReferenceHandler = {
   accepts: (source: string) => boolean
-  repair: (source: string, text: string, targets: Map<string,string>) => { text: string, references: string[] }
+  repair: (source: string, text: string, targets: Map<string,string>, versions?:MoveVersions) => { text: string, references: string[] }
 }
 
 // Structured data owns its parser. A handler can rewrite verified source fields
@@ -86,7 +86,7 @@ type MoveVersions = (source: string, target: string) => {previous: string, curre
 // An unresolved link can start resolving when another file moves into its path.
 // Undo leaves that original occurrence alone. Map unchanged destination tokens
 // through later prose edits, so a link added after the move can still follow it.
-function originalDestinations(versions: MoveVersions, path: string, target: string, text: string) {
+export function originalDestinations(versions: MoveVersions, path: string, target: string, text: string) {
   const saved = versions(path,target)
   const originals = new Map<number,string>()
   if (!saved) return originals
@@ -113,7 +113,7 @@ function originalDestinations(versions: MoveVersions, path: string, target: stri
 function rewrite(path: string, text: string, targets: Map<string,string>, existing: Set<string>,
   versions?: MoveVersions) {
   const handler = referenceHandlers.find(handler => handler.accepts(path))
-  if (handler) return handler.repair(path,text,targets)
+  if (handler) return handler.repair(path,text,targets,versions)
   const source = targets.get(path) ?? path
   const references: string[] = []
   const replacements = []

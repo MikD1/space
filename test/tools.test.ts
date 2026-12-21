@@ -48,6 +48,8 @@ test('tool discovery, substitutions, versioned patches and protected paths',asyn
   assert.equal((await chat('a')).pin,path)
   await call('move',{path,to:'Renamed.md',base:app.workspace.store.revision(path)},'rename')
   assert.equal((await chat('a')).pin,'Renamed.md')
+  await call('pin',{path:null})
+  assert.equal((await chat('a')).pin,undefined)
   await assert.rejects(call('command',{revision:1,action:'history',args:{}}),/Window unavailable/)
   assert.equal(app.workspace.history.rows().length,5)
 })
@@ -76,7 +78,11 @@ test('stopped batches, late approvals and lost replies never replay an undone ch
   const outcome = await control.turn.call(first) as {change:Row}
   assert.equal(outcome.change.state,'Undone')
   assert.match(control.turn.prompt,/Undone/)
-  const results = await call('batch',{items:[first,add('Made.md','next'),add('Made.md','duplicate')]}) as {error?:string}[]
+  const fresh = await control.turn.call(add('Made.md','regenerated')) as {change:Row}
+  assert.equal(fresh.change.id,row.id)
+  assert.equal(fresh.change.state,'Undone')
+  assert.equal(app.workspace.store.read('Made.md'),null)
+  const results = await call('batch',{items:[first,add('Another.md','next'),add('Another.md','duplicate')]}) as {error?:string}[]
   assert.equal(results.length,3)
   assert.match(results[2].error!,/Stale revision/)
   assert.equal(app.workspace.store.read('Late.md'),null)
@@ -94,6 +100,8 @@ test('approved patch deletion needs the exact pending token and changes once',as
   const request = {action:'approve' as const,id:'erase',attempt,allow:true}
   await assert.rejects(agent({...request,token:'wrong'}))
   assert.equal(String(app.workspace.store.read(path)),body)
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  t.mock.timers.tick(601000)
   await agent({...request,token:deletion!.token})
   await action
   assert.equal(app.workspace.store.read(path),null)
@@ -160,4 +168,57 @@ test('an implementation patch uses its file revision and records all variants',a
   assert.equal((await call('loadSource',{implementation}) as LoadedSource).js,'draw()')
   await app.execute('local','undo',{id:result.change.id},'back')
   assert.equal((await call('loadSource',{implementation}) as LoadedSource).js,'display()')
+})
+
+test('a Codex reversal has a visible diff, receipt and Retry evidence tied to the original',async t => {
+  const {app,send,job,control,call,agent} = await local(t,{[path]:body})
+  const user = await app.execute('local','save',{path,base:version(body),text:'Changed'},'manual') as {change:Row}
+  await send('back','discussion')
+  const undo = await call('undo',{id:user.change.id},'reverse') as {change:Row}
+  const {attempt,changes} = await job('back')
+  assert.deepEqual(changes,[undo.change.id])
+  const snapshot = await call('snapshot') as {history:Row[]}
+  assert.equal(snapshot.history[0].inverse,user.change.id)
+  assert.equal(snapshot.history[0].state,'Undone')
+  const diff = await call('detail',{id:changes[0]}) as {before:string,after:string}[]
+  assert.equal(diff[0].before,'Changed')
+  assert.equal(diff[0].after,body)
+  await agent({action:'stop',id:'back',attempt})
+  await agent({action:'retry',id:'back',attempt})
+  assert.match(control.turn.prompt,/"op":"reverse"/)
+  await app.execute('local','redo',{id:undo.change.inverse},'manual-redo')
+  assert.equal(String(app.workspace.store.read(path)),'Changed')
+})
+
+test('undo repairs new citations while preserving links that were originally unresolved',async t => {
+  const prior = 'See [[Notes]] and later [[Next]].'
+  const {send,call,app,chat,put} = await local(t,{[path]:body,'.space/chats/read.md':writeTranscript({
+    id:'read',title:'Reading',messages:[{role:'assistant',id:'m',text:prior}]
+  })})
+  await send('move')
+  const result = await call('move',{path,to:'Next.md',base:version(body)},'next') as {change:Row}
+  const moved = await chat('read')
+  moved.messages.push({role:'assistant',id:'late',text:'Later [[Next]].'})
+  put('.space/chats/read.md',writeTranscript(moved))
+  await app.execute('user','undo',{id:result.change.id},'restore')
+  assert.deepEqual((await chat('read')).messages.map(m => m.text),[prior,'Later [[Notes]].'])
+})
+
+test('folder cursors detect changes between pages and preserve processed flags on rescan',async t => {
+  const files = Object.fromEntries(Array.from({length:201},(_,i) => ['Inbox/'+i+'.md','Original']))
+  const {send,call} = await local(t,files)
+  await send('organize')
+  const folder = 'Inbox'
+  type Inventory = {items:{path:string,rev:string,processed:boolean}[],next:unknown}
+  const page = await call('enumerate',{folder}) as Inventory
+  assert.equal(page.items.length,200)
+  const {path,rev} = page.items[0]
+  await call('processed',{path:page.items[1].path,rev})
+  const last = await call('enumerate',{folder,cursor:page.next}) as Inventory
+  assert.equal(last.items.length,1)
+  await call('move',{path,to:'Sorted.md',base:rev},'sort')
+  await assert.rejects(call('enumerate',{folder,cursor:page.next}),/inventory changed/)
+  const fresh = await call('enumerate',{folder}) as Inventory
+  assert.ok(fresh.items.some(item => item.processed))
+  assert.ok(fresh.items.some(item => item.path === last.items[0].path))
 })

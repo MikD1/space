@@ -17,7 +17,7 @@ export const agentRequest = z.discriminatedUnion('action',[
   z.strictObject({action:z.literal('chat'),conversation:key}),
   z.strictObject({action:z.literal('send'),id:key,conversation:key.optional(),text,context}),
   z.strictObject({action:z.literal('pin'),conversation:key,path:path.nullable()}),
-  z.strictObject({action:z.literal('answer'),...identity,text}),
+  z.strictObject({action:z.literal('answer'),...identity,questionId:key,text}),
   z.strictObject({action:z.literal('approve'),...identity,token:key,allow:z.boolean()}),
   z.strictObject({action:z.literal('stop'),...identity}),
   z.strictObject({action:z.literal('retry'),...identity})
@@ -32,9 +32,8 @@ export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
   progress:string,partial:string,time:string,changes:string[],unsolicited:string[],
   processed?:{path:string,rev:string}[]
-  question?:string,deletion?:{token:string,targets:Entry[],references:string[]}
+  question?:string,questionId?:string,deletion?:{token:string,targets:Entry[],references:string[]}
 }
 export type AgentState = {
   connected:boolean,error?:string,chats:{id:string,title:string,pin?:string}[],jobs:Job[]
 }
-

@@ -215,9 +215,10 @@ export class History {
     this.tip = head
   }
 
-  rows() {
+  rows(includeAgentReversals = false) {
     this.refresh()
-    return [...this.records.values()].reverse().filter(row => !row.inverse && !row.hidden)
+    return [...this.records.values()].reverse().filter(row =>
+      !row.hidden && (!row.inverse || includeAgentReversals && row.assignment))
   }
 
   moveEvents() {
@@ -255,7 +256,8 @@ export class History {
   }
 
   detail(id: string) {
-    const row = this.get(id)
+    const row = this.records.get(id)
+    if (!row || row.hidden || row.inverse && !row.assignment) throw Error('Change unavailable')
     return row.paths.map(path => ({
       path, before: display(this.version(row, path, true)), after: display(this.version(row, path, false))
     }))

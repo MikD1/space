@@ -11,9 +11,9 @@ Call `actions` with `{}` to discover the [catalog](../../shared/api.ts). The mod
 | Additional action | Arguments and effect |
 |---|---|
 | ask | `question` pauses the turn for a user answer |
-| pin | `path` sets the note destination in the original conversation |
+| pin | `path` sets the note destination in the original conversation. Pass null to unpin |
 | transcript | `conversation` retrieves messages, IDs, quotes and pin |
-| enumerate | `folder` and optional `cursor` walk the live folder in pages of 200 with revisions and completion flags |
+| enumerate | `folder` and optional `cursor` walk the live folder in pages of 200 with revisions and completion flags. Pass back the complete next cursor. Restart if the inventory changes |
 | processed | `path` and `rev` mark an observed input complete for this assignment |
 | document | `path`, `base`, optional one-based PDF `page` and text `cursor` return up to 16,000 UTF-16 units. Scanned pages may have no extractable text |
 | batch | `items` contains up to 100 operations with `action`, object `args`, and individual `op` and `requested` values. Check every result. An interrupted batch retains completed changes |

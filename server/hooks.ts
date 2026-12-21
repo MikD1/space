@@ -6,7 +6,7 @@ export type Invocation = {
   ask:(question:string)=>Promise<string>,
   confirm:(request:{token:string,targets:import('../shared/model.ts').Entry[],references:string[]})=>Promise<boolean>,
   chat:(id:string)=>Chat,
-  pin:(path:string)=>void
+  pin:(path:string|null)=>void
 }
 export type Hooks = {
   workspace:Workspace, driver:Driver,
@@ -15,4 +15,3 @@ export type Hooks = {
   instructions:()=>string,
   notify:()=>void
 }
-

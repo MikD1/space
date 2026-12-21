@@ -80,7 +80,7 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   assert.equal(waiting.status,'waiting')
   assert.equal(waiting.question,'One list or two?')
   assert.equal((await chat()).messages.at(-1)?.text,waiting.question)
-  await action({action:'answer',id:'inbox',attempt,text:'Keep one list'},'replacement')
+  await action({action:'answer',id:'inbox',attempt,questionId:waiting.questionId!,text:'Keep one list'},'replacement')
   assert.equal(await answer,'Keep one list')
   const items = paths.map((path,i) => {
     const base = workspace.store.revision(path)
@@ -226,7 +226,7 @@ test('overlay input survives disconnect and interrupted Retry without appearing 
   const pending = (await action({action:'status'},'other')).jobs[0]
   assert.equal(pending.question,'Private question')
   const {id,attempt} = pending
-  await action({action:'answer',id,attempt,text:'Private answer'},'other')
+  await action({action:'answer',id,attempt,questionId:pending.questionId!,text:'Private answer'},'other')
   assert.equal(await question,'Private answer')
   first.delta('Private partial')
   const reopened = await restart()
@@ -267,4 +267,21 @@ test('a damaged local stream cannot hide committed receipts or the original tran
   assert.deepEqual(recovered.changes,[change.id])
   assert.deepEqual(recovered.unsolicited,[change.id])
   assert.equal((await chat()).messages[0].text,'Request recover')
+})
+
+test('two consecutive questions reject a delayed answer from a previous prompt in another window',async t => {
+  const {restart,connect,driver,action,job} = await fixture(t)
+  await restart()
+  await connect()
+  await action(send('ask','questions'))
+  const ask = () => driver.turns[0].call({action:'ask',args:{question:'Next destination?'}})
+  const first = ask()
+  const {attempt,questionId} = await job('ask')
+  const reply = {action:'answer' as const,id:'ask',attempt,questionId:questionId!,text:'South'}
+  await action(reply)
+  assert.equal(await first,'South')
+  const second = ask()
+  await assert.rejects(action(reply,'other'),/changed/)
+  await action({...reply,questionId:(await job('ask')).questionId!,text:'North'})
+  assert.equal(await second,'North')
 })

@@ -28,7 +28,8 @@ export class Link {
   changed = () => {}
   agent = () => {}
   reconcile: (snapshot: Snapshot) => Promise<void> = async () => {}
-  command: (message: Command) => Promise<void> = async () => {}
+  private commands = new Set<string>()
+  command: (message: Command, guard:()=>void) => Promise<void> = async () => {}
 
   async connect() {
     this.connected = false
@@ -58,6 +59,7 @@ export class Link {
         }
         if (message.type === 'refresh') void this.refresh()
         if (message.type === 'agent') this.agent()
+        if (message.type === 'cancel') this.commands.delete(message.id)
         if (message.type === 'command') void this.handle(message, socket)
       }
     } catch {
@@ -106,12 +108,17 @@ export class Link {
 
   private async handle(message: Command, socket: WebSocket) {
     let error
-    try {
-      if (!this.connected || socket !== this.socket || message.revision !== this.state.revision) {
+    this.commands.add(message.id)
+    const guard = () => {
+      if (!this.connected || socket !== this.socket || socket.readyState !== WebSocket.OPEN ||
+          !this.commands.has(message.id) || message.revision !== this.state.revision)
         throw new Error('Window changed. Inspect it again.')
-      }
-      await this.command(message)
+    }
+    try {
+      guard()
+      await this.command(message,guard)
     } catch (e) { error = String(e) }
+    finally { this.commands.delete(message.id) }
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({type: 'ack', id: message.id, state: this.state, error}))
     }

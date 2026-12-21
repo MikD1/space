@@ -214,3 +214,49 @@ test('The original conversation shows a hidden assignment, confirmation and grou
   await file('Two').waitFor()
   assert.equal(await file('One').count(),0)
 })
+
+test('Send captures live task filters, survives a lost reply and retries a stopped question once', async t => {
+  const calls:Context[] = []
+  const {page,button,read,service} = await windowTest(t,{'Projects/Kitchen.md':'- [ ] Choose tile'}, {},{
+    async connect() {},
+    async run({call,delta,prompt}) {
+      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      if (calls.length === 1) await call({action:'ask',args:{question:'Include finished items?'}})
+      else delta('Resumed.')
+    }
+  })
+  await button('Search Space').click()
+  await page.getByRole('option',{name:/Open tasks/}).click()
+  await button('Chat').click()
+  await button('Connect Codex').click()
+  const chat = page.getByRole('complementary',{name:'Chat'})
+  const input = chat.getByRole('textbox',{name:'Message Codex'})
+  await input.fill('Which items are on this list?')
+  await page.getByRole('combobox',{name:'Due date'}).selectOption('Any date')
+  await page.getByRole('combobox',{name:'Source'}).selectOption('Projects')
+  let drops = 0
+  await page.route('**/api', async route => {
+    const {action,args} = route.request().postDataJSON()
+    if (action !== 'agent' || args.action !== 'send') return route.fallback()
+    const result = await route.fetch()
+    assert.ok(result.ok())
+    drops++
+    await route.abort()
+  })
+  await input.press('Enter')
+  await chat.getByRole('textbox',{name:'Your answer'}).waitFor()
+  await button('Stop Codex').click()
+  await button('Retry').click()
+  await chat.getByText('Resumed.').waitFor()
+  assert.equal(await input.inputValue(),'')
+  assert.equal(drops,1)
+  assert.equal(calls.length,2)
+  assert.equal(calls[0].path,':tasks')
+  assert.deepEqual(calls[0].filters,{folder:'Projects',date:'Any date',status:'Open',group:'Note'})
+  assert.equal(service.workspace.history.rows().length,0)
+  await button('Search Space').click()
+  await page.getByRole('option',{name:/Install instructions/}).click()
+  await button('Undo').waitFor()
+  assert.ok(read('.space/instructions.md').length > 0)
+  assert.equal(calls.length,2)
+})

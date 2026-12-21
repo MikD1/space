@@ -49,7 +49,7 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('example'), args:example.extend({newTab:z.boolean().optional()}), revision }),
   z.strictObject({ action:z.literal('folder'),args:target,revision }),
   z.strictObject({ action:z.literal('conversation'),args:z.strictObject({conversation:key,message:key.optional()}),revision }),
-  z.strictObject({ action:z.literal('pin'),args:target,revision }),
+  z.strictObject({ action:z.literal('pin'),args:z.strictObject({path:path.nullable()}),revision }),
   z.strictObject({ action: z.literal('back'), args: empty, revision }),
   z.strictObject({ action: z.literal('forward'), args: empty, revision }),
   z.strictObject({ action: z.literal('edit'), args: empty, revision }),

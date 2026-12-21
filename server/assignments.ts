@@ -55,7 +55,7 @@ export class Assignments {
     }
   }
 
-  private refresh(job:Job, changes = this.hooks.workspace.history.rows().filter(row => row.assignment === job.id)) {
+  private refresh(job:Job, changes = this.hooks.workspace.history.rows(true).filter(row => row.assignment === job.id)) {
     // Committed operations may outlive both a lost tool reply and the process.
     // Unknown edits must show their exact details until explicitly classified.
     const expanded = new Set(job.unsolicited)
@@ -66,7 +66,7 @@ export class Assignments {
   }
 
   private state():AgentState {
-    const rows = Map.groupBy(this.hooks.workspace.history.rows(),row => row.assignment)
+    const rows = Map.groupBy(this.hooks.workspace.history.rows(true),row => row.assignment)
     const jobs = [...this.entries.values()].map(({job}) => {
       this.refresh(job,rows.get(job.id) ?? [])
       return structuredClone(job)
@@ -258,7 +258,7 @@ export class Assignments {
     if (run.pending || !fields.deletion && !fields.question?.trim()) throw Error('Invalid input request.')
     const {job} = run.entry
     this.refresh(job)
-    this.files.save(run.entry,{...fields,status:'waiting',progress:'Waiting for input'},
+    this.files.save(run.entry,{...fields,questionId:fields.question ? randomUUID() : undefined,status:'waiting',progress:'Waiting for input'},
       fields.question ? message(job.id,'assistant',fields.question) : undefined)
     run.pending = Promise.withResolvers<string|boolean>()
     this.checkpoint(run)
@@ -269,9 +269,9 @@ export class Assignments {
     const {job} = run.entry
     const pending = run.pending
     if (!pending || job.status !== 'waiting') throw Error('No input is pending.')
-    if (request.action === 'approve' ? request.token !== job.deletion?.token : !job.question)
+    if (request.action === 'approve' ? request.token !== job.deletion?.token : !job.question || job.questionId !== request.questionId)
       throw Error('The pending request changed.')
-    this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,deletion:undefined},
+    this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined,deletion:undefined},
       request.action === 'answer' ? message(job.id,'user',request.text) : undefined)
     run.pending = undefined
     pending.resolve(request.action === 'answer' ? request.text : request.allow)
@@ -290,7 +290,7 @@ export class Assignments {
   }
 
   private finish(entry:Assignment, status:Job['status'], progress:string) {
-    const update = {status,progress,question:undefined,deletion:undefined}
+    const update = {status,progress,question:undefined,questionId:undefined,deletion:undefined}
     try {
       this.refresh(entry.job)
       this.files.save(entry,update)

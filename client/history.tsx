@@ -73,6 +73,11 @@ function Details({app,row}:{app:SpaceWindow,row:Row}) {
 }
 
 export function GroupButtons({app,rows}:{app:SpaceWindow,rows:Row[]}) {
+  // An agent reversal has a receipt of its own. Its control always acts on
+  // the original change and must not enter another assignment's undo group.
+  const mixed = rows.some(row => row.inverse)
+  rows = rows.filter(row => !row.inverse)
+  if (!rows.length) return null
   const assignment = rows[0].assignment
   const applied = rows.filter(r => r.state === 'Applied').length
   const redo = rows.filter(r => r.redoGroup).length
@@ -84,7 +89,7 @@ export function GroupButtons({app,rows}:{app:SpaceWindow,rows:Row[]}) {
     })
   }
   return <>
-    {applied > 0 && <button className="action" disabled={disabled} onClick={() => group('undoGroup')}>Undo all</button>}
+    {applied > 0 && <button className="action" disabled={disabled} onClick={() => group('undoGroup')}>{mixed ? 'Undo '+applied+' edits' : 'Undo all'}</button>}
     {redo > 0 && <button className="action" disabled={disabled} onClick={() => group('redoGroup')}>
       Redo {redo === rows.length ? 'all' : redo}</button>}
   </>

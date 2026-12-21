@@ -8,4 +8,3 @@ export interface Driver {
   connect(root:string):Promise<void>
   run(turn:Turn):Promise<void>
 }
-
