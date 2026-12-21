@@ -73,24 +73,30 @@ async function dispatch(client: Client, request: WindowRequest) {
   }
 }
 
-function connect(client: Client, socket: WebSocket) {
+function connect(client: Client, socket: WebSocket, revoke:(instance:string)=>void) {
+  function replace(state?:WindowState) {
+    const old = client.state?.custom as {instance?:string} | undefined
+    const next = state?.custom as {instance?:string} | undefined
+    if (old?.instance && old.instance !== next?.instance) revoke(old.instance)
+    client.state = state
+  }
   client.socket = socket
   socket.on('error', () => socket.terminate())
   socket.on('close', () => {
     if (client.socket !== socket) return
     client.updated = Date.now()
     delete client.socket
-    delete client.state
+    replace()
     client.pending?.reject(Error('Window disconnected'))
   })
   socket.on('message', data => {
     try {
       const event = clientEvent.parse(JSON.parse(data.toString()))
       if (event.type === 'ack' && client.pending?.id !== event.id) return
-      if (!client.state || client.state.revision <= event.state.revision) client.state = event.state
+      if (!client.state || client.state.revision <= event.state.revision) replace(event.state)
       if (event.type === 'ack') {
-        if (event.error) client.pending?.reject(new WindowChanged(event.error, client.state))
-        else client.pending?.resolve(client.state)
+        if (event.error) client.pending?.reject(new WindowChanged(event.error, client.state!))
+        else client.pending?.resolve(client.state!)
       }
     } catch { socket.close(1008) }
   })
@@ -218,7 +224,8 @@ export async function start(root: string, port = 4317) {
     const params = new URLSearchParams(req.url.slice(8))
     const client = clients.get(params.get('window') ?? '')
     if (!client || client.socket || params.get('session') !== session) return socket.destroy()
-    sockets.handleUpgrade(req, socket, head, ws => connect(client, ws))
+    sockets.handleUpgrade(req, socket, head, ws => connect(client, ws,
+      instance => workspace.revokeInstance(params.get('window')!,instance)))
   })
   workspace.notify = () => {
     for (const ws of sockets.clients) if (ws.readyState === WebSocket.OPEN)

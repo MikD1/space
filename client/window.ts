@@ -30,6 +30,7 @@ export type Page = {
   instance?: string
   lastSource?: Source
   runningVersion?:string
+  movedSource?:string
   viewRevision?: string
   viewError?: string
   searchMatch?: boolean
@@ -280,6 +281,23 @@ export class SpaceWindow {
     }
     for (const t of this.tabs) for (const page of t.stack) {
       page.path = moved(page.path)
+      if (page.custom) {
+        const remap = (value:unknown) => {
+          if (typeof value !== 'string') return value
+          const next = moved(value)
+          if (value !== next) {
+            page.movedSource = id
+            page.runningVersion = undefined
+            page.instance = undefined
+          }
+          return next
+        }
+        for (const options of [page.custom.settings,page.live?.settings]) {
+          if (!options) continue
+          for (const key of ['source','folder']) if (key in options) options[key] = remap(options[key])
+          if (Array.isArray(options.sources)) options.sources = options.sources.map(remap)
+        }
+      }
       if (page.settings?.filters) page.settings.filters.folder = moved(page.settings.filters.folder)
       if (page.savedView) page.savedView.filters.folder = moved(page.savedView.filters.folder)
     }

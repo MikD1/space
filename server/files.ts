@@ -138,8 +138,12 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
 }
 
 function sourceFile(entry: Entry) {
-  return !entry.dir && (referenceHandlers.some(h => h.accepts(entry.path)) ||
+  return !entry.dir && !within(entry.path,'.space/views') && (referenceHandlers.some(h => h.accepts(entry.path)) ||
     allowed(entry.path) && isNote(entry.path))
+}
+
+function brokenVariant(path:string,data:Edit['data']) {
+  return /\.view\.md$/i.test(path) && Buffer.isBuffer(data) && (!isUtf8(data) || data.includes(0))
 }
 
 function readText(data: Edit['data'], path: string) {
@@ -152,7 +156,9 @@ export function references(store: Store, targets: Set<string>, outside = true) {
   for (const entry of tree) {
     const {path} = entry
     if (!sourceFile(entry) || outside && targets.has(path)) continue
-    const text = readText(store.read(path), path)
+    const data = store.read(path)
+    if (brokenVariant(path,data)) continue
+    const text = readText(data, path)
     const result = rewrite(path, text, new Map(), existing)
     if (result.references.some(ref => targets.has(ref))) incoming.push(path)
   }
@@ -190,7 +196,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
     if (!target && !sourceFile(entry)) continue
     let data = store.read(path)
     if (data === null || rev(data) !== entry.rev) throw Error('Stale revision for ' + path)
-    if (sourceFile(entry)) {
+    if (sourceFile(entry) && !brokenVariant(path,data)) {
       let body = path === from && text !== undefined ? text : readText(data, path)
       if (target && isNote(path) && stem(path) !== stem(target)) {
         const heading = firstHeading(body)

@@ -156,7 +156,14 @@ test('active attempt invokes exactly one published operation. Revocation cancels
   assert.equal(row.origin,'Codex')
   assert.equal(row.assignment,'job')
   const deletion = await publish('delete',{path,base:app.workspace.store.revision(path)},2)
-  const {token} = await invoke(deletion) as {token:string}
+  const stale = await invoke(deletion) as {token:string}
+  ws.send(JSON.stringify({type:'state',state:{revision:3}}))
+  const pong = once(ws,'pong')
+  ws.ping()
+  await pong
+  await assert.rejects(app.execute(window,'confirm',{token:stale.token}),/unavailable/)
+  const fresh = await publish('delete',{path,base:app.workspace.store.revision(path)},4)
+  const {token} = await invoke(fresh) as {token:string}
   release()
   await assert.rejects(app.execute(window,'confirm',{token}),/unavailable/)
   await assert.rejects(invoke(deletion),/attempt/)
@@ -190,4 +197,17 @@ test('undo of the sole custom view removes its untouched code after confirmation
   w.commit('redo',{id})
   assert.equal(w.load().html,source.html)
   assert.deepEqual(w.read(a).settings,options)
+})
+
+test('unreadable variants do not disable valid implementations or unrelated moves',t => {
+  const root = folder(t)
+  writeFileSync(join(root,path),body)
+  writeFileSync(join(root,'Bad.view.md'),Buffer.from([255]))
+  writeFileSync(join(root,'Broken.view.md'),'# Broken\n- View: broken\n- Settings: {"sources":"Invalid"}')
+  const workspace = open(root)
+  workspace.save(a,'All')
+  assert.deepEqual(workspace.load().variants,[a])
+  workspace.commit('move',{path,to:'Renamed.md',base:workspace.app.store.revision(path)})
+  assert.equal(workspace.read(a).settings.source,'Renamed.md')
+  assert.deepEqual(workspace.app.store.read('Bad.view.md'),Buffer.from([255]))
 })

@@ -42,6 +42,11 @@ export class Workspace {
       if (item.actor.assignment === assignment && item.actor.attempt === attempt) this.pending.delete(token)
   }
 
+  revokeInstance(window:string, instance:string) {
+    for (const [token,{actor}] of this.pending)
+      if (actor.window === window && actor.invocation?.instance === instance) this.pending.delete(token)
+  }
+
   poll() {
     const warning = this.store.warning
     try {

@@ -122,7 +122,11 @@ export function variants(store:Store,id:string) {
   const paths: string[] = []
   for (const {path,dir} of store.tree()) {
     if (dir || !viewPath(path) || !allowed(path)) continue
-    const text = readText(store,path)
+    const bytes = store.read(path)
+    if (!Buffer.isBuffer(bytes)) continue
+    // An invalid variant must not block other views, but a readable ID
+    // still keeps its implementation alive on first-save undo.
+    const text = bytes.toString()
     if (text.split(/\r?\n/).includes('- View: ' + id)) paths.push(path)
   }
   return paths
@@ -170,12 +174,15 @@ referenceHandlers.push({
   accepts:path => allowed(path) && viewPath(path),
   repair(path,text,targets) {
     let view
-    try { view = parseView(text) } catch { return {text,references:[]} }
+    let refs:string[] = []
+    try {
+      view = parseView(text)
+      if ('settings' in view) refs = references(view.settings)
+    } catch { return {text,references:[]} }
     const to = targets.get(path)
     if (to && viewName(to) !== viewName(path))
       text = text.replace(/^# [^\r\n]*/, () => '# ' + viewName(to))
     if ('settings' in view) {
-      const refs = references(view.settings)
       if (refs.some(p => targets.has(p))) {
         const moved = (p:string) => targets.get(p) ?? p
         text = text.replace(/^- (Source|Folder): ([^\r\n]*)/gm,
