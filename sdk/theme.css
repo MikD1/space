@@ -51,7 +51,7 @@ body { margin: 0 }
 .space-card { padding: 16px; border-radius: 10px; border: 1px solid var(--line); overflow-wrap: anywhere }
 .space-empty { margin: 24px auto; color: var(--subtle); overflow-wrap: anywhere }
 .space-link { text-align: left; justify-content: flex-start; color: var(--blue) }
-.space-image { display: block; max-width: 100%; height: auto; border-radius: 9px }
+.space-image { max-width: 100%; height: auto; border-radius: 9px }
 .space-task { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; font-size: 16px }
 .space-task .space-link { display: inline; padding: 0; min-height: 25px; flex: 1; color: var(--ink) }
 .space-task .space-link:hover { background: transparent; color: var(--blue) }

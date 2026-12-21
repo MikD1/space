@@ -16,10 +16,13 @@ const timestamp = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(E
 const data = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data')!.get!)
 const cancel = Function.prototype.call.bind(Event.prototype.preventDefault)
 const repeat = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'repeat')!.get!)
+const keyModifier = Function.prototype.call.bind(KeyboardEvent.prototype.getModifierState)
+const pointerModifier = Function.prototype.call.bind(MouseEvent.prototype.getModifierState)
 const listeners = new Set<() => void>()
 const pending = new Map<number,{resolve:(value:unknown)=>void, reject:(error:Error)=>void}>()
 let state: ViewState, serial = 0, publication = 0, closed = false
-let input: Event | undefined, keyboard = false, consumedKey = false, consumedAt = -1
+let input: Event | undefined, inputVersion = 0, keyboard = false, consumedKey = false, consumedAt = -1
+let openInTab = false
 
 // CSP covers fetch, sockets and subresources. Disable peer connections, which
 // can initiate traffic outside those browser request paths.
@@ -35,12 +38,15 @@ for (const type of ['click','keydown','drop']) {
     keyboard = type === 'keydown'
     if (keyboard) consumedKey = repeat(event)
     if (type === 'drop') consumedKey = false
+    inputVersion = publication
+    const modifier = keyboard ? keyModifier : pointerModifier
+    openInTab = modifier(event,'Control') || modifier(event,'Meta')
     // A label can also forward the same trusted click to its input.
     input = consumedKey || timestamp(event) === consumedAt ? undefined : event
   },true)
 }
 
-function call(type: 'query'|'publish'|'invoke', name: string, value?: unknown) {
+function call(type: 'query'|'publish'|'invoke', name: string, value?: unknown, newTab = false) {
   return new NativePromise<unknown>((resolve,reject) => {
     if (closed) throw new NativeError('The view was closed.')
     if (typeof name !== 'string') throw new NativeError('Expected an action name.')
@@ -48,7 +54,7 @@ function call(type: 'query'|'publish'|'invoke', name: string, value?: unknown) {
     const id = ++serial
     if (type === 'publish') publication = id
     pending.set(id,{resolve,reject})
-    send({type,id,name,payload,publication})
+    send({type,id,name,payload,publication,newTab})
   })
 }
 
@@ -64,11 +70,39 @@ async function invoke(event: Event, name: string) {
     consumedKey = true
     cancel(event)
   }
-  return call('invoke',name)
+  reportScroll()
+  if (inputVersion !== publication) throw new NativeError('The view changed during input.')
+  return call('invoke',name,undefined,openInTab)
 }
 
-function start(source: Source, initial: ViewState) {
+function reportScroll() {
+  send({type:'scroll',y:window.scrollY})
+}
+
+function trackScroll(top: number) {
+  window.addEventListener('scroll',reportScroll,{passive:true})
+  if (!top) return
+  // Async views can grow over multiple renders. Stop restoring as soon as the
+  // previous position is reachable or the user takes over.
+  const controls = new AbortController()
+  const observer = new ResizeObserver(() => {
+    window.scrollTo({top,behavior:'instant'})
+    if (Math.abs(window.scrollY - top) < 1) stop()
+  })
+  function stop() {
+    observer.disconnect()
+    controls.abort()
+  }
+  for (const type of ['pointerdown','wheel','touchstart','keydown'])
+    window.addEventListener(type,stop,{signal:controls.signal,capture:true,passive:true})
+  observer.observe(document.documentElement)
+  observer.observe(document.body)
+}
+
+function start(source: Source, initial: ViewState, scroll: number) {
   state = initial
+  trackScroll(scroll)
+  let actionsVersion = 0
   const style = document.createElement('style')
   style.textContent = css + '\n' + source.css
   document.head.append(style)
@@ -82,6 +116,7 @@ function start(source: Source, initial: ViewState) {
     get filters() { return state.filters },
     query: (name:string, args:object = {}) => call('query',name,args),
     async publish(update:Partial<ViewState>) {
+      if (update.actions) actionsVersion++
       state = await call('publish','',update) as ViewState
     },
     invoke,
@@ -90,7 +125,8 @@ function start(source: Source, initial: ViewState) {
       return () => listeners.delete(callback)
     }
   }
-  Object.defineProperty(window,'Space',{value:Object.freeze(Object.assign(api,{ui:createUI(api)}))})
+  const ui = createUI(api,() => actionsVersion)
+  Object.defineProperty(window,'Space',{value:Object.freeze(Object.assign(api,{ui}))})
   document.body.innerHTML = source.html
   const script = document.createElement('script')
   script.textContent = source.js
@@ -122,7 +158,7 @@ channel.port1.onmessage = event => {
   later(() => {
     if (closed) return
     switch (message.type) {
-      case 'start': return start(message.source,message.state)
+      case 'start': return start(message.source,message.state,message.scroll)
       case 'close': return close()
       case 'refresh':
         for (const callback of listeners) callback()

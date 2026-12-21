@@ -1,7 +1,7 @@
 const {ui} = Space
 const overview = document.querySelector('#overview')
 let folder = Space.settings.folder ?? 'Projects'
-let cursor = 0
+let cursor = Space.filters?.cursor ?? 0
 
 function showError(error) {
   document.querySelector('[role=alert]').textContent = error.message || String(error)
@@ -81,7 +81,7 @@ async function render(current) {
     if (next !== undefined) footer.append(ui.button('Next tasks', () => { cursor = next; refresh() }))
     content.append(footer)
   }
-  await actions.publish({settings: {folder}, filters})
+  await actions.publish({settings: {folder}, filters:{...filters, cursor}})
   if (current !== generation) return
   const focusSource = document.activeElement.getAttribute('aria-label') === 'Source'
   overview.replaceChildren(content)

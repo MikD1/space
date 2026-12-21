@@ -1,0 +1,167 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import type { FrameLocator, Page } from 'playwright'
+import { windowTest } from './browser.ts'
+
+const narrow = {viewport:{width:320,height:680}, timezoneId:'UTC'}
+async function open(page: Page, title: string) {
+  await page.getByRole('button', {name:'Search Space', exact:true}).click()
+  await page.getByRole('option', {name:title}).click()
+  return page.frameLocator('iframe[title="Custom view"]')
+}
+
+async function fits(frame: FrameLocator) {
+  const size = await frame.locator('html').evaluate(node => [node.scrollWidth, node.clientWidth])
+  assert.equal(size[0], size[1], 'View must fit the frame without horizontal scrolling')
+  assert.equal(await frame.getByRole('alert', {includeHidden:true}).textContent(), '')
+}
+
+test('book covers and filters work from the keyboard, including with a missing default source', async t => {
+  const {page, read} = await windowTest(t, {
+    'Other.md':'# Books\n- [ ] Zen — Aiko\n- [x] Artemis — Zoe\n- [ ] A very long book title — Yuki'
+  }, narrow)
+  const frame = await open(page, 'Bookshelf')
+  await frame.getByText(/Choose a source note/).waitFor()
+  await fits(frame)
+  await frame.getByLabel('Source').selectOption('Other.md')
+  const covers = frame.getByRole('article')
+  await covers.nth(2).waitFor()
+  assert.deepEqual(await covers.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))),
+    ['A very long book title','Artemis','Zen'])
+  await fits(frame)
+  const filter = frame.getByLabel('Filter')
+  await filter.press('ArrowDown')
+  await frame.getByText('2 books', {exact:true}).waitFor()
+  assert.equal(await filter.inputValue(), 'Unread')
+  assert.ok(await filter.evaluate(select => document.activeElement === select))
+  const zen = frame.getByRole('button',{name:'Select Zen'})
+  await zen.press('Enter')
+  assert.equal(await zen.getAttribute('aria-pressed'),'true')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await frame.getByText('1 book', {exact:true}).waitFor()
+  assert.match(read('Other.md'), /- \[x\] Zen — Aiko/)
+})
+
+test('task rows bind keyboard actions, dates and project groups to the original note', async t => {
+  const task = 'A-long-task-without-a-convenient-word-break'
+  const {page, read} = await windowTest(t, {'Root.md': '- [ ] ' + task}, narrow)
+  const frame = await open(page, 'Task overview')
+  await frame.getByText(/No open tasks/).waitFor()
+  await fits(frame)
+  await frame.getByLabel('Source').selectOption('')
+  const complete = frame.getByRole('checkbox', {name:'Complete ' + task})
+  await complete.nth(1).waitFor()
+  assert.equal(await complete.count(), 2)
+  await fits(frame)
+  const dates = frame.getByRole('button', {name:'Set due date'})
+  await dates.first().press('Enter')
+  const dialog = frame.getByRole('dialog')
+  await dialog.getByLabel('Due date').fill('2026-12-31')
+  await dialog.getByRole('button', {name:'Apply date'}).click()
+  const postpone = frame.getByRole('button', {name:'Postpone one day'})
+  await postpone.nth(1).waitFor()
+  assert.equal(read('Root.md'), '- [ ] ' + task + ' 📅 2026-12-31')
+  await postpone.nth(1).press('Enter')
+  await frame.locator('[title="2027-01-01"]').nth(1).waitFor()
+  assert.equal(read('Root.md'), '- [ ] ' + task + ' 📅 2027-01-01')
+  await complete.first().press('Space')
+  await frame.getByText(/No open tasks/).waitFor()
+  assert.equal(read('Root.md'), '- [x] ' + task + ' 📅 2027-01-01')
+})
+
+test('one completion and undo update both groups, saved project overview follows later edits', async t => {
+  const path = 'Projects/Apartment.md'
+  const note = '- [ ] Choose a faucet 📅 2026-12-21\n- [ ] Order samples 📅 2026-12-23\n- [ ] Budget'
+  const {page, read, button, put, service} = await windowTest(t, {[path]:note, 'Other.md':'- [ ] Elsewhere'}, narrow)
+  await page.clock.setFixedTime(new Date('2026-12-21T11:00:00Z'))
+  const frame = await open(page, 'Task overview')
+  const faucet = frame.getByRole('checkbox', {name:'Complete Choose a faucet'})
+  await faucet.nth(1).waitFor()
+  await button('Save view').click()
+  const modal = page.getByRole('dialog',{name:'Save view'})
+  await modal.getByLabel('Folder').selectOption('Projects')
+  await modal.getByRole('button',{name:'Save view'}).click()
+  await modal.waitFor({state:'detached'})
+  await faucet.nth(1).waitFor()
+  assert.match(read('Projects/@1. Open.view.md'), /- Folder: Projects/)
+  assert.equal(await frame.getByText('Elsewhere').count(),0)
+  assert.deepEqual(await frame.locator('h2').allTextContents(), ['Today1','Later this week1','Other times1','By project'])
+  await faucet.nth(1).click()
+  await faucet.first().waitFor({state:'detached'})
+  assert.equal(read(path), note.replace('[ ]','[x]'))
+  assert.equal(service.workspace.history.rows().filter(row => row.action === 'task').length,1)
+  await button('Undo').click()
+  await faucet.nth(1).waitFor()
+  assert.equal(read(path), note)
+  put(path, note + '\n- [ ] Order a sink')
+  await page.reload()
+  await frame.getByRole('checkbox',{name:'Complete Order a sink'}).nth(1).waitFor()
+  await frame.getByRole('button',{name:'Order a sink'}).first().press('Enter')
+  await page.locator('.source-hit').filter({hasText:'Order a sink'}).waitFor()
+  await button('Back').click()
+  await faucet.nth(1).waitFor()
+})
+
+test('icon buttons and a referenced image work in a custom card', async t => {
+  const {page,file} = await windowTest(t, {
+    'Photos.md':'# Photos\n![Photo](one.gif)',
+    'one.gif':Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'),
+    'Gallery.view.md':'# Gallery\n\n- View: gallery\n- Source: Photos.md',
+    '.space/views/gallery/index.html':'<main></main>',
+    '.space/views/gallery/styles.css':'',
+    '.space/views/gallery/api.md':'# Space view\n\n- API: 1',
+    '.space/views/gallery/view.js':`
+      const {ui} = Space
+      ui.imagePreview(Space.settings.source, 'one.gif', 'A photo').then(img => {
+        const hide = ui.iconButton('close', 'Hide photo', () => img.hidden = true)
+        document.querySelector('main').append(ui.card(img, hide))
+      })`
+  })
+  await file('Gallery').click()
+  const frame = page.frameLocator('iframe')
+  const image = frame.getByRole('img',{name:'A photo'})
+  await image.waitFor()
+  assert.equal(await image.evaluate(async node => {
+    const img = node as HTMLImageElement
+    await img.decode()
+    return img.naturalWidth
+  }),1)
+  const hide = frame.getByRole('button',{name:'Hide photo'})
+  assert.equal(await hide.getAttribute('title'),'Hide photo')
+  await hide.press('Enter')
+  await image.waitFor({state:'hidden'})
+})
+
+test('a still-visible listener cannot use a later publication of the same name', async t => {
+  const {page, file, read, service} = await windowTest(t, {
+    'Changes.view.md':'# Changes\n\n- View: changes',
+    '.space/views/changes/index.html':'<main></main><output></output>',
+    '.space/views/changes/styles.css':'',
+    '.space/views/changes/api.md':'# Space view\n\n- API: 1',
+    '.space/views/changes/view.js':`
+      const {ui} = Space
+      const status = document.querySelector('output')
+      async function render(path) {
+        const actions = ui.controls(error => status.textContent = error.message)
+        const label = 'Create ' + path
+        const invoke = actions.bind({
+          name: 'create', description: label, action:'save', args:{path, base:'absent', text:label}
+        })
+        await actions.publish()
+        document.querySelector('main').append(ui.button(label, invoke))
+      }
+      render('A.md').then(() => render('B.md'))`
+  })
+  await file('Changes').click()
+  const frame = page.frameLocator('iframe')
+  const latest = frame.getByRole('button',{name:'Create B.md'})
+  await latest.waitFor()
+  await frame.getByRole('button',{name:'Create A.md'}).click()
+  await frame.getByText(/These controls have changed/).waitFor()
+  assert.equal(service.workspace.history.rows().length,0)
+  await latest.click()
+  await file('B').waitFor()
+  assert.equal(read('B.md'),'Create B.md')
+  assert.equal(service.workspace.history.rows().length,1)
+})

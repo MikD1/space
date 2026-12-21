@@ -266,3 +266,25 @@ test('a custom list retains its page and position when opening a source here or 
   await button('Back').click()
   await check()
 })
+
+test('large custom selections across tabs retain a connected active catalog',async t => {
+  const {service,page,file} = await windowTest(t,{
+    'One.view.md':'# One\n- View: large\n',
+    'Two.view.md':'# Two\n- View: large\n',
+    '.space/views/large/api.md':'- API: 1\n',
+    '.space/views/large/index.html':'<p>Loading</p>',
+    '.space/views/large/styles.css':'',
+    '.space/views/large/view.js':"Space.publish({selection:'X'.repeat(775000)}).then(()=>document.querySelector('p').textContent='Ready')"
+  })
+  let id = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) id = req.postDataJSON().window })
+  await file('One').click()
+  await frame(page).getByText('Ready').waitFor()
+  await file('Two').click({modifiers:['Control']})
+  await page.locator('[role=tab][aria-selected=true]').filter({hasText:'Two'}).waitFor()
+  await frame(page).getByText('Ready').waitFor()
+  const state = await service.execute(id,'inspect',{}) as {custom:{selection:string},tabs:{view:{truncated?:boolean}}[]}
+  assert.equal(state.custom.selection.length,775000)
+  assert.equal(state.tabs.length,2)
+  assert.ok(state.tabs.every(t => t.view.truncated))
+})

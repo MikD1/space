@@ -1,6 +1,6 @@
 import { taskControls, type TaskItem } from './task.ts'
+import type { Binding, ViewState } from '../shared/bridge.ts'
 
-import type { Binding as Declaration, ViewState } from "../shared/bridge.ts"
 type Bridge = {
   invoke(event: Event, name: string): Promise<unknown>
   publish(state: Partial<ViewState>): Promise<unknown>
@@ -13,7 +13,7 @@ type Preview = {base64: string, mime: string}
 
 // DOM controls are optional. The only connection to the host is the same public
 // API available to hand-written components.
-export function createUI(Space: Bridge) {
+export function createUI(Space: Bridge, actionsVersion: () => number) {
   function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string, ...content: Child[]) {
     const node = document.createElement(tag)
     node.className = 'space-' + name
@@ -114,16 +114,34 @@ export function createUI(Space: Bridge) {
   // Create one registry per render. Repeated rows may share a declaration,
   // but a different operation must always have its own name.
   function controls(onError: (error: unknown) => void) {
-    const actions = new Map<string, Declaration>()
-    const publish = (state: object = {}) => Space.publish({...state, actions: [...actions.values()]})
+    const actions = new Map<string, Binding>()
+    let published: number | undefined
+    const stale = () => Error('These controls have changed. Use the refreshed view.')
 
-    function bind(declaration: Declaration) {
-      const previous = actions.get(declaration.name)
-      if (previous && JSON.stringify(previous) !== JSON.stringify(declaration)) {
-        throw Error('Conflicting action name ' + declaration.name)
+    async function publish(state: Partial<ViewState> = {}) {
+      // Revoke the previous render before waiting for a host reply. A dialog
+      // belonging to that render must not be able to publish over its successor.
+      if (published !== undefined && published !== actionsVersion()) throw stale()
+      const request = Space.publish({...state, actions: [...actions.values()]})
+      published = actionsVersion()
+      await request
+    }
+
+    function bind(declaration: Binding) {
+      const {name} = declaration
+      const signature = JSON.stringify(declaration)
+      const previous = actions.get(name)
+      if (previous && JSON.stringify(previous) !== signature) {
+        throw Error('Conflicting action name ' + name)
       }
-      actions.set(declaration.name, declaration)
-      return (event: Event) => Space.invoke(event, declaration.name).catch(onError)
+      actions.set(name, JSON.parse(signature))
+      return (event: Event) => {
+        if (published !== actionsVersion() || JSON.stringify(actions.get(name)) !== signature) {
+          onError(stale())
+          return
+        }
+        return Space.invoke(event, name).catch(onError)
+      }
     }
 
     function noteLink(name: string, path: string, label: string, selection?: [number, number]) {
@@ -165,9 +183,12 @@ export function createUI(Space: Bridge) {
       async function prepare() {
         apply.disabled = true
         const value = date.value
-        if (!date.validity.valid || value === due) return
-        const name = 'date-' + value
-        const commit = edit(name, 'Set date to ' + value + ' for ' + text, {due: value})
+        const previous = actions.delete(id + '.date')
+        if (!date.validity.valid || value === due) {
+          if (previous) await publish()
+          return
+        }
+        const commit = edit('date', 'Set date to ' + value + ' for ' + text, {due: value})
         await publish()
         if (value === date.value && dialog.open) {
           submit = commit
@@ -175,6 +196,9 @@ export function createUI(Space: Bridge) {
         }
       }
       date.addEventListener('input', () => { void prepare().catch(onError) })
+      dialog.addEventListener('close', () => {
+        if (dialog.isConnected && actions.delete(id + '.date')) void publish().catch(onError)
+      })
       dialog.append(date, apply)
       if (due) {
         const remove = edit('clear', 'Remove date from ' + text, {due: null})

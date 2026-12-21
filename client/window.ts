@@ -95,15 +95,28 @@ export class SpaceWindow {
 
   changed = () => {
     this.version++
+    // Reserve room on the socket for the active view's full action catalog.
+    // Inactive tabs can own independent, near-limit states.
+    let budget = 512 * 1024
+    const encoder = new TextEncoder()
+    const active = this.page
+    const visible = active?.instance && active.live && {
+      instance:active.instance, implementation:active.custom?.implementation, ...active.live
+    }
+    const custom = visible && encoder.encode(JSON.stringify(visible)).length <= 1100 * 1024 ? visible : undefined
     this.link.publish({
-      custom: this.page?.instance && this.page.live ? {
-        instance:this.page.instance, implementation:this.page.custom?.implementation, ...this.page.live
-      } : undefined,
+      custom,
       tabs: this.tabs.map(t => {
         const {path, edit, selection, settings, custom, live} = current(t)
-        return {id: t.id, path, edit, selection, settings,
-          view: custom && {name:custom.name,implementation:custom.implementation,
-            settings:live?.settings ?? custom.settings, filters:live?.filters, selection:live?.selection}, rev: this.drafts.get(path)?.rev}
+        let view:object | undefined
+        if (custom) {
+          const label = {name:custom.name,implementation:custom.implementation}
+          const detail = {...label,settings:live?.settings ?? custom.settings,filters:live?.filters,selection:live?.selection}
+          const bytes = encoder.encode(JSON.stringify(detail)).length
+          view = bytes > budget ? {...label,truncated:true} : detail
+          if (bytes <= budget) budget -= bytes
+        }
+        return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,

@@ -9,7 +9,7 @@ const settings = {
   sort: sortOptions.includes(Space.settings.sort) ? Space.settings.sort : 'Title'
 }
 let selection = Space.selection
-let page = 0
+let page = Space.filters?.page ?? 0
 
 function showError(error) {
   alert.textContent = error.message || String(error)
@@ -107,7 +107,7 @@ async function render(current) {
   const empty = !exists ? 'Choose a source note or create ' + source + ' with a list like “- [ ] Title — Author”.' :
     filter === 'Unread' ? 'No unread books. Choose All to see the rest.' :
     'Add a line like “- [ ] Title — Author” to ' + source + '.'
-  await actions.publish({settings, selection, filters:{source, filter, sort}})
+  await actions.publish({settings, selection, filters:{source, filter, sort, page}})
   if (current !== generation) return
   const focus = document.activeElement.getAttribute('aria-label')
   shelf.replaceChildren(header, summary, books.length ? grid : ui.empty(empty), footer)

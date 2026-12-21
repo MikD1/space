@@ -106,16 +106,16 @@ function Instance({app,page,version}:Props & {version:string}) {
       if (api !== 1) throw Error('Unsupported Space API version. Expected 1.')
       page.lastSource = {api,html,css,js}
       session.current = connectFrame(frame,page.lastSource,page.live!,{
-        current, failed,
+        current, failed, initialScroll:page.scroll, scroll(y) {page.scroll = y},
         publish(state) {page.live = state; app.changed()},
         query:(action,args) => app.link.call(action,args),
-        perform(action,args,alive) {
+        perform(action,args,alive,newTab) {
           return new Promise((resolve,reject) => {
             app.run(async () => {
               try {
                 if (!alive() || !app.link.connected) throw Error('View is no longer available.')
                 if (action === 'open') {
-                  await app.open(args.path,false,'selection' in args ? args.selection : undefined)
+                  await app.open(args.path,newTab,'selection' in args ? args.selection : undefined)
                   return resolve(true)
                 }
                 const row = await app.mutate(action,args,undefined,alive)
@@ -141,7 +141,7 @@ export function CustomPane({app,page}:Props) {
   if (page.viewError || !page.custom) return <Recovery app={app} page={page} message={page.viewError ?? 'Invalid settings'}/>
   const temporary = page.path === ':temporary'
   const root = '.space/views/' + page.custom.implementation + '/'
-  const version = temporary && page.custom.source && page.runningVersion || JSON.stringify([root,page.viewRevision, page.custom.source ? 'inline' :
+  const version = temporary && page.custom.source && page.runningVersion || JSON.stringify([root,page.movedSource,page.viewRevision, page.custom.source ? 'inline' :
     app.data.tree.filter(f => f.path.startsWith(root)).map(f => [f.path,f.rev])])
   return <>
     <div className="view-bar">

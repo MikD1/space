@@ -4,9 +4,12 @@ import type { Source } from '../shared/views.ts'
 
 type Host = {
   current: () => boolean
+  initialScroll?: number
+  scroll?: (y:number) => void
   publish: (state: ViewState) => void
   query: (action: string, args: object) => Promise<unknown>
-  perform: (action: Binding['action'], args: ReturnType<typeof viewOperation>['args'], alive: () => boolean) => Promise<unknown>
+  perform: (action: Binding['action'], args: ReturnType<typeof viewOperation>['args'],
+    alive: () => boolean, newTab: boolean) => Promise<unknown>
   failed: (message: string) => void
 }
 
@@ -27,10 +30,12 @@ function query(host: Host, name: string, args: unknown) {
 
 const used = new WeakSet<HTMLIFrameElement>()
 const limit = 1024 * 1024
+const oversized = (value:string) => value.length > limit || new TextEncoder().encode(value).length > limit
 
 export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: ViewState, host: Host) {
   if (used.has(frame)) throw Error('A replacement view needs a new frame.')
   let state = {...initial, actions:[] as Binding[]}
+  if (oversized(JSON.stringify(state))) throw Error('View state is too large.')
   let bindings = new Map<string,ReturnType<typeof viewOperation>>()
   let closed = false, loaded = false, latest = 0, version = 0
   let channel: MessagePort | undefined
@@ -63,7 +68,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Error('Expected view state.')
     const next = viewState.safeParse({...state,...patch})
     if (!next.success) throw Error('Invalid view state or action declarations.')
-    if (JSON.stringify(next.data).length > limit) throw Error('View state is too large.')
+    if (oversized(JSON.stringify(next.data))) throw Error('View state is too large.')
     const operations = new Map(next.data.actions.map(item => [item.name,viewOperation(item)]))
     state = next.data
     bindings = operations
@@ -74,8 +79,9 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
 
   async function receive(event: MessageEvent) {
     if (!alive()) return close()
-    const {type,id,name,payload,publication} = event.data
+    const {type,id,name,payload,publication,newTab,y} = event.data
     if (type === 'ready') return clearTimeout(timeout)
+    if (type === 'scroll' && Number.isFinite(y)) return host.scroll?.(Math.max(0,y))
     if (type === 'failed') return fail(String(payload).slice(0,512))
     if (type === 'close') return fail('The view disconnected.')
     if (!Number.isSafeInteger(id) || id <= latest) return
@@ -85,9 +91,9 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
       if (type === 'invoke') {
         const operation = bindings.get(name)
         if (publication !== version || !operation) throw Error('View action unavailable. Refresh the view.')
-        result = await host.perform(operation.action,operation.args,alive)
+        result = await host.perform(operation.action,operation.args,alive,operation.action === 'open' && newTab === true)
       } else {
-        if (typeof payload !== 'string' || payload.length > limit) throw Error('Invalid or oversized view request.')
+        if (typeof payload !== 'string' || oversized(payload)) throw Error('Invalid or oversized view request.')
         if (type === 'query') result = await query(host,name,JSON.parse(payload))
         else if (type === 'publish') result = publish(id,JSON.parse(payload))
         else throw Error('Unsupported view request.')
@@ -106,7 +112,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
     window.removeEventListener('message',connect)
     channel = event.ports[0]
     channel.onmessage = receive
-    channel.postMessage({type:'start',source,state})
+    channel.postMessage({type:'start',source,state,scroll:host.initialScroll})
   }
   window.addEventListener('message',connect)
   frame.addEventListener('load',load)
