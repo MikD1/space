@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import test from 'node:test'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import test, { type TestContext } from 'node:test'
 import type { Page } from 'playwright'
 import { rev } from '../server/store.ts'
 import { readTranscript } from '../shared/search.ts'
 import { fixture } from './fixture.ts'
 import { releaseTest } from './release.ts'
 
-const git = (root:string,...args:string[]) => execFileSync('git',['-C',root,...args],{encoding:'utf8'}).trim()
+const git = (root:string,...args:string[]) => execFileSync('git',['-C',root,'-c','core.hooksPath=/dev/null',
+  '-c','core.fsmonitor=false','-c','protocol.allow=never','-c','protocol.file.allow=always',...args],{encoding:'utf8'}).trim()
 const tabs = '.space/tabs.md'
 const plan = 'Plan.md'
 const before = '# Plan\n\nMeeting place pending.\n\nSee [[Guide]].\n'
@@ -68,7 +70,15 @@ async function saveViews(page:Page) {
   await checkTabs(page)
 }
 
-test('a relocated copy and a full clone preserve views, citations, complete versions and selective undo offline',async t => {
+function decision(root:string) {
+  const transcript = '.space/chats/' + readdirSync(join(root,'.space/chats'))[0]
+  const conversation = readTranscript(readFileSync(join(root,transcript),'utf8'))
+  const reply = conversation.messages.find(m => m.role === 'assistant')!
+  const later = 'Bring tea. [Decision](space:chat/' + conversation.id + '/' + reply.id + ')\n'
+  return {transcript,reply,later}
+}
+
+async function generate(t:TestContext) {
   const env = await releaseTest(t,{
     [plan]:before,
     [list]:'# Reading List\n\n- [ ] Солярис — Станислав Лем\n- [x] Emma — Jane Austen\n',
@@ -106,10 +116,7 @@ test('a relocated copy and a full clone preserve views, citations, complete vers
   await chat.getByRole('article').getByRole('link',{name:'the entrance'}).waitFor()
   await chat.getByRole('region',{name:'Codex changes'}).waitFor()
   await button('Hide Chat').click()
-  const transcript = '.space/chats/' + readdirSync(join(root,'.space/chats'))[0]
-  const conversation = readTranscript(read(transcript))
-  const reply = conversation.messages.find(m => m.role === 'assistant')!
-  const later = 'Bring tea. [Decision](space:chat/' + conversation.id + '/' + reply.id + ')\n'
+  const {later} = decision(root)
   await button('Edit Markdown').click()
   await page.getByRole('textbox',{name:'Markdown'}).press('Control+End')
   await page.keyboard.insertText(later)
@@ -118,6 +125,70 @@ test('a relocated copy and a full clone preserve views, citations, complete vers
   assert.equal(read(plan),saved + later)
   await saveViews(page)
   await env.stop()
+  return env
+}
+
+// Transfer only fixtures generated here. Copy ordinary files into a new directory
+// and check the whole tree, including Git objects and local tab state.
+function transferFixture(source:string,destination:string,expected?:Record<string,string>) {
+  const files = new Map<string,string>()
+  function copy(path:string) {
+    const from = join(source,path), to = join(destination,path)
+    const stat = lstatSync(from)
+    if (stat.isDirectory()) {
+      mkdirSync(to,{mode:0o700})
+      for (const name of readdirSync(from)) copy(join(path,name))
+    } else {
+      assert.ok(stat.isFile() && stat.nlink === 1,'Expected an ordinary fixture file')
+      if (expected) assert.ok(Object.hasOwn(expected,path),'Unexpected file in transfer')
+      const data = readFileSync(from)
+      files.set(path,rev(data))
+      writeFileSync(to,data,{flag:'wx',mode:0o600})
+    }
+  }
+  copy('')
+  return Object.fromEntries(files)
+}
+
+const {SPACE_COPY_EXPORT:output,SPACE_COPY_IMPORT:input} = process.env
+const format = 'space-release-copy-v1'
+test(output !== undefined ? 'Export a generated Space workspace for a separate portability check' :
+  'a relocated copy and a full clone preserve views, citations, complete versions and selective undo offline',async t => {
+  assert.ok(input === undefined || output === undefined,'Choose either SPACE_COPY_EXPORT or SPACE_COPY_IMPORT')
+  const path = input ?? output
+  if (path !== undefined) {
+    assert.ok(isAbsolute(path) && resolve(path) === path,'Use a normalized absolute directory path')
+    const parent = input === undefined ? dirname(path) : path
+    assert.equal(realpathSync(parent),parent,'Use a physical directory without symbolic links')
+    if (input) assert.ok(!join(realpathSync(tmpdir()),'/').startsWith(join(input,'/')),
+      'Use a temporary directory outside the imported fixture')
+  }
+  const transfer = mkdtempSync(join(tmpdir(),'space-transfer-'))
+  t.after(() => rmSync(transfer,{recursive:true,force:true}))
+  let attempts = 0
+  const offline = async () => { attempts++; throw Error('Offline') }
+  let env:Awaited<ReturnType<typeof releaseTest>>, root:string
+  if (input !== undefined) {
+    const manifest = join(input,'expected.json')
+    const stat = lstatSync(manifest)
+    assert.ok(stat.isFile() && stat.nlink === 1,'Expected a generated fixture manifest')
+    const expected = JSON.parse(readFileSync(manifest,'utf8'))
+    assert.equal(expected.format,format)
+    assert.ok(expected.files?.[tabs] && expected.files?.['.git/HEAD'],'Expected a complete Space export')
+    root = join(transfer,'Imported')
+    assert.deepEqual(transferFixture(join(input,'workspace'),root,expected.files),expected.files)
+    assert.equal(git(root,'rev-parse','HEAD'),expected.head)
+    env = await releaseTest(t,{},{connect:offline,run:offline})
+    await env.stop()
+  } else {
+    if (output !== undefined) mkdirSync(output,{mode:0o700})
+    env = await generate(t)
+    root = env.root
+  }
+  const read = (path:string) => readFileSync(join(root,path),'utf8')
+  const {transcript,reply,later} = decision(root)
+  const pdf = readFileSync(join(root,'Venue.pdf'))
+  assert.equal(read(plan),saved + later)
   const {targets,active} = JSON.parse(read(tabs))
   assert.deepEqual(targets,[plan,'tasks','Shelf.view.md'])
   assert.equal(active,1)
@@ -131,15 +202,16 @@ test('a relocated copy and a full clone preserve views, citations, complete vers
   assert.match(read('Shelf.view.md'),/Books\/Reading List.md[\s\S]*Unread/)
   assert.match(read('Events.view.md'),/Club\/[\s\S]*Any date[\s\S]*Heading/)
 
-  const transfer = mkdtempSync(join(tmpdir(),'space-transfer-'))
-  t.after(() => rmSync(transfer,{recursive:true,force:true}))
+  if (output !== undefined) {
+    const files = transferFixture(root,join(output,'workspace'))
+    writeFileSync(join(output,'expected.json'),JSON.stringify({format,head,files},null,2)+'\n',{flag:'wx'})
+    return
+  }
   const copy = join(transfer,'Folder copy'), clone = join(transfer,'Full clone')
   cpSync(root,copy,{recursive:true})
   git(transfer,'clone','-q','--no-local',root,clone)
   // Neither destination can fall back to the old path or fetch missing Git objects.
   renameSync(root,join(transfer,'Original'))
-  let attempts = 0
-  const offline = async () => { attempts++; throw Error('Offline') }
   for (const destination of [copy,clone]) {
     await t.test(destination === copy ? 'Folder copy' : 'Full clone',async () => {
       assert.equal(existsSync(join(destination,tabs)),destination === copy)
@@ -208,7 +280,7 @@ test('a relocated copy and a full clone preserve views, citations, complete vers
       await controls(reopened).chat.getByRole('region',{name:'Codex changes'}).getByRole('button',{name:'Redo'}).waitFor()
       assert.deepEqual(env.service.workspace.store.git(['show','HEAD:Venue.pdf']),pdf)
       await env.stop()
-      assert.equal(read(plan),before + later)
+      assert.equal(env.read(plan),before + later)
       assert.equal(git(destination,'rev-parse','HEAD^'),head)
       assert.equal(git(destination,'status','--porcelain'),'')
       for (const [i,path] of files.entries()) if (path !== plan)
@@ -226,6 +298,7 @@ test('a relocated copy and a full clone preserve views, citations, complete vers
     await page.locator('pre').filter({hasText:'Unread'}).waitFor()
     await controls(page).button('Open '+list).click()
     await page.getByRole('article',{name:'Reading mode'}).getByText(/Солярис/).waitFor()
+    await env.stop()
     assert.equal(git(incomplete,'rev-parse','HEAD'),head)
     assert.equal(attempts,0)
   })
