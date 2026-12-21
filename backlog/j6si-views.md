@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -17,7 +17,7 @@ Create a task overview or a bookshelf that reads live notes and works offline. S
 
 ## Outcome
 
-Pending implementation.
+Added temporary and portable custom views, independent settings and shared source updates with undo. The offline SDK includes a task overview and bookshelf, API 1, authoring and review skills. Each activation gets a fresh opaque frame. Space binds one named operation to current input or an active assignment. The next task supplies the live assignment driver.
 
 ---
 
@@ -47,9 +47,9 @@ Pending implementation.
 - [x] Extend temporary and saved view lifecycles, sharing, references and recovery.
 - [x] Implement the isolated runtime, channel lifecycle, resource policy and live reads.
 - [x] Bind input and assignment invocations to catalog actions and propagate results to every instance.
-- [ ] Ship the offline SDK, local API reference, skills and both working examples.
-- [ ] Automate browser isolation, action, undo, portability and usability checks.
-- [ ] Update architecture, product and operations docs, run checks, review and record the Outcome.
+- [x] Ship the offline SDK, local API reference, skills and both working examples.
+- [x] Automate browser isolation, action, undo, portability and usability checks.
+- [x] Update architecture, product and operations docs, run checks, review and record the Outcome.
 
 ## Log
 
@@ -60,3 +60,4 @@ Pending implementation.
 - Put the version in api.md beside the implementation so every variant upgrades together. Unsupported versions show recovery instructions and preserve the original files.
 - Independent review found six issues. Revoke pending view confirmations on socket close and instance replacement. Isolate invalid settings during scans, remap live source references, and bind SDK callbacks to their publication to prevent a delayed click hitting a different row. Restore page and scroll after leaving a list and pass the modifier for a new tab.
 - Limit published view state to 1 MiB of UTF-8. Summarize tab details beyond a combined 512 KiB budget to keep the window connected. Inspection marks omitted details as truncated. Activating a tab exposes its full current catalog.
+- After review, bk check, all 89 tests, npm run build and LikeC4 validation/export passed. Chromium exercised both examples at 320px, duplicate completion, assignment selection and invocation, a pulled script, passive denials, keyboard, drop, expired approvals, page restoration, offline copy, incompatible code and shared undo. One concurrent SDK image test timed out during bundle replacement and passed in isolation and the full run. No authenticated calls.
