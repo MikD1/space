@@ -166,6 +166,12 @@ export class Store {
     return this.contents(path)
   }
 
+  // Check real children, including entries intentionally absent from the UI.
+  canRemoveFolder(path:string, removing:(child:string)=>boolean) {
+    ordinary(path)
+    return readdirSync(this.file(path)).every(name => removing(path + '/' + name))
+  }
+
   localTabs(data?: Buffer): Buffer | null {
     const path = '.space/tabs.md'
     if (data) {
@@ -405,9 +411,7 @@ export class Store {
       check(rev(current) === base, 'Stale revision for ' + path)
       check(!(before === directory && Buffer.isBuffer(data)) && !(blob(before) && data === directory), 'Cannot replace file type: ' + path)
       if (before === directory && data === null) {
-        for (const name of readdirSync(this.file(path))) {
-          check(items.get(path + '/' + name)?.data === null, 'Directory contents changed: ' + path)
-        }
+        check(this.canRemoveFolder(path,child => items.get(child)?.data === null), 'Directory contents changed: ' + path)
       }
       const source = change.moves?.find(move => move.to === path)?.from
       const executable = source ? !!((stat(this.file(source))?.mode ?? 0) & 0o100) : before.startsWith('100755')

@@ -332,15 +332,18 @@ export class History {
       if (value === undefined) return kept
       add(current, live, value)
     }
+    const removed = new Set(edits.filter(e => e.data === null).map(e => e.path))
+    const emptyAfter = (path:string) => this.store.canRemoveFolder(path,child => removed.has(child))
+    // Preserve later additions before asking to remove an explicit folder.
+    for (const edit of edits)
+      if (edit.base === rev('dir') && edit.data === null && !emptyAfter(edit.path)) return kept
     // A nested create also owns parents that did not previously exist.
     // Leave them in place if someone has since added another child.
     if (!redo) {
       const implicit = row.dirsAfter?.filter(path => !row.paths.includes(path)) ?? []
       if (implicit.length) {
-        const tree = this.store.tree()
-        const removed = new Set(edits.filter(e => e.data === null).map(e => e.path))
         for (const dir of implicit.sort((a,b) => b.length - a.length)) {
-          if (this.store.read(dir) === 'dir' && tree.every(e => !e.path.startsWith(dir + '/') || removed.has(e.path))) {
+          if (this.store.read(dir) === 'dir' && emptyAfter(dir)) {
             add(dir, 'dir', null)
             removed.add(dir)
           }

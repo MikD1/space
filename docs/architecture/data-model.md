@@ -44,7 +44,7 @@ erDiagram
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |
 | Pending | Local journal with the old and candidate commits and expected path states. Recovery runs before new writes |
 
-A first-parent walk joins commits to change records. The latest reversal determines the visible state. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
+A first-parent walk joins commits to change records. The latest reversal determines the visible state. A `Kept` reversal records an ambiguous edit or a folder with remaining children without altering those files. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
 
 Service commits at send, pause, answer, completion and interruption keep chat messages and assignment status together. Quotes retain their original text. A linked move repairs the pin, quote path and parsed destinations in the latest transcript. Cards use the committed assignment ID even if the final response was lost. Stopped or interrupted work needs an explicit retry. The service never restores a tool capability from disk.
 

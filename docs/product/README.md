@@ -546,7 +546,7 @@ Expand an entry to review changed lines, paths and related links. `Undo` reverse
 
 When you edit a file in another application, Space records the versions it observes. Intermediate versions between observations may be unavailable. The [agent edit guarantee](#applying-and-undoing-edits) applies to all writes by the integrated Codex.
 
-Undo from Chat, a notification or history has the same effect. Suppose Codex adds a book recommendation in the morning and you write a review in the evening. Undoing the morning edit removes the recommendation and keeps the review. If Space can no longer identify the edited passage unambiguously, it preserves the current text and marks the change `Kept`. Whole-workspace rollback is outside this release.
+Undo from Chat, a notification or history has the same effect. Suppose Codex adds a book recommendation in the morning and you write a review in the evening. Undoing the morning edit removes the recommendation and keeps the review. If Space can no longer identify the edited passage unambiguously, it preserves the current text and marks the change `Kept`. Undo also keeps a newly created folder if it now contains unrelated files. A group redo restores only the changes that the group undid. Whole-workspace rollback is outside this release.
 
 ## Chat history
 
