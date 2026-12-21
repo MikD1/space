@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
@@ -17,7 +17,7 @@ Ask Codex to build a knowledge base, organize an inbox, record decisions or act 
 
 ## Outcome
 
-Pending implementation.
+Connected Chat and one-off requests to an isolated local App Server with per-attempt MCP tools. Conversations, citations, pending input, committed effects and selective undo survive reconnection. Stop revokes tools and Retry checks receipts. The release includes local guidance, text extraction and an optional reversible install of editable instructions. Actual model access is a separate release check.
 
 ---
 
@@ -52,8 +52,8 @@ Pending implementation.
 - [x] Build Chat, one-off requests, send-time context, citations and searchable Markdown conversations.
 - [x] Deliver durable assignment progress, input, cards, notifications, Stop, recovery and Retry.
 - [x] Ship workspace guidance and run the knowledge base, inbox, decision and custom view workflows.
-- [ ] Verify offline degradation, tool parity and isolation. Document CLI requirements and separate live checks.
-- [ ] Update docs and diagrams, run project checks, review and record the Outcome.
+- [x] Verify offline degradation, tool parity and isolation. Document CLI requirements and separate live checks.
+- [x] Update docs and diagrams, run project checks, review and record the Outcome.
 
 ## Log
 
@@ -65,3 +65,4 @@ The [design verification note](../docs/architecture/design.md#messages-and-tools
 - Keep installed defaults available without changing new workspaces. Install instructions copies missing files as a single reversible action. Local checkpoints coalesce streamed deltas for up to 120 ms. Git clones omit the local prompt for interrupted one-off requests.
 - Independent review reproduced nine defects. Include Codex reversals in assignment receipts and Retry. Bind each answer to a fresh question ID. Preserve originally unresolved citations during move undo. Invalidate inventory cursors on revision changes. Match exact operations across attempts even if a temporary thread regenerates an ID. A changed payload still needs a fresh review of its base.
 - Recheck navigation after reads and cancel commands on Stop, timeout or disconnect. Acknowledge a pin before applying it in the service, support unpin, and retain an assignment deletion token for the life of its attempt with paths and revisions rechecked. Manual previews still expire after ten minutes.
+- After review, a transient chat metadata flag invalidated the first background open. Checking the durable target in the service removed that race. Final bk check, all 121 tests, TypeScript, bundle and LikeC4 passed. Real 0.177.1 signed-out, offline initialization, read-only ephemeral thread, discovery and both MCP tools passed. Protocol fixtures supplied streaming, account failures, interruption, two entry points, PDFs and restart. Deterministic service and browser tests cover every catalog operation and command, clarifications, attempt isolation, five Inbox changes, selective Undo and Redo 4. Message arrows traverse the current search page. Signed-in streaming and real tool calls remain unverified.
