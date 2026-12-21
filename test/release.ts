@@ -72,7 +72,7 @@ export async function releaseTest(t:TestContext,files:Record<string,string|Buffe
     await stop()
     root = folder
     driver = next
-    service = await start(root,0,driver)
+    service = await start(root,hostBrowser ? 14317 : 0,driver)
     if (hostBrowser) {
       if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(hostBrowser)) throw Error('Use a localhost CDP tunnel.')
       browser = await chromium.connectOverCDP(hostBrowser)

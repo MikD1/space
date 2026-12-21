@@ -72,7 +72,10 @@ export class Codex implements Driver {
             continue
           }
           if (turn?.signal.aborted) {
-            if (message.id === id || method === 'turn/completed') throw new Failure(stopped)
+            const ack = phase === 'turn/interrupt' && message.id === id && result && !error
+            const completed = method === 'turn/completed' && params?.threadId === threadId && params?.turn?.id === turnId
+            if (ack || (completed && params?.turn?.status === 'interrupted')) turn.observed?.('interrupted')
+            if (message.id === id || completed) throw new Failure(stopped)
             continue
           }
           if (message.id === id) {
@@ -125,7 +128,8 @@ export class Codex implements Driver {
           if (!turnId || (params.turnId ?? params.turn?.id) !== turnId) continue
           switch (method) {
             case 'item/agentMessage/delta':
-              if (typeof params.delta === 'string') {
+              if (typeof params.delta === 'string' && params.delta) {
+                turn.observed?.('stream')
                 seen.add(params.itemId)
                 turn.delta(params.delta)
               }
