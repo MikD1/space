@@ -2,6 +2,52 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 
+for (const touch of [false,true]) test('Apply date in notes and Tasks with ' + (touch ? 'touch' : 'mouse and keyboard'), async t => {
+  const {page,button,file,read} = await windowTest(t,{
+    'Plans.md':'- [ ] Buy tools 📅 2028-07-26'
+  }, {hasTouch:touch})
+  const dialog = page.getByRole('dialog',{name:'Set due date'})
+  const open = button('Change due date')
+  const apply = button('Apply date')
+  await file('Plans').click()
+  if (touch) await page.setViewportSize({width:390,height:844})
+  for (const tasks of [false,true]) {
+    if (tasks) {
+      await page.keyboard.press('Control+k')
+      await page.getByRole('option',{name:/Open tasks/}).click()
+      await page.getByRole('combobox',{name:'Due date',exact:true}).selectOption('Any date')
+    }
+    if (touch) await open.tap()
+    else {
+      await open.click()
+      await page.mouse.move(0,0)
+      assert.equal(await apply.evaluate(el => getComputedStyle(el).opacity), '1')
+      await apply.hover()
+      assert.equal(await apply.evaluate(el => getComputedStyle(el).opacity), '1')
+      await button('Cancel').click()
+      await open.press('Enter')
+      await dialog.waitFor()
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({state:'hidden'})
+      assert.equal(await open.evaluate(el => document.activeElement === el), true)
+      await open.press('Enter')
+    }
+    const date = tasks ? '2028-07-28' : '2028-07-27'
+    await dialog.getByLabel('Due date',{exact:true}).fill(date)
+    if (!touch) {
+      await button('Cancel').focus()
+      await page.keyboard.press('Shift+Tab')
+      assert.equal(await apply.evaluate(el => document.activeElement === el), true)
+    }
+    assert.equal(await apply.evaluate(el => getComputedStyle(el).opacity), '1')
+    if (touch) await apply.tap()
+    else if (tasks) await apply.click()
+    else await page.keyboard.press('Enter')
+    await page.getByTitle(date).waitFor()
+    assert.equal(read('Plans.md'), '- [ ] Buy tools 📅 ' + date)
+  }
+})
+
 test('Moscow daily tasks survive a lost reply, saved filters and New Year', async t => {
   const {page,button,tab,file,read,service} = await windowTest(t,{
     'Projects/Apartment.md': [
@@ -17,8 +63,17 @@ test('Moscow daily tasks survive a lost reply, saved filters and New Year', asyn
   const filter = (name:string) => page.getByRole('combobox',{name,exact:true})
   await filter('Source').selectOption('Projects')
   await button('Other task').waitFor({state:'detached'})
+  await button('Choose a faucet').waitFor()
+  assert.equal(await page.locator('.task-count').textContent(),'1')
+  assert.equal(await page.locator('.task-list time').getAttribute('datetime'),'2026-12-31')
+  await button('Change due date').focus()
+  assert.equal(await button('Change due date').evaluate(el => getComputedStyle(el).opacity),'1')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button',{name:'Today',pressed:true}).waitFor()
+  await page.keyboard.press('Escape')
   await button('Save view').click()
   const save = page.getByRole('dialog',{name:'Save view'})
+  assert.equal(await save.getByLabel('Name').evaluate(el => document.activeElement === el),true)
   await save.getByLabel('Name').fill('Morning')
   await save.getByRole('button',{name:'Save'}).click()
   await tab('Morning').waitFor()

@@ -43,6 +43,27 @@ export type TasksArgs = z.infer<typeof tasksArgs>
 export type TasksResult = z.infer<typeof tasksResult>
 export type Coverage = z.infer<typeof coverage>
 
+export const fold = (text: string) => text.toLowerCase().replaceAll('ё','е').replaceAll('ς','σ')
+
+// Most case folds preserve UTF-16 offsets. Map exceptional expansions such
+// as capital dotted I back to complete code points in the original passage.
+export function matchRange(original:string, term:string) {
+  const folded = fold(original)
+  let begin = folded.indexOf(term), end = begin + term.length
+  if (begin < 0) return {begin, end:begin}
+  if (folded.length !== original.length) {
+    let source = 0, index = 0
+    for (const char of original) {
+      const next = index + fold(char).length
+      if (index <= begin && begin < next) begin = source
+      source += char.length
+      if (next >= end) { end = source; break }
+      index = next
+    }
+  }
+  return {begin, end}
+}
+
 // Only Space's own Markdown transcripts are indexed. Preserve extra fields
 // (e.g. quotes and assignment references) without indexing their metadata.
 const message = z.looseObject({ id, role: z.enum(['user','assistant']), text: z.string() })

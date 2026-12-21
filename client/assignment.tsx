@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, MessageSquare, Square, X } from 'lucide-react'
+import { Check, ChevronDown, File, FileText, FolderClosed, MessageSquareText, Square, Undo2, X } from 'lucide-react'
 import type { Job } from '../shared/agent.ts'
 import type { Entry, Row } from '../shared/model.ts'
 import { pending } from './agent.ts'
@@ -38,11 +38,13 @@ export function DeletionPreview({targets,references}:{targets:Entry[],references
     <strong>Delete {root.path}?</strong>
     {(root.dir || targets.length > 1) && <details>
       <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
-      <ul>{targets.map(t => <li key={t.path}>{t.path}</li>)}</ul>
+      <ul>{targets.map(t => <li key={t.path}>
+        {t.dir ? <FolderClosed/> : notePath(t.path) ? <FileText/> : <File/>}{t.path}
+      </li>)}</ul>
     </details>}
     {references.length ? <>
       <p>Links from these notes will stop working</p>
-      <ul>{references.map(path => <li key={path}>{path}</li>)}</ul>
+      <ul>{references.map(path => <li key={path}><FileText/>{path}</li>)}</ul>
     </> : <p>No incoming references found.</p>}
   </>
 }
@@ -86,6 +88,21 @@ export function Progress({app,job,questionShown=false}:Props & {job:Job,question
   </div>
 }
 
+function ChangeSummary({rows}:{rows:Row[]}) {
+  const undone = rows.filter(r => r.state === 'Undone').length
+  const kept = rows.filter(r => r.state === 'Kept').length
+  const reversed = kept + undone === rows.length
+  const moves = rows.filter(r => r.action === 'move').length
+  const edits = rows.length - moves
+  const counts = undone || kept
+    ? [undone && undone+' undone',kept && kept+' kept']
+    : [moves && moves+(moves === 1 ? ' move' : ' moves'),edits && edits+(edits === 1 ? ' edit' : ' edits')]
+  return <header>
+    <span className={reversed ? 'reversed' : ''}>{reversed ? <Undo2/> : <Check/>}</span>
+    <div><h3>{rows.length} changes</h3>{counts.filter(Boolean).join(' · ')}</div>
+  </header>
+}
+
 export function Card({app,job,rows}:Props & {job:Job,rows:Row[]}) {
   const [show,expand] = useState<boolean>()
   const [details,set] = useState<Record<string,boolean>>({})
@@ -94,16 +111,16 @@ export function Card({app,job,rows}:Props & {job:Job,rows:Row[]}) {
   const open = !multi || (show ?? !!job.unsolicited.length)
   return <section aria-label="Codex changes" className="change-card">
     {multi && <>
-      <strong>{rows.length} changes</strong>
+      <ChangeSummary rows={rows}/>
       <div className="card-controls">
         <button className="action" aria-expanded={open} onClick={() => expand(!open)}>
-          <ChevronRight/>View changes</button>
+          <ChevronDown/>{open ? 'Hide changes' : 'View changes'}</button>
         <GroupButtons app={app} rows={rows}/>
       </div>
     </>}
     {open && rows.map(row => {
       const shown = details[row.id] ?? job.unsolicited.includes(row.id)
-      return <ChangeLine key={row.id} app={app} row={row} open={shown}
+      return <ChangeLine key={row.id} app={app} row={row} open={shown} card
         toggle={() => set({...details,[row.id]:!shown})}/>
     })}
   </section>
@@ -131,7 +148,7 @@ function Notification({app,job,rows}:Props & {job:Job,rows:Row[]}) {
       {conversation ? <button className="action" onClick={() => {
         acknowledge(rows)
         app.agent.show(conversation,{assignment:id})
-      }}><MessageSquare/>Open in Chat</button> : <strong>Codex</strong>}
+      }}><MessageSquareText/>Open in Chat</button> : <strong>Codex</strong>}
       <Icon label="Dismiss changes" icon={X} click={() => {
         acknowledge(rows)
         app.changed()

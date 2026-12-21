@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { writeTranscript } from '../shared/search.ts'
+import { windowTest } from './browser.ts'
+
+test('Chat shows the disclosure, real previews and keyboard controls for reviewing edits', async t => {
+  const title = 'Sort these notes and leave the itinerary with the other plans'
+  const answer = 'Saved the itinerary and the reading list.'
+  const {page,button} = await windowTest(t,{
+    '.space/chats/archive.md':writeTranscript({id:'archive',title:'Archived',messages:[
+      {role:'user',id:'question',text:'When?'},
+      {role:'assistant',id:'reply',text:'Tomorrow.'}
+    ]})
+  },{viewport:{width:1280,height:900}},{
+    async connect() {},
+    async run({call,delta}) {
+      for (const name of ['Itinerary','Reading']) await call({
+        action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
+      })
+      delta(answer)
+    }
+  })
+  const chat = page.getByRole('complementary',{name:'Chat'})
+  await button('Chat').click()
+  await page.evaluate(() => document.fonts.ready)
+  const intro = chat.locator('.intro')
+  await intro.getByText(/model receives/).waitFor()
+  assert.equal(await intro.getByRole('button',{name:'Connect Codex'}).evaluate(el => el.clientHeight),37)
+  await button('Connect Codex').click()
+  await chat.getByLabel('Message Codex').fill(title)
+  const send = button('Send')
+  assert.deepEqual(await send.evaluate(el => [el.clientWidth,el.clientHeight]),[30,30])
+  await send.press('Enter')
+  await chat.getByRole('article',{name:'Codex'}).getByText(answer).waitFor()
+  assert.ok(await chat.getByTitle('Codex connected').evaluate(el => el.clientHeight < 24))
+  const message = chat.getByRole('article',{name:'You'})
+  const copy = message.getByRole('button',{name:'Copy message link'})
+  await copy.focus()
+  await page.mouse.move(0,0)
+  assert.equal(await copy.evaluate(el => getComputedStyle(el).opacity),'1')
+  await button('View changes').press('Enter')
+  assert.equal(await button('Hide changes').getAttribute('aria-expanded'),'true')
+  await button('Hide changes').press('Enter')
+  assert.equal(await button('View changes').getAttribute('aria-expanded'),'false')
+  await button('Chat history').click()
+  await button(title).getByText(answer).waitFor()
+  assert.ok(await button(title).locator('time').getAttribute('datetime'))
+  await button('Archived').getByText('Tomorrow.').waitFor()
+  assert.equal(await button('Archived').locator('time').count(),0)
+  await button('Hide Chat').click()
+  await button('Change history').click()
+  await page.getByLabel('History scope').selectOption('Itinerary.md')
+  const history = page.locator('.timeline')
+  await history.getByRole('heading',{name:'Change history'}).getByText('Itinerary',{exact:true}).waitFor()
+  assert.equal(await history.locator('h2').count(),1)
+  await history.getByRole('button',{name:/Codex · 1 change/}).click()
+  assert.equal(await history.getByRole('button',{name:'Undo all'}).count(),0)
+  await history.getByRole('button',{name:/Itinerary.md.*save/}).click()
+  await history.getByText('+ Itinerary').waitFor()
+})

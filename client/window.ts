@@ -8,7 +8,8 @@ import type { ViewState } from '../shared/bridge.ts'
 import type { TaskEdit } from '../shared/markdown.ts'
 import { pendingHeading } from './editor.tsx'
 
-export const narrow = () => matchMedia('(max-width: 800px)').matches
+export const filesOverlay = matchMedia('(max-width: 989px)')
+export const chatOverlay = matchMedia('(max-width: 770px)')
 export const notePath = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
 export { viewPath }
 export const pageTitle = (page:Page) => page.path === ':temporary' ? page.custom?.name ?? 'Temporary view' : title(page.path)
@@ -52,7 +53,7 @@ export class SpaceWindow {
   link = new Link()
   agent = new Agent(this)
   data: Snapshot = {tree: [], history: [], warning: '', tabs: {targets: [], active: -1}, icons: {}, moveEvents: []}
-  files = !narrow()
+  files = !filesOverlay.matches
   filesWidth = 0
   chat = false
   chatWidth = 0
@@ -67,7 +68,7 @@ export class SpaceWindow {
   tabs: Tab[] = []
   active = -1
   drafts = new Map<string, Draft>()
-  toast?: Row
+  toast?: Row & {description?: string}
   error = ''
   busy = false
   private listeners = new Set<() => void>()
@@ -148,8 +149,8 @@ export class SpaceWindow {
     })
   }
 
-  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All') {
-    this.overlay = {query, group}
+  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All', newTab = false) {
+    this.overlay = {query, group, newTab}
     this.agent.quote(this.overlay)
     this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob
     this.changed()
@@ -228,16 +229,18 @@ export class SpaceWindow {
     if (show && name === 'chat' && !this.chat && !this.agent.browsing && !this.agent.draft.quote)
       this.agent.quote(this.agent.draft)
     this[name] = show
-    if (show && narrow()) this[name === 'files' ? 'chat' : 'files'] = false
+    if (show && name === 'chat' && filesOverlay.matches) this.files = false
+    if (show && name === 'files' && chatOverlay.matches) this.chat = false
     this.changed()
   }
 
   resize(panel: Panel, width: number) {
     const other = panel === 'files' ? 'chat' : 'files'
-    const otherWidth = other === 'chat' ? this.chatWidth : this.filesWidth
-    const limit = innerWidth - 300 - (this[other] ? otherWidth || 300 : 0)
+    const otherWidth = other === 'chat' ? this.chatWidth || Math.min(440, Math.max(320, Math.round(innerWidth / 3))) :
+      this.filesWidth || Math.min(252, Math.max(215, Math.round(innerWidth * .18)))
+    const limit = innerWidth - 320 - (this[other] && !filesOverlay.matches ? otherWidth : 0)
     const key = panel === 'files' ? 'filesWidth' : 'chatWidth'
-    this[key] = width === 0 ? 0 : Math.max(panel === 'files' ? 180 : 240, Math.min(limit, width))
+    this[key] = width === 0 ? 0 : Math.max(panel === 'files' ? 180 : 280, Math.min(limit, width))
     this.changed()
   }
 
@@ -460,7 +463,8 @@ export class SpaceWindow {
       this.tab.stack.splice(++this.tab.index, Infinity, page)
     }
     this.dialog = undefined
-    if (narrow() && !background) this.files = this.chat = false
+    if (!background && filesOverlay.matches) this.files = false
+    if (!background && chatOverlay.matches) this.chat = false
     await this.persist()
     this.changed()
   }
@@ -540,13 +544,21 @@ export class SpaceWindow {
     const op = crypto.randomUUID()
     const args = {path, base, box, edit}
     this.run(async () => {
-      try { await this.mutate('task', args, op) }
+      const apply = async () => {
+        const row = await this.mutate('task', args, op)
+        if (row && this.toast === row) {
+          this.toast = {...row, description: 'postpone' in edit ? 'Postponed by one day' :
+            'done' in edit ? (edit.done ? 'Task completed' : 'Task reopened') :
+            edit.due ? 'Due date updated' : 'Due date removed'}
+        }
+      }
+      try { await apply() }
       catch (e) {
         if (!this.link.connected || !(e instanceof TypeError || e instanceof DOMException)) throw e
         const snapshot = await this.link.call<Snapshot>('snapshot')
         if (!snapshot.history.some(row => row.op === op)) throw e
         // A lost reply can only be retried under the original operation ID.
-        await this.mutate('task', args, op)
+        await apply()
       }
     })
   }

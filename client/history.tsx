@@ -1,12 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, FileDiff, FileText } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, FileDiff, FileText, FolderClosed, Pencil, Redo2, Undo2 } from 'lucide-react'
 import { diffLines } from 'diff'
+import { addDays, localDate } from '../shared/markdown.ts'
 import type { Row } from '../shared/model.ts'
-import type { SpaceWindow } from './window.ts'
+import { dateLabel, useLocalDay } from './editor.tsx'
+import { title, type SpaceWindow } from './window.ts'
 import './history.css'
 
 type FileChange = { path: string, before: string | null, after: string | null }
 type Scope = { scope?:string, expanded?:string[] }
+
+export function historyDay(day:string,today:string) {
+  return day === addDays(today,-1) ? 'Yesterday' : dateLabel(day,today)
+}
+
+const clock = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit'})
+function Time({value}:{value:string}) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return <time dateTime={value} title={date.toLocaleString('en')}>{clock.format(date)}</time>
+}
 
 function Diff({before,after,full=false}:{before:string|null, after:string|null, full?:boolean}) {
   const parts = diffLines(before ?? '', after ?? '', {maxEditLength:5000})
@@ -39,15 +52,17 @@ function FileVersion({app,file,current}:{app:SpaceWindow,file:FileChange,current
   }, [mode,current,entry?.rev])
   const version = before ?? after
   return <section className="file-version">
-    <strong>{path}</strong>
-    {entry && !entry.dir && isNote && <button className="action" onClick={e =>
-      app.run(() => app.open(current, e.ctrlKey || e.metaKey))}>Open {current === path ? 'note' : current}</button>}
-    {before !== null && <button aria-pressed={mode === 'previous'} onClick={() =>
-      show(mode === 'previous' ? undefined : 'previous')}>Previous version</button>}
-    {after !== null && <button aria-pressed={mode === 'saved'} onClick={() =>
-      show(mode === 'saved' ? undefined : 'saved')}>Saved version</button>}
-    {isNote && <button aria-pressed={mode === 'compare'} onClick={() =>
-      show(mode === 'compare' ? undefined : 'compare')}><FileDiff/>Compare with current</button>}
+    <strong><FileText/>{path}</strong>
+    <div className="version-controls">
+      {entry && !entry.dir && isNote && <button className="action" onClick={e =>
+        app.run(() => app.open(current, e.ctrlKey || e.metaKey))}>Open {current === path ? 'note' : current}</button>}
+      {before !== null && <button aria-pressed={mode === 'previous'} onClick={() =>
+        show(mode === 'previous' ? undefined : 'previous')}>Previous version</button>}
+      {after !== null && <button aria-pressed={mode === 'saved'} onClick={() =>
+        show(mode === 'saved' ? undefined : 'saved')}>Saved version</button>}
+      {isNote && <button aria-pressed={mode === 'compare'} onClick={() =>
+        show(mode === 'compare' ? undefined : 'compare')}><FileDiff/>Compare with current</button>}
+    </div>
     {!mode && <Diff before={before} after={after}/>}
     {mode === 'previous' && <pre className="lines">{before}</pre>}
     {mode === 'saved' && <pre className="lines">{after}</pre>}
@@ -89,31 +104,45 @@ export function GroupButtons({app,rows}:{app:SpaceWindow,rows:Row[]}) {
     })
   }
   return <>
-    {applied > 0 && <button className="action" disabled={disabled} onClick={() => group('undoGroup')}>{mixed ? 'Undo '+applied+' edits' : 'Undo all'}</button>}
+    {applied > 0 && <button className="action" disabled={disabled} onClick={() => group('undoGroup')}>
+      <Undo2/>{mixed ? 'Undo '+applied+' edits' : 'Undo all'}</button>}
     {redo > 0 && <button className="action" disabled={disabled} onClick={() => group('redoGroup')}>
-      Redo {redo === rows.length ? 'all' : redo}</button>}
+      <Redo2/>Redo {redo === rows.length ? 'all' : redo}</button>}
   </>
 }
 
-export function ChangeLine({app,row,open,toggle}:{app:SpaceWindow,row:Row,open:boolean,toggle:()=>void}) {
+export function ChangeLine({app,row,open,toggle,card=false}:{
+  app:SpaceWindow,row:Row,open:boolean,toggle:()=>void,card?:boolean
+}) {
   const moved = row.moves?.[0]
   const label = moved ? moved.from + ' → ' + moved.to : row.paths[0] ?? row.action
+  const path = moved?.to ?? row.paths[0]
+  const Glyph = row.dirsAfter?.includes(path) || row.dirsBefore?.includes(path) ? FolderClosed :
+    ['save','patch','task'].includes(row.action) ? Pencil : FileText
+  const info = row.action + ' · ' + row.origin
+  const extra = row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)
+  const state = row.state !== 'Applied' && ' · ' + row.state
   return <div className="change-line">
     <header>
-      <button className="disclose" aria-expanded={open} onClick={toggle}>
-        <ChevronRight/><span>{label}{row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)}
-          <small>{row.action} · {row.origin} · {new Date(row.time).toLocaleString('en')}
-            {row.state !== 'Applied' && ' · ' + row.state}</small></span>
+      <button className="disclose" aria-expanded={open} onClick={toggle}
+        title={card ? info + ' · ' + new Date(row.time).toLocaleString('en') : undefined}>
+        {card ? <><Glyph/><span>{path ? title(path) : row.action}{extra}{state}
+          <small>{!moved && row.action + ' · '}{label}</small></span></> :
+          <><ChevronRight/><span>{label}{extra}
+            <small>{info} · <Time value={row.time}/>{state}</small></span></>}
       </button>
       {row.state !== 'Kept' && <button className="action" disabled={app.busy || !app.link.connected}
         onClick={() => app.reverse(row)}>{row.state === 'Applied' ? 'Undo' : 'Redo'}</button>}
     </header>
-    {open && !!row.variants?.length && <p>Shared by {row.variants.join(', ')}</p>}
-    {open && <Details app={app} row={row}/>}
+    {open && <div className="revision-files">
+      {!!row.variants?.length && <p>Shared by {row.variants.join(', ')}</p>}
+      <Details app={app} row={row}/>
+    </div>}
   </div>
 }
 
 export function HistoryView({app}:{app:SpaceWindow}) {
+  const today = useLocalDay()
   const page = app.page!
   const settings = (page.settings ??= {}) as Scope
   const scope = settings.scope ?? ''
@@ -121,11 +150,15 @@ export function HistoryView({app}:{app:SpaceWindow}) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { if (ref.current) ref.current.scrollTop = page.scroll }, [page.id])
   const groups = new Map<string,Row[]>()
+  const partial = new Set<string>()
   const choices = new Set(app.data.tree.filter(e => !e.dir && /\.md$/i.test(e.path)).map(e => e.path))
   for (const row of app.data.history) {
     const paths = row.currentPaths ?? row.paths
     for (const path of paths) if (/\.md$/i.test(path)) choices.add(path)
-    if (scope && !paths.includes(scope) && !row.paths.includes(scope)) continue
+    if (scope && !paths.includes(scope) && !row.paths.includes(scope)) {
+      if (row.assignment) partial.add(row.assignment)
+      continue
+    }
     const key = row.assignment ? 'group-' + row.assignment : row.id
     if (!groups.has(key)) groups.set(key,[])
     groups.get(key)!.push(row)
@@ -138,30 +171,38 @@ export function HistoryView({app}:{app:SpaceWindow}) {
   }
   const line = (row:Row) => <ChangeLine key={row.id} app={app} row={row}
     open={expanded.has(row.id)} toggle={() => toggle(row.id)}/>
+  let day = ''
   return <div className="scroll history" ref={ref} onScroll={e => page.scroll = e.currentTarget.scrollTop}>
     <div className="timeline">
-      <header><h1>Change history</h1>
-        <label><FileText/><select value={scope} aria-label="History scope" onChange={event => {
-          settings.scope = event.target.value
-          app.changed()
-        }}>
-          <option value="">All notes</option>
-          {[...choices].sort().map(path => <option key={path}>{path}</option>)}
-        </select></label>
-      </header>
+      <h1 aria-label="Change history">
+        <label title={scope || 'Filter by note'}>
+          <span>{scope ? scope.replace(/\.md$/i,'') : 'All notes'}</span><ChevronDown/>
+          <select value={scope} aria-label="History scope" onChange={event => {
+            settings.scope = event.target.value
+            ref.current!.scrollTop = 0
+            app.changed()
+          }}>
+            <option value="">All notes</option>
+            {[...choices].sort().map(path => <option key={path}>{path}</option>)}
+          </select>
+        </label>
+      </h1>
       {!groups.size && <p>No changes yet</p>}
       {[...groups].map(([key,rows]) => {
         const first = rows[0]
-        if (!first.assignment) return line(first)
-        const all = app.data.history.filter(r => r.assignment === first.assignment)
-        return <section key={key} className="change-line">
-          <header><button className="disclose" aria-expanded={expanded.has(key)} onClick={() => toggle(key)}>
-            <ChevronRight/><span>Codex · {rows.length} {rows.length === 1 ? 'change' : 'changes'}
-              <small>{first.paths[0]} · {new Date(first.time).toLocaleString('en')}</small></span>
-          </button>
-          {all.length === rows.length && <GroupButtons rows={all} app={app}/>}</header>
-          {expanded.has(key) && rows.map(line)}
-        </section>
+        const previous = day
+        day = localDate(new Date(first.time))
+        return <Fragment key={key}>
+          {day !== previous && <h2>{historyDay(day,today)}</h2>}
+          {!first.assignment ? line(first) : <section className="change-line">
+            <header><button className="disclose" aria-expanded={expanded.has(key)} onClick={() => toggle(key)}>
+              <ChevronRight/><span>Codex · {rows.length} {rows.length === 1 ? 'change' : 'changes'}
+                <small>{first.paths[0]} · <Time value={first.time}/></small></span>
+            </button>
+            {!partial.has(first.assignment) && <GroupButtons rows={rows} app={app}/>}</header>
+            {expanded.has(key) && <div className="revision-files">{rows.map(line)}</div>}
+          </section>}
+        </Fragment>
       })}
     </div>
   </div>

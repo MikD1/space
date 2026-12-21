@@ -1,19 +1,53 @@
-.timeline { max-width: 860px; margin: auto; padding: 18px 5% 90px; overflow-wrap: anywhere }
-.timeline header, .change-line header { display:flex; align-items:center; gap:5px; flex-wrap:wrap }
-.timeline > header { margin-bottom:16px; justify-content:space-between }
-.timeline label { display:flex; align-items:center; color:var(--subtle); min-width:0; gap:6px; max-width:100% }
-.timeline select { background:white; border:1px solid var(--line); padding:6px; border-radius:6px; max-width:min(36vw,280px) }
-.timeline h1 { font-size:23px; letter-spacing:-.03em; margin:10px 0 }
-.change-line { border-top:1px solid var(--line); padding:6px 0; min-width:0 }
-.change-line .change-line { margin-left:18px }
-.change-line button.disclose { text-align:left; justify-content:flex-start; flex:1; white-space:normal; overflow-wrap:anywhere; min-width:0; font-weight:550; padding-left:3px }
-.change-line .disclose[aria-expanded=true] svg { transform:rotate(90deg) }
-.change-line small { display:block; font-size:12px; color:var(--subtle); font-weight:400; margin:3px 0 }
-.file-version { margin:8px 0 16px 20px; font-size:13px; overflow-wrap:anywhere }
-.file-version strong { display:block; padding:0 6px }
-.file-version button { padding:4px 6px; color:var(--blue) }
-.file-version button[aria-pressed=true] { background:var(--wash) }
-.lines { margin:8px 0; font:13px/1.6 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--hover); border-radius:6px; overflow:hidden }
-.lines span { display:block; padding:1px 9px }
-.lines .added { background:#e9f8ee; color:#156439 }
-.lines .removed { background:#fff0ee; color:#963425 }
+.timeline { max-width:894px; margin:auto; padding:var(--top) 7% 90px; overflow-wrap:anywhere }
+.timeline h1 { font-size:var(--h1); margin:0; letter-spacing:-.042em; line-height:1.22; font-weight:680 }
+.timeline label { display:inline-flex; vertical-align:top; align-items:center; gap:7px; max-width:100%;
+  position:relative; border-radius:6px; cursor:pointer }
+.timeline label:hover { color:var(--blue) }
+.timeline label:focus-within { outline:2px solid var(--focus); outline-offset:3px }
+.timeline label svg { width:19px; height:19px; stroke-width:2; color:#747d90 }
+.timeline select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font:14px var(--font) }
+.timeline h2 { margin:var(--section) 0 5px; font-size:13px; font-weight:560; color:var(--subtle) }
+.change-line { border-top:1px solid var(--line); min-width:0 }
+.change-line > header { display:flex; align-items:center; gap:5px; flex-wrap:wrap }
+.change-line button.disclose { text-align:left; justify-content:flex-start; flex:1; white-space:normal;
+  overflow-wrap:anywhere; min-width:0; font-weight:560; font-size:15px; padding:8px 6px; margin:4px 0 4px -6px;
+  letter-spacing:-.012em; gap:11px }
+.change-line .disclose > svg { width:16px; height:16px; color:var(--subtle) }
+.timeline .disclose[aria-expanded=true] svg { transform:rotate(90deg); color:var(--blue) }
+.change-line small { display:block; font-size:12px; color:var(--subtle); font-weight:440; letter-spacing:normal; margin-top:3px }
+.change-line header .action, .card-controls .action { font-size:12px; font-weight:540; gap:5px; padding:6px; color:#4b5c82 }
+.change-line header .action:disabled, .card-controls .action:disabled { color:var(--dim) }
+.change-line header .action svg, .card-controls svg { width:14px; height:14px }
+.timeline .action { font-size:13px }
+.timeline .action:hover:enabled, .change-card button:hover:enabled { color:var(--blue); background:var(--wash) }
+.timeline .revision-files { margin:0 0 14px 21px; padding-left:17px; border-left:2px solid #e4e9f4 }
+.timeline .revision-files .change-line { border:0 }
+.file-version { padding:7px 0; font-size:13px; overflow-wrap:anywhere; color:var(--subtle) }
+.file-version strong { display:flex; align-items:flex-start; gap:7px; color:#32499c; font-size:14px; font-weight:540 }
+.file-version strong svg { width:15px; height:15px; margin-top:2px; color:#7988a5 }
+.version-controls { display:flex; align-items:center; flex-wrap:wrap; margin-top:3px }
+.file-version button { padding:4px 6px; max-width:100%; white-space:normal; overflow-wrap:anywhere }
+.file-version button[aria-pressed=true] { color:var(--blue); background:var(--wash) }
+.file-version button svg { width:14px; height:14px }
+.timeline .file-version > :not(strong) { margin-left:22px }
+.lines { margin:6px 0 0; color:var(--ink); font:13px/1.45 ui-monospace,monospace; white-space:pre-wrap;
+  overflow-wrap:anywhere; border-radius:5px; overflow:hidden }
+.lines span { display:block; padding:6px 8px; border-radius:5px }
+.lines span + span { margin-top:5px }
+.lines .added { background:#e8f6ef; color:#29634c }
+.lines .removed { background:#fdefed; color:#8e463c }
+@container (max-width:720px) {
+  .timeline { padding-inline:6% }
+  .timeline h1 { font-size:28px }
+}
+@container (max-width:540px) {
+  .timeline .revision-files { margin-left:2px; padding-left:10px }
+  .timeline .change-line .disclose { gap:6px; font-size:14px }
+  .timeline .action { font-size:12px; padding-inline:4px }
+  .timeline header .action svg { display:none }
+  .timeline .file-version > :not(strong) { margin-left:0 }
+}
+@container (max-width:508px) {
+  .timeline { padding-inline:5% }
+  .timeline h1 { font-size:24px }
+}

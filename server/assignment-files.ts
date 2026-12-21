@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { context, type Chat, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
+import { context, type Chat, type ChatHeader, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
 import type { Edit } from '../shared/model.ts'
 import { readTranscript, writeTranscript } from '../shared/search.ts'
 import { checkPath } from './files.ts'
@@ -36,7 +36,7 @@ const assignmentPath = (id:string) => '.space/assignments/' + key.parse(id) + '.
 
 export class AssignmentFiles {
   private workspace: Workspace
-  private headers = new Map<string,{rev:string,header:Omit<Chat,'messages'>}>()
+  private headers = new Map<string,{rev:string,header:ChatHeader}>()
 
   constructor(workspace:Workspace) { this.workspace = workspace }
 
@@ -52,15 +52,16 @@ export class AssignmentFiles {
   chat(id:string) { return this.read(id).chat }
 
   list() {
-    const result: Omit<Chat,'messages'>[] = []
+    const result: ChatHeader[] = []
     for (const {path,rev} of this.workspace.store.tree()) {
       const id = /^\.space\/chats\/([\w-]{1,160})\.md$/.exec(path)?.[1]
       if (!id) continue
       try {
         let cached = this.headers.get(id)
         if (cached?.rev !== rev) {
-          const {title,pin} = this.chat(id)
-          cached = {rev,header:{id,title,pin}}
+          const {title,pin,messages} = this.chat(id)
+          const preview = messages.at(-1)?.text.slice(0,256).toWellFormed()
+          cached = {rev,header:{id,title,pin,preview}}
           this.headers.set(id,cached)
         }
         result.push(cached.header)

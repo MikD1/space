@@ -1,53 +1,164 @@
+.task-list .note { line-height: 1.5; padding-bottom: 44px }
 .task-list .note > header, .task-list .task-filters, .saved-options {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.task-list .note > header { justify-content: space-between }
-.task-list .note h1 { margin: 0 }
-.task-list .note h2 { display: flex; align-items: center; gap: 8px; font-size: 19px }
-.task-list .note h2 svg { color: var(--dim) }
-.task-list .note h2 small { font-size: 13px; font-weight: normal; color: var(--subtle) }
-.task-list header button { font-size: 14px }
+.task-list .note > header { gap: 11px }
+.task-list .note h1 { display: flex; margin: 0; font-weight: 680 }
+.task-list label {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  gap: 7px;
+  border-radius: 6px;
+}
+.task-list label:hover { color: var(--blue) }
+.task-list label:focus-within { outline: 2px solid var(--focus); outline-offset: 3px }
+.task-list label select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 14px var(--font) }
+.task-list label svg:last-of-type { stroke-width: 2; color: #747d90 }
+.task-list h1 svg { width: 19px; height: 19px }
+.task-count { color: var(--blue); background: #e8edff; font-weight: 600; font-size: 13px; padding: 2px 6px; min-width: 24px; text-align: center; border-radius: 7px }
+.task-list header time { margin-left: auto; color: var(--subtle); font-size: 13px; letter-spacing: -.015em }
+.task-list .task-filters { flex-wrap: nowrap }
 .task-filters, .saved-options { margin: 12px -5px 0 }
 .task-filters label, .saved-options button {
-  display: inline-flex; gap: 5px; align-items: center; font-size: 13px; color: #535e71;
-  border-radius: 6px; padding: 2px 6px; min-height: 28px; max-width: 100%;
+  gap: 6px;
+  font-size: 13px;
+  letter-spacing: -.01em;
+  font-weight: 490;
+  color: #535e71;
+  padding: 0 5px;
+  min-height: 28px;
+  max-width: 100%;
 }
-.task-filters label:hover { background: var(--hover) }
+.task-filters label:not(:first-child) { flex-shrink: 0 }
+.task-filters label:hover { background: #edf0f7 }
 .task-filters svg, .saved-options svg { width: 15px; height: 15px }
-.task-filters select {
-  max-width: 190px; min-width: 0;
-  background: transparent; padding: 3px 4px; cursor: pointer; border: 0; border-radius: 4px;
+.task-list section { margin-top: var(--section) }
+.task-list .note h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0 0 7px;
+  font-size: 15px;
+  letter-spacing: -.015em;
+  font-weight: 610;
+  color: #555e70;
 }
-.task-list .note .task-line { margin: 0; align-items: flex-start; padding: 5px 0; gap: 10px }
-.task-list .task-line .task-source {
+.task-list .note h2::after { content: ''; height: 1px; background: #e3e7ed; flex: 1; margin-left: 4px }
+.task-list .note h2 svg { width: 16px; height: 16px }
+.task-list .task-line { margin-inline: -10px; padding: 9px 8px 9px 10px; border-radius: 8px }
+.task-list .task-line:is(:hover,:has(:focus-visible,dialog[open])) { background: #eff2f8 }
+.task-list .task-source {
   flex: 1;
-  min-height: 25px;
+  min-height: 0;
   min-width: 0;
   text-align: left;
   white-space: normal;
   justify-content: flex-start;
-  display: inline;
+  align-items: stretch;
+  flex-direction: column;
+  letter-spacing: -.014em;
   padding: 0;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
-.task-list .task-source:hover { color: var(--blue); background: transparent }
-.task-source small:not(:empty) { margin-left: 10px; font-size: 13px; color: var(--dim) }
-.task-line input:checked + .task-source > span { color: var(--dim); text-decoration: line-through }
-.save-view { padding: 18px; width: min(94vw,400px); font-size: 14px }
-.save-view label { display: grid; gap: 6px; margin-block: 12px }
-.save-view :is(input,select) { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px }
-.task-list .save-view p { color: var(--subtle); font-size: 13px }
-.task-list .save-view [role=alert] { color: #94391b }
-.save-view footer { margin-top: 16px }
+.task-list .task-source:hover:enabled { color: var(--blue); background: transparent }
+.task-source small { color: var(--subtle); font-size: 12.5px; letter-spacing: -.005em }
+.task-list .calendar { height: 1.5em }
+.task-list .calendar > :is(.compact,.postpone) {
+  color: var(--subtle); background: transparent; padding: 0; width: 30px; height: 30px; border: 1px solid transparent;
+}
+.task-list .calendar > :is(.compact,.postpone):is(:hover,:focus-visible,[aria-expanded=true]) {
+  background: white; color: var(--blue); border-color: #d3dcfa;
+}
+.task-list .calendar > :is(.compact,.postpone) svg { width: 17px; height: 17px; stroke-width: 1.75 }
 .index-coverage { padding: 8px 10px; font-size: 13px; color: #6c4a01; background: #fff6db; border-radius: 6px; margin-block: 8px }
 .index-coverage summary { cursor: pointer }
-.empty-tasks { margin-top: 32px; color: var(--subtle); font-size: 14px }
-@media (max-width: 550px) {
-  .task-list .task-source small:not(:empty) { display: block; margin-left: 0 }
-  .task-list .note .task-line { gap: 6px }
-  .task-list .task-filters { gap: 4px 8px }
-  .task-list .task-filters select { max-width: 140px }
+.empty-tasks { margin-top: 40px; line-height: 1.65 }
+.empty-tasks p { color: var(--subtle) }
+.empty-tasks .action { margin-top: 12px; padding: 4px 0 }
+
+.nav .task-save { height: 30px; gap: 6px; padding: 0 8px; font-size: 13px; color: #505969; font-weight: 510 }
+.nav .task-save svg { width: 16px; height: 16px }
+.save-view {
+  padding: 22px 24px 24px;
+  width: min(94vw,406px);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--ink);
+  border: 1px solid #dce1e9;
+  border-radius: 15px;
+  box-shadow: 0 18px 66px #1a2a502e;
+}
+.save-view::backdrop { background: #15234135 }
+.save-view header { display: flex; align-items: center; gap: 8px }
+.save-view h2 { font-size: 21px; font-weight: 650; letter-spacing: -.035em; margin: 0 auto 0 0 }
+.save-view header button { margin-right: -6px; color: var(--subtle) }
+.save-view p { color: var(--subtle); margin: 6px 0 13px; line-height: 1.5 }
+.view-summary {
+  background: #f2f5fc;
+  border-radius: 7px;
+  color: #465575;
+  padding: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.view-summary svg { width: 16px; color: var(--blue) }
+.save-view label { display: block; font-size: 13px; color: #464e5f; font-weight: 550; margin-top: 16px }
+.save-view :is(input, select) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+  background: white;
+  padding: 0 10px;
+  height: 38px;
+  border: 1px solid #cdd4df;
+  border-radius: 7px;
+}
+.save-view :is(input, select):focus { outline: 2px solid #d7dfff; outline-offset: 0; border-color: var(--blue) }
+.save-view [role=alert] { color: #ab3027; margin: 9px 0 0; font-size: 13px; overflow-wrap: anywhere }
+.save-view footer { margin-top: 24px }
+.save-view footer button { height: 35px; padding-inline: 15px; font-size: 13px; font-weight: 540 }
+.save-view footer [type=submit]:enabled { background: var(--blue); color: white }
+.save-view footer [type=submit]:enabled:hover { background: #314bb9 }
+
+@media (max-width: 770px) {
+  .task-list section { margin-top: 12px }
+  .task-list .note > header { gap: 7px }
+}
+@container (max-width: 720px) {
+  .task-list .note { padding-inline: 6% }
+  .task-list .note h1 { font-size: 28px }
+  .task-list .note h2 { font-size: 14px }
+  .task-list .task-line { padding-block: 7px }
+  .nav .task-save { padding-inline: 6px }
+  .nav .task-save span { display: none }
+}
+@container (max-width: 508px) {
+  .task-list .note { padding-inline: 5% }
+  .task-list .note h1 { font-size: 24px }
+  .task-list .task-filters { gap: 3px }
+  .task-filters label { font-size: 12px }
+}
+@container (max-width: 380px) {
+  .task-list .note > header { gap: 6px }
+  .task-list header time { font-size: 12px }
+  .task-filters label { gap: 4px }
+  .task-filters label:not(:first-child) svg:first-child { display: none }
+}
+@container (max-width: 300px) {
+  .task-list .task-filters { flex-wrap: wrap }
+  .task-list .task-line { gap: 6px }
 }

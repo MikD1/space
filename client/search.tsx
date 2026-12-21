@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, ListChecks,
-  MessageSquare, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
-import type { SpaceWindow } from './window.ts'
-import type { SearchHit, SearchResult } from '../shared/search.ts'
+import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
+  MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
+import { type SpaceWindow } from './window.ts'
+import { fold, matchRange, type SearchHit, type SearchResult } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { Coverage } from './tasks.tsx'
 import { pending } from './agent.ts'
@@ -11,17 +11,19 @@ import { Quotation, useMentions } from './prompt.tsx'
 import './search.css'
 
 const groups = ['All','Notes','Chats','Commands'] as const
-const fold = (s:string) => s.toLowerCase().replaceAll('ё','е')
 type Choice = {
   title:string, meta?:string, icon:LucideIcon, hit?:SearchHit,
   group:'Commands'|'Chats'|'Notes', run:(newTab:boolean) => Promise<void> | void
 }
 
-function Excerpt({hit}:{hit:SearchHit}) {
-  const {excerpt,highlight,length} = hit
-  if (highlight < 0 || !length) return <>{excerpt}</>
-  return <>{excerpt.slice(0,highlight)}<mark>{excerpt.slice(highlight,highlight+length)}</mark>
-    {excerpt.slice(highlight+length)}</>
+function highlight(text:string, start:number, length:number) {
+  if (start < 0 || !length) return text
+  return <>{text.slice(0,start)}<mark>{text.slice(start,start+length)}</mark>{text.slice(start+length)}</>
+}
+
+function highlightedTitle(title:string, term:string) {
+  const {begin,end} = matchRange(title,fold(term))
+  return highlight(title,begin,end-begin)
 }
 
 export function SearchSpace({app}:{app:SpaceWindow}) {
@@ -95,13 +97,17 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     if (group !== 'Commands' && group !== 'All' || !fold(title).includes(fold(term))) return
     choices.push({title,icon,group:'Commands',run:async newTab => {
       close()
+      if (newTab && action === 'history') {
+        app.run(() => app.open(':history',true))
+        return
+      }
       const {revision} = await app.link.call<WindowState>('inspect')
       await app.link.call('command',{action,revision,args: ['tasks','example'].includes(action) ? {...args,newTab} : args})
     }})
   }
-  command('Open tasks',ListChecks,'tasks')
+  command('Open tasks',SquareCheckBig,'tasks')
   command('Bookshelf',BookOpen,'example',{implementation:'bookshelf'})
-  command('Task overview',ListChecks,'example',{implementation:'overview'})
+  command('Task overview',SquareCheckBig,'example',{implementation:'overview'})
   if (['All','Commands'].includes(group) && 'open custom view'.includes(fold(term))) {
     choices.push({title:'Open custom view',icon:PanelsTopLeft,group:'Commands',run:newTab => {
       app.choosingView = {newTab}
@@ -111,7 +117,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   command('Change history',History,'history')
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
   command(app.files ? 'Hide Files' : 'Show Files',PanelLeft,'files',{show:!app.files})
-  command(app.chat ? 'Hide Chat' : 'Open chat',MessageSquare,'chat',{show:!app.chat})
+  command(app.chat ? 'Hide Chat' : 'Open chat',MessageSquareText,'chat',{show:!app.chat})
   if (['All','Commands'].includes(group) && 'install instructions'.includes(fold(term))) {
     choices.push({title:'Install instructions',meta:'Add missing instructions and skills to .space',icon:BookOpen,
       group:'Commands',run:() => {
@@ -123,7 +129,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     for (const hit of result?.items ?? []) {
       if (hit.kind !== kind) continue
       const chat = kind === 'chat'
-      choices.push({group:chat?'Chats':'Notes',title:hit.title,icon:chat?MessageSquare:FileText,hit,
+      choices.push({group:chat?'Chats':'Notes',title:hit.title,icon:chat?MessageSquareText:FileText,hit,
         meta: chat ? 'Message' : hit.path.split('/').slice(0,-1).join('/'),
         run:newTab => {
           if (hit.kind === 'chat') {
@@ -143,7 +149,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   const position = Math.min(selected,choices.length-1)
   useLayoutEffect(() => {active.current?.scrollIntoView({block:'nearest'})},[position,key])
   function choose(index:number,newTab:boolean) {
-    void Promise.resolve(choices[index].run(newTab)).catch(e => {
+    void Promise.resolve(choices[index].run(newTab || !!overlay.newTab)).catch(e => {
       if (app.overlay) setError(e.message)
       else {app.error = e.message; app.changed()}
     })
@@ -151,8 +157,9 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   return <dialog className="chooser" aria-label="Search Space" ref={dialog} onClose={close}
     onClick={e => { if (e.target === dialog.current) close() }}>
     <div className="query"><Search/>
-      <input ref={input} role="combobox" aria-label="Search Space" placeholder="Ask Codex, search or run a command…"
-        aria-expanded="true" aria-controls="choices" aria-activedescendant={'choice-'+position}
+      <input ref={input} role="combobox" aria-label="Search Space" placeholder={overlay.newTab ? 'Open in a new tab' : 'Ask Codex or search Space'}
+        aria-expanded="true" aria-controls={mentions.controls ?? 'choices'}
+        aria-activedescendant={mentions.active ?? 'choice-'+position}
         autoComplete="off" spellCheck={false} value={query} onChange={e => mentions.change(e.target)}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing || mentions.key(e)) return
@@ -169,10 +176,10 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
       }}><X/></button>}
       <button onClick={close} aria-label="Close search" title="Close search"><kbd>Esc</kbd></button>
     </div>
+    <Quotation app={app} prompt={overlay}/>
     <div className="search-scopes">{groups.map(name =>
       <button key={name} aria-pressed={name === group} onClick={() => change(query,name)}>{name}</button>)}</div>
     {mentions.list}
-    <Quotation app={app} prompt={overlay}/>
     {(disclose || jobs.length > 0) && <section className="one-off" aria-label="Codex request">
       {!agent.state.connected && (disclose ? <>
         <Explanation/>
@@ -192,8 +199,11 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
           {rows.map(({title,icon:Glyph,meta,i,hit}) =>
             <button type="button" className="match" key={i} id={'choice-'+i} role="option" aria-selected={position===i}
               ref={position === i ? active : undefined} onClick={e => choose(i,e.ctrlKey || e.metaKey)} tabIndex={-1}>
-              <Glyph/><span><span className="match-title"><strong>{title}</strong><small>{meta}</small></span>
-                {hit && <span className="excerpt"><Excerpt hit={hit}/></span>}</span>
+              <Glyph/><span><span className="match-title">
+                <strong>{hit ? highlightedTitle(title,term) : title}</strong>
+                <small>{meta}</small></span>
+                {hit && !(hit.titleMatch && hit.to === 0) &&
+                  <span className="excerpt">{highlight(hit.excerpt,hit.highlight,hit.length)}</span>}</span>
             </button>)}
         </section>
       })}
@@ -204,7 +214,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
       {cursor > 0 && <button onClick={() => { page(Math.max(0,cursor-40)); select(0) }}>Previous</button>}
       {result?.next !== undefined && <button onClick={() => { page(result.next!); select(0) }}>Next</button>}
       <div className="tools"><kbd><ArrowUp/></kbd><kbd><ArrowDown/></kbd> Navigate
-        <kbd><CornerDownLeft/></kbd>{position ? 'Open' : 'Ask'}</div>
+        <kbd><CornerDownLeft/></kbd>{position ? overlay.newTab && choices[position].group === 'Notes' ? 'New tab' : 'Open' : 'Ask'}</div>
     </footer>
   </dialog>
 }

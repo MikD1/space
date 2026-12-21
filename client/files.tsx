@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  ChevronDown, ChevronRight, Ellipsis, File, FilePlus2, FileText, Folder, FolderPlus, PanelsTopLeft,
-  PanelLeftClose, Plus, FileImage, Eye, EyeOff, type LucideIcon,
+  Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, SquareCheckBig,
+  PanelLeft, Plus, FileImage, Eye, EyeOff, LayoutGrid, Pencil, Trash2, X, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../shared/model.ts'
 import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
+import './files.css'
 
 const icons: Record<string, LucideIcon> = {
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
@@ -17,10 +18,21 @@ const icons: Record<string, LucideIcon> = {
   Lightbulb, Mail, Map: MapIcon, Music, Notebook, Palette, Plane, Rocket, Star, TreePine, User, Wallet
 }
 
-export function Icon({label, icon: Glyph, click, disabled}: {
-  label: string, icon: LucideIcon, click: (e: MouseEvent<HTMLButtonElement>) => void, disabled?: boolean
+function folderIcon(app: SpaceWindow, path: string) {
+  const name = app.data.icons[path]
+  return Object.hasOwn(icons, name) ? icons[name] : FolderClosed
+}
+
+function fileIcon(path: string) {
+  if (notePath(path)) return FileText
+  if (viewPath(path)) return SquareCheckBig
+  return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
+}
+
+export function Icon({label, icon: Glyph, click, disabled, expanded}: {
+  label: string, icon: LucideIcon, click: (e: MouseEvent<HTMLButtonElement>) => void, disabled?: boolean, expanded?: boolean
 }) {
-  return <button className="square" title={label} aria-label={label} onClick={click} disabled={disabled}>
+  return <button className="square" title={label} aria-label={label} aria-expanded={expanded} onClick={click} disabled={disabled}>
     <Glyph aria-hidden/>
   </button>
 }
@@ -41,6 +53,9 @@ function NameField({app}: {app: SpaceWindow}) {
   const {kind, dir, entry} = app.creating!
   const note = kind === 'note' || entry && !entry.dir && notePath(entry.path)
   const view = entry && !entry.dir && viewPath(entry.path)
+  const Glyph = entry ? entry.dir ? folderIcon(app, entry.path) : fileIcon(entry.path) : note ? FileText : FolderClosed
+  const [name, setName] = useState(entry ? note || view ? title(entry.path) : entry.path.split('/').at(-1)! : '')
+  const label = entry ? 'Apply name' : note ? 'Create note' : 'Create folder'
   const [count, setCount] = useState<number>()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -51,7 +66,17 @@ function NameField({app}: {app: SpaceWindow}) {
       .then(result => setCount(result.references.length))
       .catch(e => { app.error = e.message; app.changed() })
   }, [entry])
-  async function submit(name: string) {
+  function cancel() {
+    app.creating = undefined
+    app.error = ''
+    app.changed()
+    requestAnimationFrame(() => {
+      const path = entry?.path || dir
+      document.querySelector<HTMLElement>(path ? `.tree-item[title="${CSS.escape(path)}"]` :
+        note ? '.files .toolbar [title="New note at root"]' : '.files .toolbar [title="New folder"]')?.focus()
+    })
+  }
+  async function submit() {
     const stem = view ? name.trim().replace(/\.view\.md$/i, '') : note ? name.trim().replace(/\.md$/i, '') : name.trim()
     if (!stem || /^[.]|[\\/:*?"<>|]/.test(stem)) throw Error('Choose a valid name.')
     const path = join(dir, stem + (view ? '.view.md' : note ? '.md' : ''))
@@ -68,83 +93,139 @@ function NameField({app}: {app: SpaceWindow}) {
   }
   return <form onSubmit={event => {
     event.preventDefault()
-    const name = input.current!.value
-    app.run(() => submit(name))
+    app.run(submit)
+  }} onKeyDown={event => {
+    if (event.key === 'Escape') { event.stopPropagation(); cancel() }
   }}>
-    <input autoFocus ref={input} aria-label={entry ? 'Rename' : note ? 'Note name' : 'Folder name'}
-      placeholder={'New ' + kind} required autoComplete="off"
-      defaultValue={entry ? note || view ? title(entry.path) : entry.path.split('/').at(-1) : ''}
-      onKeyDown={e => {
-        if (e.key === 'Escape') { e.stopPropagation(); app.creating = undefined; app.error = ''; app.changed() }
-      }}/>
-    {count !== undefined && <small>{count} {count === 1 ? 'note needs' : 'notes need'} link updates</small>}
-    {app.error && <div role="alert">{app.error}</div>}
+    <div className="file-name">
+      <Glyph/>
+      <input autoFocus ref={input} aria-label={entry ? 'Rename' : note ? 'Note name' : 'Folder name'}
+        aria-invalid={Boolean(app.error)} aria-describedby="file-name-info"
+        placeholder={entry ? 'Rename' : note ? 'Note name' : 'Folder name'} required autoComplete="off" spellCheck={false}
+        value={name} onChange={event => {
+          setName(event.target.value)
+          if (app.error) { app.error = ''; app.changed() }
+        }}/>
+      <button type="submit" title={label + ' (Enter)'} aria-label={label} disabled={!name.trim()}><Check/></button>
+      <button type="button" title="Cancel (Esc)" aria-label={entry ? 'Cancel' : 'Cancel new ' + kind} onClick={cancel}><X/></button>
+    </div>
+    <div id="file-name-info">
+      {count !== undefined && <div role="status">{count} {count === 1 ? 'note needs' : 'notes need'} link updates</div>}
+      {app.error && <div role="alert">{app.error}</div>}
+    </div>
   </form>
 }
 
-type Menu = {entry: Entry, x: number, y: number, anchor: HTMLElement}
-function Actions({app, menu, close, move}: {
-  app: SpaceWindow, menu: Menu, close: () => void, move: (entry: Entry, to: string) => void
+type Menu = {entry: Entry, anchor: HTMLElement}
+function Actions({app, menu, entries, close, move}: {
+  app: SpaceWindow, menu: Menu, entries: Entry[], close: () => void, move: (entry: Entry, to: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<'icons' | 'move'>()
-  const {entry, anchor, x, y} = menu
+  const {entry, anchor} = menu
   const {path, dir, rev} = entry
   const note = !dir && notePath(path)
   const saved = !dir && viewPath(path)
-  useEffect(() => {
+  const selected = app.data.icons[path]
+  const folder = parent(path)
+  const destinations = ['', ...entries.filter(e => e.dir).map(e => e.path)]
+    .filter(p => p !== folder && p !== path && !p.startsWith(path + '/'))
+  const [expanded, setExpanded] = useState(destinations.length <= 8)
+  const [choosing, setChoosing] = useState(false)
+  useLayoutEffect(() => {
     const node = ref.current!
-    node.style.left = Math.max(6, Math.min(x, innerWidth - node.offsetWidth - 8)) + 'px'
-    node.style.top = Math.max(6, Math.min(y, innerHeight - node.offsetHeight - 8)) + 'px'
-    node.querySelector('button')?.focus()
-  }, [view, menu])
+    function position() {
+      const row = anchor.closest('.tree-row')?.getBoundingClientRect()
+      if (!row) return
+      const beside = row.right + node.offsetWidth + 12 <= innerWidth
+      const above = row.bottom + node.offsetHeight + 10 > innerHeight && row.top > node.offsetHeight + 10
+      const x = beside ? row.right + 5 : row.right - node.offsetWidth - 3
+      const y = beside ? row.top - 2 : above ? row.top - node.offsetHeight - 2 : row.bottom + 2
+      node.style.left = Math.max(6, Math.min(x, innerWidth - node.offsetWidth - 7)) + 'px'
+      node.style.top = Math.max(6, Math.min(y, innerHeight - node.offsetHeight - 7)) + 'px'
+    }
+    position()
+    window.addEventListener('resize', position)
+    return () => window.removeEventListener('resize', position)
+  }, [menu, choosing, expanded])
+  useLayoutEffect(() => {
+    const node = ref.current!
+    const active = node.querySelector<HTMLButtonElement>('.icons [aria-pressed=true]') ?? node.querySelector('button')
+    active?.focus()
+  }, [menu, choosing])
   useEffect(() => {
     function away(event: Event) {
-      if (!ref.current?.contains(event.target as Node)) close()
+      const target = event.target as Element
+      if (!ref.current?.contains(target) && !target.closest('.tree-row .square[aria-expanded=true]')) close()
     }
     document.addEventListener('pointerdown', away)
     return () => document.removeEventListener('pointerdown', away)
   })
   function icon(name: string) {
     close()
+    anchor.focus()
     app.run(async () => { await app.mutate('icon', {path, icon: name}) })
   }
-  return <div className="file-menu" ref={ref} aria-label={path + ' actions'} onKeyDown={event => {
+  function rename() {
+    close()
+    start(app, 'rename', folder, entry)
+  }
+  return <div className="file-menu" ref={ref} role="group" aria-label={path + ' actions'} onKeyDown={event => {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      if (view) setView(undefined)
+      if (choosing) setChoosing(false)
       else { close(); anchor.focus() }
+      return
     }
-    const items = [...event.currentTarget.querySelectorAll('button')]
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.key === 'F2' && !choosing && path !== '.space') {
       event.preventDefault()
+      rename()
+      return
+    }
+    const stride = choosing ? 5 : 1
+    const step = event.key === 'ArrowDown' ? stride : event.key === 'ArrowUp' ? -stride :
+      choosing && event.key === 'ArrowRight' ? 1 : choosing && event.key === 'ArrowLeft' ? -1 : 0
+    if (step) {
+      event.preventDefault()
+      const items = [...event.currentTarget.querySelectorAll('button')]
       const index = items.indexOf(document.activeElement as HTMLButtonElement)
-      items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+      const next = index + step
+      if (choosing && index === items.length - 1 && step > 0) items[0].focus()
+      else if (choosing && (next < 0 || next >= items.length)) items.at(-1)?.focus()
+      else items[(next + items.length) % items.length]?.focus()
     }
   }}>
-    {view === 'icons' ? <>
-      <button onClick={() => icon('')}>Use default</button>
-      <div className="icons">{Object.entries(icons).map(([name, glyph]) =>
-        <Icon key={name} label={name} icon={glyph} click={() => icon(name)}/>)}</div>
-    </> : view === 'move' ? <>
-      <button onClick={() => setView(undefined)}>Back</button>
-      {['', ...app.data.tree.filter(e => e.dir && (app.space || e.path.split('/')[0] !== '.space')).map(e => e.path)]
-        .filter(p => p !== parent(path) && p !== path && !p.startsWith(path + '/'))
-        .map(p => <button key={p} title={p || 'Workspace root'} onClick={() => {close(); move(entry, p)}}>
-          <Folder/><span className="ellipsis">{p || 'Workspace root'}</span>
-        </button>)}
+    {choosing ? <>
+      <div className="icon-title ellipsis" title={path}>Icon for “{path.split('/').at(-1)}”</div>
+      <div className="icons" role="group" aria-label={'Icon for ' + path}>{Object.entries(icons).map(([name, Glyph]) =>
+        <button key={name} title={name} aria-label={name} aria-pressed={name === selected} onClick={() => icon(name)}>
+          <Glyph/>
+        </button>)}</div>
+      <div className="icon-default">
+        <button aria-pressed={!selected} onClick={() => icon('')}><FolderClosed/>Use default{!selected && <Check/>}</button>
+      </div>
     </> : <>
-      {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}>Open</button>}
-      {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}>Open in new tab</button>}
-      {dir && <button onClick={() => { close(); start(app, 'folder', path) }}>New folder</button>}
+      {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><SquareCheckBig/>Open</button>}
+      {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
+      {dir && <button onClick={() => { close(); start(app, 'folder', path) }}><FolderPlus/>New folder</button>}
       {path !== '.space' && <>
-        <button onClick={() => { close(); start(app, 'rename', parent(path), entry) }}>Rename</button>
-        {dir && <button onClick={() => setView('icons')}>Change icon</button>}
-        <button onClick={() => setView('move')}>Move to<ChevronRight/></button>
+        <button onClick={rename}><Pencil/>Rename<kbd aria-hidden>F2</kbd></button>
+        {dir && <button onClick={() => setChoosing(true)}><LayoutGrid/>Change icon</button>}
+        {destinations.length > 0 && <>
+          <button className="move-to" aria-expanded={expanded} aria-controls="move-destinations"
+            onClick={() => setExpanded(!expanded)}>Move to{expanded ? <ChevronDown/> : <ChevronRight/>}</button>
+          <div id="move-destinations" role="group" aria-label="Move to">
+            {expanded && destinations.map(p => {
+              const Destination = folderIcon(app, p)
+              return <button key={p} title={p || 'Workspace root'} onClick={() => {close(); move(entry, p)}}>
+                <Destination/>{p || 'Workspace root'}
+              </button>
+            })}
+          </div>
+        </>}
         <button className="danger" onClick={() => {
           close()
           app.run(async () => { await app.save(); await app.mutate('delete', {path, base: rev}) })
-        }}>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : 'attachment'}</button>
+        }}><Trash2/>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : 'attachment'}</button>
       </>}
     </>}
   </div>
@@ -169,8 +250,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   }
 
   function show(entry: Entry, anchor: HTMLElement) {
-    const row = anchor.closest('.tree-row')!.getBoundingClientRect()
-    setMenu({entry, x: row.right + 4, y: row.top, anchor})
+    setMenu({entry, anchor})
   }
   function move(entry: Entry, to: string) {
     if (parent(entry.path) === to) return
@@ -219,8 +299,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         const open = app.expanded.has(path)
         const note = !dir && notePath(path)
         const saved = !dir && viewPath(path)
-        const FolderIcon = Object.hasOwn(icons, app.data.icons[path]) ? icons[app.data.icons[path]] : Folder
-        const image = /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path)
+        const Glyph = dir ? folderIcon(app, path) : fileIcon(path)
         return <div key={path}>
           {creating?.entry?.path === path ? <NameField app={app}/> :
             <div className={'tree-row' + (target === path ? ' drop' : '')}
@@ -238,6 +317,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 if (e.shiftKey && e.key === 'F10') { e.preventDefault(); show(entry, e.target as HTMLElement) }
               }}>
               <button className="tree-item" title={path} aria-disabled={!dir && !note && !saved}
+                aria-keyshortcuts={path === '.space' ? 'Shift+F10' : 'F2 Shift+F10'}
                 onClick={e => {
                   if (dir) {
                     app.folder = path
@@ -248,14 +328,15 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 }}
                 aria-current={app.folder ? app.folder === path || undefined : app.page?.path === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>
-                {dir ? <>{open ? <ChevronDown/> : <ChevronRight/>}<FolderIcon/></> :
-                  note ? <FileText/> : saved ? <PanelsTopLeft/> : image ? <FileImage/> : <File/>}
+                {dir && (open ? <ChevronDown/> : <ChevronRight/>)}
+                <Glyph/>
                 <span className="ellipsis">{note || saved ? title(path) : path.split('/').at(-1)}</span>
               </button>
               {dir && <Icon label={'New note in ' + path} icon={Plus} click={() => start(app, 'note', path)}/>}
-              <Icon label={'Actions for ' + path} icon={Ellipsis} click={e => show(entry, e.currentTarget)}/>
+              <Icon label={'Actions for ' + path} icon={Ellipsis} expanded={menu?.entry.path === path}
+                click={e => menu?.entry.path === path ? setMenu(undefined) : show(entry, e.currentTarget)}/>
             </div>}
-          {dir && open && <div className="children">{tree(path)}</div>}
+          {dir && open && <div className="children" onDragOver={e => over(e, path)}>{tree(path)}</div>}
         </div>
       })}
     </>
@@ -263,19 +344,19 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
 
   return <aside aria-label="Files" className="panel files" style={{flexBasis: app.filesWidth || undefined}}>
     <header className="toolbar">
-      <strong>Files</strong>
-      <Icon label="New note at root" icon={FilePlus2} click={() => start(app, 'note')}/>
+      <strong><FolderClosed/>Files</strong>
+      <Icon label="New note at root" icon={Plus} click={() => start(app, 'note')}/>
       <Icon label="New folder" icon={FolderPlus} click={() => start(app, 'folder')}/>
-      <Icon label="Hide Files" icon={PanelLeftClose} click={() => closePanel(app, 'files')}/>
+      <Icon label="Hide Files" icon={PanelLeft} click={() => closePanel(app, 'files')}/>
     </header>
     <div className={'tree scroll' + (target === '' ? ' drop' : '')} onDragOver={e => over(e, '')} onDrop={drop}>
       {!app.creating && !entries.length && app.link.connected && <div className="empty">No files yet</div>}
       {tree('')}
     </div>
-    <footer><Folder/><strong className="ellipsis">{app.link.session?.name}</strong>
+    <footer><FolderClosed/><strong className="ellipsis">{app.link.session?.name}</strong>
       <Icon label={(app.space ? 'Hide' : 'Show') + ' .space folder'} icon={app.space ? EyeOff : Eye}
         click={() => { app.space = !app.space; app.changed() }}/>
     </footer>
-    {menu && <Actions app={app} menu={menu} close={() => setMenu(undefined)} move={move}/>}
+    {menu && <Actions key={menu.entry.path} app={app} menu={menu} entries={entries} close={() => setMenu(undefined)} move={move}/>}
   </aside>
 }

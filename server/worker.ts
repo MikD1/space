@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setImmediate as yieldBatch } from 'node:timers/promises'
 import { parentPort, workerData } from 'node:worker_threads'
 import { parseMarkdown } from '../shared/markdown.ts'
-import { readTranscript, type Coverage, type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
+import { fold, matchRange, readTranscript, type Coverage, type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
 import { rev } from './store.ts'
 import type { IndexRequest } from './search.ts'
 
@@ -41,7 +41,6 @@ const link = db.prepare('INSERT INTO links VALUES (?,?,?,?)')
 const task = db.prepare('INSERT INTO tasks VALUES (?,?,?,?,?,?)')
 const message = db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?)')
 
-const fold = (text: string) => text.toLowerCase().replaceAll('ё','е').replaceAll('ς','σ')
 const chat = (path: string) => path.startsWith('.space/chats/')
 const source = (path: string) => {
   if (!path.isWellFormed() || /[\\\x00-\x1f]/.test(path) ||
@@ -287,22 +286,9 @@ type Match = {
   conversation:string, message:string
 }
 
-// Most case folds preserve UTF-16 offsets. Map exceptional expansions such
-// as capital dotted I back to complete code points in the original passage.
 function excerpt(row: Match, term: string): SearchHit {
   const {path, rev, title, original, conversation, message} = row
-  const folded = fold(original)
-  let begin = folded.indexOf(term), end = begin + term.length
-  if (folded.length !== original.length) {
-    let source = 0, index = 0
-    for (const char of original) {
-      const next = index + fold(char).length
-      if (index <= begin && begin < next) begin = source
-      source += char.length
-      if (next >= end) { end = source; break }
-      index = next
-    }
-  }
+  const {begin,end} = matchRange(original,term)
   let left = Math.max(0,begin-60), right = Math.min(original.length,end+100)
   if (left && /[\udc00-\udfff]/.test(original[left])) left--
   if (right < original.length && /[\udc00-\udfff]/.test(original[right])) right++

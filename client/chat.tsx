@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, History, Link2, MessageSquare, PanelRightClose,
-  Pin, Plus, Search, Send, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, FileText, History, Link2, MessageSquareText, PanelRight,
+  Pin, Plus, Search, SquareTerminal, X } from 'lucide-react'
 import type { Chat, ChatMessage, Job } from '../shared/agent.ts'
+import { localDate } from '../shared/markdown.ts'
 import type { Agent } from './agent.ts'
 import { attention } from './agent.ts'
 import { AgentError, Card, Connect, Progress } from './assignment.tsx'
-import { Markdown } from './editor.tsx'
+import { Markdown, useLocalDay } from './editor.tsx'
 import { Icon, closePanel } from './files.tsx'
+import { historyDay } from './history.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
 import { title, type SpaceWindow } from './window.ts'
 import './chat.css'
@@ -21,16 +23,32 @@ export function Indicator({job}:{job?:Job}) {
 
 function HistoryList({app}:Props) {
   const agent = app.agent
+  const today = useLocalDay()
+  const jobs = Map.groupBy(agent.chats,j => j.conversation)
+  const drafts = agent.unsent
   return <div className="conversation-list scroll">
-    <button className="action" onClick={() => app.showSearch('','Chats')}><Search/>Search chats</button>
-    {!agent.state.chats.length && !agent.unsent.length && <p>No conversations yet</p>}
-    {agent.unsent.map(([id,draft]) => <button key={id} onClick={() => agent.show(id)}>
-      <MessageSquare/><span className="ellipsis">Draft · {draft.text}</span>
+    <header>
+      <h3>Recent conversations</h3>
+      <button className="action" onClick={() => app.showSearch('','Chats')}><Search/>Search chats</button>
+    </header>
+    {!agent.state.chats.length && !drafts.length && <p>No conversations yet</p>}
+    {drafts.map(([id,draft]) => <button className="history-row" key={id} aria-label={'Draft · ' + draft.text}
+      onClick={() => agent.show(id)}>
+      <strong>Draft</strong><span className="preview">{draft.text}</span>
     </button>)}
-    {agent.state.chats.map(chat => {
-      const job = attention(agent.chats.filter(j => j.conversation === chat.id))
-      return <button key={chat.id} title={chat.title} onClick={() => agent.show(chat.id)}>
-        <MessageSquare/><span className="ellipsis">{chat.title}</span><Indicator job={job}/>
+    {agent.state.chats.map(({id,title,preview}) => {
+      const recent = jobs.get(id) ?? []
+      const date = recent.length ? new Date(recent[0].time) : undefined
+      return <button className="history-row" key={id} title={title} aria-label={title} aria-description={preview}
+        onClick={() => agent.show(id)}>
+        <span>
+          <strong>{title}</strong>
+          <Indicator job={attention(recent)}/>
+          {date && !Number.isNaN(date.getTime()) && <time dateTime={recent[0].time} title={date.toLocaleString('en')}>
+            {historyDay(localDate(date),today)}
+          </time>}
+        </span>
+        {preview && <span className="preview">{preview}</span>}
       </button>
     })}
   </div>
@@ -68,17 +86,15 @@ function Message({app,message,selected}:Props & {message:ChatMessage,selected:bo
       setTimeout(() => mark(false),1800)
     } catch { set(link) }
   }
-  return <article className={'message ' + role} data-message={id} aria-current={selected || undefined}>
-    <header>
-      <strong>{role === 'assistant' ? 'Codex' : 'You'}</strong>
-      <Icon icon={copied ? Check : Link2} label={copied ? 'Copied' : 'Copy message link'} click={copy}/>
-    </header>
-    {fallback && <input readOnly aria-label="Message link" value={fallback} onFocus={e => e.currentTarget.select()}/>}
+  return <article className={'message ' + role} data-message={id} aria-current={selected || undefined}
+    aria-label={role === 'assistant' ? 'Codex' : 'You'}>
     {quote && <details>
       <summary title={quote.path}>{title(quote.path)}</summary>
       <blockquote>{quote.text}</blockquote>
     </details>}
     <Markdown app={app} text={text} hit={hit}/>
+    {fallback && <input readOnly aria-label="Message link" value={fallback} onFocus={e => e.currentTarget.select()}/>}
+    <Icon icon={copied ? Check : Link2} label={copied ? 'Copied' : 'Copy message link'} click={copy}/>
   </article>
 }
 
@@ -137,7 +153,7 @@ function Transcript({app}:Props) {
     {chat && target?.message && !messages.some(m => m.id === target.message) &&
       <p role="alert">Message unavailable.</p>}
     {!current && !target?.message && <section className="intro">
-      <MessageSquare/><h2>Start a conversation</h2>
+      <h2>Start a conversation</h2>
       <p>Ask about your notes, organize a folder or capture a decision. Type @ to mention a note.</p>
     </section>}
     {messages.map(message => {
@@ -161,35 +177,54 @@ function Composer({app}:Props) {
   return <div className="composer">
     {mentions.list}
     <Quotation app={app} prompt={draft}/>
-    <textarea aria-label="Message Codex" placeholder="Message Codex…" rows={2}
+    <textarea aria-controls={mentions.controls} aria-activedescendant={mentions.active}
+      aria-label="Message Codex" placeholder="Message Codex" rows={2}
       ref={input} value={draft.text} onChange={e => mentions.change(e.target)}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing || mentions.key(e)) return
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
       }}/>
-    <div>
+    <footer>
       {!agent.pin && app.draft && <button className="pin-current" title={app.draft.path}
         onClick={() => agent.run(() => agent.pinTo(app.draft!.path))}><Pin/>Pin current note</button>}
-      <button className="primary" aria-label="Send" disabled={disabled} onClick={send}><Send/>Send</button>
-    </div>
+      <button className="primary square" aria-label="Send" title="Send" disabled={disabled} onClick={send}><ArrowUp/></button>
+    </footer>
   </div>
 }
 
 export function ChatPanel({app}:Props) {
   const {agent} = app
   const {state,id,pin,current,browsing} = agent
+  const intro = !state.connected && !current && !pin && !agent.target && !agent.chats.some(j => j.conversation === id)
   return <aside aria-label="Chat" className="panel chat" style={{flexBasis: app.chatWidth || undefined}}>
     <header className="toolbar">
       {browsing && <Icon label="Back to chat" icon={ArrowLeft} click={() => agent.show(id)}/>}
-      <strong className="ellipsis" title={current?.title}>{browsing ? 'Chat history' : current?.title || 'Chat'}</strong>
-      {!browsing && <Icon label="Chat history" icon={History} click={() => { agent.browsing = true; app.changed() }}/>}
-      <Icon label="New chat" icon={Plus} click={() => agent.show(crypto.randomUUID())}/>
-      <Icon label="Hide Chat" icon={PanelRightClose} click={() => closePanel(app,'chat')}/>
+      <strong>
+        {!browsing && <MessageSquareText/>}
+        <span className="ellipsis" title={browsing ? undefined : current?.title}>
+          {browsing ? 'Chat history' : current?.title || 'Chat'}
+        </span>
+      </strong>
+      {!browsing && state.connected && app.link.connected && <span className="agent-label" title="Codex connected">Codex</span>}
+      <div className="tools">
+        {!browsing && <Icon label="Chat history" icon={History} click={() => { agent.browsing = true; app.changed() }}/>}
+        <Icon label="New chat" icon={Plus} click={() => agent.show(crypto.randomUUID())}/>
+        <Icon label="Hide Chat" icon={PanelRight} click={() => closePanel(app,'chat')}/>
+      </div>
     </header>
-    {browsing ? <HistoryList app={app}/> : <>
+    {browsing ? <HistoryList app={app}/> : intro ? <div className="connection scroll">
+      <section className="intro">
+        <span className="agent-icon"><SquareTerminal/></span>
+        <h2>Codex connection</h2>
+        <Quotation app={app} prompt={agent.draft}/>
+        <AgentError app={app}/>
+        <Connect app={app}/>
+      </section>
+    </div> : <>
       {pin && <div className="pinned">
+        <span>Pinned note</span>
         <button className="action" title={pin} onClick={e => app.run(() => app.open(pin,e.metaKey || e.ctrlKey))}>
-          <Pin/><span className="ellipsis">{title(pin)}</span>
+          <FileText/><span className="ellipsis">{title(pin)}</span>
         </button>
         <Icon label="Unpin note" icon={X} click={() => agent.run(() => agent.pinTo(null))}/>
       </div>}

@@ -1,14 +1,17 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
-import { FileText, Quote, X } from 'lucide-react'
+import { useId, useState, useRef, useEffect, type KeyboardEvent, type RefObject } from 'react'
+import { FileText, FolderClosed, X } from 'lucide-react'
+import type { Entry } from '../shared/model.ts'
+import { fillPreview } from './preview.ts'
 import type { Prompt } from './agent.ts'
-import { notePath, title, type SpaceWindow } from './window.ts'
+import { notePath, parent, title, type SpaceWindow } from './window.ts'
 import { Icon } from './files.tsx'
 
 export function Quotation({app,prompt}:{app:SpaceWindow,prompt:Prompt}) {
   const {quote} = prompt
   if (!quote) return null
   return <div className="quotation">
-    <div><small><Quote/>{quote.path}</small><div>{quote.text}</div></div>
+    <div><small>Selection from <strong className="ellipsis" title={quote.path}>{title(quote.path)}</strong></small>
+      <div>{quote.text}</div></div>
     <Icon label="Remove quotation" icon={X} click={() => {
       delete prompt.quote
       app.changed()
@@ -16,8 +19,23 @@ export function Quotation({app,prompt}:{app:SpaceWindow,prompt:Prompt}) {
   </div>
 }
 
+function Mention({app,entry}: {app:SpaceWindow,entry:Entry}) {
+  const preview = useRef<HTMLSpanElement>(null)
+  useEffect(() => { fillPreview(app,entry,preview.current!) },[app,entry.path,entry.rev])
+  return <>
+    <FileText/>
+    <span>
+      <span className="match-title"><strong className="ellipsis">{title(entry.path)}</strong>
+        <small><FolderClosed/><span className="ellipsis">{parent(entry.path) || '/'}</span></small>
+      </span>
+      <span ref={preview} className="note-preview" aria-hidden="true"/>
+    </span>
+  </>
+}
+
 type Input = HTMLTextAreaElement | HTMLInputElement
 export function useMentions(app:SpaceWindow,prompt:Prompt,input:RefObject<Input|null>,write:(value:string)=>void) {
+  const id = useId()
   const [mention,set] = useState<{start:number,end:number,term:string,index:number}>()
   function change(field:Input) {
     const {value,selectionStart} = field
@@ -64,12 +82,16 @@ export function useMentions(app:SpaceWindow,prompt:Prompt,input:RefObject<Input|
     }
     return true
   }
-  const list = matches.length > 0 && <div role="listbox" aria-label="Mention a note" className="mentions">
-    {matches.map(({path},i) => <button key={path} role="option" aria-selected={i === index}
+  const list = matches.length > 0 && <div className="mentions">
+    <div className="suggestion-heading">Mention a note<small>↑ ↓ Select · Enter to insert</small></div>
+    <div role="listbox" id={id} aria-label="Mention a note">
+    {matches.map((entry,i) => <button key={entry.path+':'+entry.rev} id={id+i} role="option" aria-selected={i === index}
+      aria-label={entry.path.slice(0,-3)}
       ref={el => { if (i===index) el?.scrollIntoView({block:'nearest'}) }}
-      onMouseDown={e => e.preventDefault()} tabIndex={-1} onClick={() => insert(path)} title={path}>
-      <FileText/><span className="ellipsis">{path.slice(0,-3)}</span>
+      onMouseDown={e => e.preventDefault()} tabIndex={-1} onClick={() => insert(entry.path)} title={entry.path}>
+      <Mention app={app} entry={entry}/>
     </button>)}
+    </div>
   </div>
-  return {list,key,change,clear:() => set(undefined)}
+  return {list,key,change,clear:() => set(undefined),controls:list ? id : undefined,active:list ? id+index : undefined}
 }

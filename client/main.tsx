@@ -1,36 +1,37 @@
+import './fonts.ts'
+import './style.css'
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, FileText, ListChecks, Search, History, MessageSquare, PanelLeftOpen,
+  ArrowLeft, ArrowRight, BookOpen, FileText, SquareCheckBig, Search, History, MessageSquareText, PanelLeft,
   Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, narrow, notePath, regular, pageTitle, viewPath } from './window.ts'
+import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, tasksPath, viewPath } from './window.ts'
 import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
 import { CustomPane, ChooseCustom } from './custom.tsx'
-import { Tasks } from './tasks.tsx'
+import { Tasks, TaskSaveAction } from './tasks.tsx'
 import { Editor } from './editor.tsx'
-import './style.css'
 import { attention } from './agent.ts'
 import { ChatPanel, Indicator } from './chat.tsx'
 import { DeletionPreview, Notifications } from './assignment.tsx'
 
 const app = new SpaceWindow()
 
-function Modal({name, children}: {name: string, children: ReactNode}) {
+function Modal({name, children, confirm}: {name: string, children: ReactNode, confirm?: boolean}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current!.showModal() }, [])
-  return <dialog ref={ref} aria-label={name} onClose={() => {
+  return <dialog ref={ref} aria-label={name} className={confirm ? 'confirm-delete' : undefined} onClose={() => {
     app.confirmation?.answer(false)
     app.dialog = undefined
     app.changed()
   }}>
-    <header>
+    {!confirm && <header>
       <h2>{name}</h2>
       <Icon label="Close" icon={X} click={() => ref.current!.close()}/>
-    </header>
+    </header>}
     {app.error && <p role="alert">{app.error}</p>}
     {children}
   </dialog>
@@ -38,7 +39,7 @@ function Modal({name, children}: {name: string, children: ReactNode}) {
 
 function Confirm() {
   const {targets, references, answer} = app.confirmation!
-  return <Modal name="Confirm deletion">
+  return <Modal name="Confirm deletion" confirm>
     <DeletionPreview targets={targets} references={references}/>
     <footer>
       <button onClick={() => answer(false)}>Cancel</button>
@@ -82,7 +83,7 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
   const label = panel === 'files' ? 'Resize Files' : 'Resize Chat'
   const width = (x: number) => panel === 'files' ? x : innerWidth - x
   return <div role="separator" aria-label={label} title={label} aria-orientation="vertical" tabIndex={0}
-    className="divider"
+    className={'divider resize-' + panel}
     onDoubleClick={() => app.resize(panel, 0)}
     onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
     onPointerMove={e => {
@@ -99,12 +100,18 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
 function Tabs() {
   const key = 'application/x-space-tab'
   const {tab, page, draft} = app
+  const folder = page && parent(page.path)
   useEffect(() => {
-    document.querySelector('.tab[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
-  }, [tab?.id, app.active])
+    const active = document.querySelector('.tab[aria-current]')
+    if (!active) return
+    const observer = new ResizeObserver(() => active.scrollIntoView({block:'nearest',inline:'nearest'}))
+    observer.observe(active)
+    observer.observe(active.parentElement!)
+    return () => observer.disconnect()
+  }, [tab?.id, app.active, page?.path])
   return <>
     <header className="toolbar">
-      {!app.files && <Icon label="Show Files" icon={PanelLeftOpen} click={() => app.panel('files', true)}/>}
+      {!app.files && <Icon label="Show Files" icon={PanelLeft} click={() => app.panel('files', true)}/>}
       <div className="tabstrip" role="tablist" aria-label="Documents"
         onDragOver={e => { if (e.dataTransfer.types.includes(key)) e.preventDefault() }}
         onDrop={e => {
@@ -129,12 +136,13 @@ function Tabs() {
                   closePanelFocus()
                 })
               }}>
-              {path === ':history' ? <History/> : path === ':tasks' || path === ':temporary' || viewPath(path) ? <ListChecks/> : <FileText/>}<span className="ellipsis">{name}</span>
+              {path === ':history' ? <History/> : path === ':tasks' || path === ':temporary' || viewPath(path) ? <SquareCheckBig/> : <FileText/>}<span className="ellipsis">{name}</span>
             </button>
             <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
           </div>
         })}
       </div>
+      <Icon label="New tab" icon={Plus} click={() => app.showSearch('', 'All', true)}/>
       <div className="tools">
         <Icon label="Change history" icon={History} disabled={!app.link.connected}
           click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
@@ -143,7 +151,7 @@ function Tabs() {
           <Indicator job={attention(app.agent.overlays)}/>
         </button>
         {!app.chat && <button title="Chat" aria-label="Chat" onClick={() => app.agent.toggle()}>
-          <MessageSquare/>Chat<Indicator job={attention(app.agent.chats)}/>
+          <MessageSquareText/><span>Chat</span><Indicator job={attention(app.agent.chats)}/>
         </button>}
       </div>
     </header>
@@ -152,7 +160,13 @@ function Tabs() {
         <Icon label="Back" icon={ArrowLeft} disabled={!tab.index} click={() => app.run(() => app.go(-1))}/>
         <Icon label="Forward" icon={ArrowRight} disabled={!tab.stack[tab.index+1]} click={() => app.run(() => app.go(1))}/>
       </div>
-      <span className="ellipsis">{page.path.startsWith(':') ? pageTitle(page) : page.path}</span>
+      <span className="path" title={page.path.startsWith(':') ? pageTitle(page) : page.path}>
+        {folder && <><span className="ellipsis">{folder}</span><span className="separator">/</span></>}
+        <span className="ellipsis current">{pageTitle(page)}
+          <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>
+        </span>
+      </span>
+      {tasksPath(page.path) && !page.custom && !page.viewError && <TaskSaveAction app={app} key={page.id}/>}
       {draft && <div className="tools">
         {page.edit && <>
           <span role="status">{draft.text !== draft.saved ? 'Unsaved' : 'Saved'}</span>
@@ -176,6 +190,7 @@ function Workspace() {
   const notes = files.filter(e => !e.dir && notePath(e.path))
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)
+  const overlay = floatingPanel()
 
   useEffect(() => { document.title = (page ? pageTitle(page) : workspace || 'Files') + ' · Space' }, [page?.path, page?.id, workspace])
   useEffect(() => {
@@ -186,7 +201,7 @@ function Workspace() {
 
   return <div className="window">
     {app.files && <><Files app={app} entries={files}/><Divider panel="files"/></>}
-    {(app.files || app.chat) && <div className="backdrop" onClick={() => closePanel(app, app.files ? 'files' : 'chat')}/>}
+    {overlay && <div className="backdrop" onClick={() => closePanel(app, overlay)}/>}
     <main>
       <Tabs/>
       {link.error && <div className="banner" role="alert">{link.error}</div>}
@@ -206,7 +221,7 @@ function Workspace() {
           <button disabled={!notes.length} onClick={() => { app.dialog = 'open'; app.changed() }}><FileText/>Open note</button>
         </section>}
       {notice && page?.path !== ':history' && <div role="status" className="toast">
-        <span className="ellipsis">{notice.paths.join(', ')}</span>
+        <span className="ellipsis" title={notice.paths.join(', ')}>{toast?.description ?? notice.paths.join(', ')}</span>
         <Reversal row={notice}/>
         <Icon label="Dismiss" icon={X} click={() => {app.toast = undefined; app.changed()}}/>
       </div>}
@@ -226,11 +241,25 @@ function Workspace() {
   </div>
 }
 
+function floatingPanel() {
+  if (app.files && filesOverlay.matches) return 'files'
+  if (app.chat && chatOverlay.matches) return 'chat'
+}
+
+filesOverlay.addEventListener('change', () => {
+  if (filesOverlay.matches && !app.creating) app.files = false
+  app.changed()
+})
+chatOverlay.addEventListener('change', () => {
+  if (chatOverlay.matches && app.files) app.chat = false
+  app.changed()
+})
+
 window.addEventListener('beforeunload', e => {
   if (app.dirty) { e.preventDefault(); e.returnValue = true }
 })
 window.addEventListener('keydown', e => {
-  if (app.dialog || app.confirmation || app.choosingView || document.querySelector('dialog.view-form[open]')) return
+  if (app.dialog || app.confirmation || app.choosingView || document.querySelector('dialog[open]')) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     if (!app.overlay) app.showSearch()
@@ -246,9 +275,8 @@ window.addEventListener('keydown', e => {
     const delta = e.key === 'ArrowLeft' ? -1 : 1
     if (app.tab?.stack[app.tab.index + delta]) app.run(() => app.go(delta))
   }
-  if (e.key === 'Escape' && !app.creating && narrow()) {
-    if (app.files || app.chat) closePanel(app, app.files ? 'files' : 'chat')
-  }
+  const panel = floatingPanel()
+  if (e.key === 'Escape' && !app.creating && panel) closePanel(app, panel)
 })
 
 createRoot(document.getElementById('space')!).render(<Workspace/>)

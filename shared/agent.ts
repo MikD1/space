@@ -28,6 +28,7 @@ export type ChatMessage = {
   id:string,role:'user'|'assistant',text:string,assignment?:string,quote?:Context['quote']
 }
 export type Chat = {id:string,title:string,pin?:string,messages:ChatMessage[]}
+export type ChatHeader = Omit<Chat,'messages'> & {preview?:string}
 export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
   progress:string,partial:string,time:string,changes:string[],unsolicited:string[],
@@ -35,5 +36,5 @@ export type Job = {
   question?:string,questionId?:string,deletion?:{token:string,targets:Entry[],references:string[]}
 }
 export type AgentState = {
-  connected:boolean,error?:string,chats:{id:string,title:string,pin?:string}[],jobs:Job[]
+  connected:boolean,error?:string,chats:ChatHeader[],jobs:Job[]
 }

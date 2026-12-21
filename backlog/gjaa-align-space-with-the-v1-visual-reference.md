@@ -34,11 +34,17 @@ Use the [findings and reproduction steps](gjaa-align-space-with-the-v1-visual-re
 
 ## Plan
 
-- [ ] Reproduce the baseline and add coverage for the invisible calendar action.
-- [ ] Correct shared typography, controls, navigation, Files and responsive layout.
-- [ ] Align the remaining screens and dialogs against the audit.
+- [x] Reproduce the baseline and add coverage for the invisible calendar action.
+- [x] Correct shared typography, controls, navigation, Files and responsive layout.
+- [x] Align the remaining screens and dialogs against the audit.
 - [ ] Compare updated screenshots, run the project checks and obtain independent review before requesting merge approval.
 
 ## Log
 
 - The audit covers the build at `6aec36a`. It used a disposable workspace and a simulated agent. No application changes were made during capture.
+- A mouse regression test reproduced the hidden Apply date control before the fix. Touch emulation passed on that build. The button inside the open picker must stay visible independently of the row.
+- Reuse the two Inter files and OFL notice embedded in the prototype. Both bundles register the fonts from bytes to preserve offline loading and the frame network policy. This adds about 67 KB of fonts per bundle before encoding.
+- Keep the extra grouping filter, history shortcut, icon choices, file extensions in accessible paths and the .space toggle. They take some of the horizontal space used by demo-only controls.
+- The plus beside the tabs is a shortcut for the existing Search Space and open-in-new-tab actions. It shares the normal command set and creates no empty tab. The default Ask action and the single row of tabs are unchanged.
+- Limit previews to a line of locally available text. For link and mention suggestions, fetch only visible ordinary notes after typing settles. For history, reuse the last saved message and known assignment date. Omit missing metadata. The extra reads and small in-memory caches avoid changes to stored files.
+- Keep the calendar anchored beside the trigger in a native dialog with explicit Cancel and keyboard dismissal. Retain the actual connection disclosure and change review controls even where they make a panel taller than the prototype.

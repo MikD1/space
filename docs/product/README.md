@@ -116,7 +116,7 @@ To move the entire workspace, let pending writes finish, stop the service and co
 | Right | The `Chat` button opens the initially collapsed panel. |
 | Bottom of `Files` | The current folder name can appear as plain text. |
 
-On narrow screens, side panels open over the documents. Closing a panel returns focus to the active tab.
+At widths up to 989 px, `Files` starts closed and opens over the document. `Chat` opens over the document up to 770 px and fills the window up to 510 px. Closing a panel returns focus to the active tab.
 
 You can ask Codex to build a custom home view showing today's tasks and recent notes. Space ships without a built-in home page in the first release.
 
@@ -140,7 +140,7 @@ Space provides the basic tools for finding a note, selecting a passage, opening 
 
 Commands, hints, dates, notifications and errors are in English. Filenames, saved view names, note text, prompts and replies keep the user's language. The prototype uses English sample content.
 
-Use a light window, comfortable row spacing and thin dividers. Below the tabs, place `Back`, `Forward` and the document path on one line, with the current page action on the right. Give every icon-only button a tooltip and an accessible name.
+Space includes Inter for Latin and Cyrillic text in the window and custom views. It works offline. Use a light window, comfortable row spacing and thin dividers. Below the tabs, place `Back`, `Forward` and the document path on one line, with the current page action on the right. Give every icon-only button a tooltip and an accessible name.
 
 ### Views
 
@@ -183,6 +183,7 @@ The first release has one ordered row of tabs. One tab is active whenever the ro
 | --- | --- |
 | Click a note or saved view in `Files`, an internal link or the text of a task. | The target opens in the active tab. Space creates the first tab if necessary. |
 | Choose `Open in new tab` or hold `Cmd` on macOS or `Ctrl` on Windows and Linux when clicking. | The target opens in a new Space tab. |
+| Click `+` beside the tabs and select a note or view in `Search Space`. | The target opens in a new tab. Closing the overlay leaves the existing tabs unchanged. |
 | Use `Back` or `Forward`, or press `Alt+←` or `Alt+→`. | Return to the previous or next location in this tab. Going back from a task's source restores the list filters and scroll position. |
 | Close the last tab. | The document area is empty. The underlying file remains available. |
 
@@ -284,7 +285,7 @@ For example, type `### Kitchen` and then `- [ ] Choose a faucet`. Reading mode s
 
 ### Internal note links
 
-Type `[[` and part of a name in the editor, then [choose a suggestion](./mockup.html#links). Folder names distinguish notes with the same title. Space writes the exact path from the workspace root without the extension, such as `[[Projects/Apartment]]`. Reading mode displays “Apartment”. A link like `[[Apartment]]` points only to `Apartment.md` at the root. If that file is missing, the link stays unresolved.
+Type `[[` and part of a name in the editor, then [choose a suggestion](./mockup.html#links). Both link and `@` mention suggestions show the folder and a short text preview when available. Use the arrow keys to select a note and `Enter` to insert it. Space writes the exact path from the workspace root without the extension, such as `[[Projects/Apartment]]`. Reading mode displays “Apartment”. A link like `[[Apartment]]` points only to `Apartment.md` at the root. If that file is missing, the link stays unresolved.
 
 When a note or folder moves or changes name, Space repairs confirmed references. For example, renaming “Apartment” to “Apartment Renovation” changes the link to `[[Projects/Apartment Renovation]]`. Tabs, paths and chat citations follow the new name. Original quotations stay intact.
 
@@ -335,13 +336,13 @@ The [`Open tasks` command](#search-and-command-overlay) opens `Tasks` in the doc
 | Due date | `Today`, `Tomorrow`, `Any date` or `No due date` |
 | Status | `Open`, `Completed` or `All tasks` |
 
-`Any date` includes undated tasks. Saved filters such as `Today` are relative. Space recalculates them on open, at local midnight and after reconnecting.
+Select the period in the heading to change the due date filter. The badge counts loaded tasks. A trailing `+` means there are more results or coverage is incomplete. `Any date` includes undated tasks. Saved filters such as `Today` are relative. Space recalculates them on open, at local midnight and after reconnecting.
 
-The prototype groups rows by note. Each task shows the closest section heading and, under `Any date`, the due date or its absence. The first release also supports grouping by due date or heading. Use `Show all tasks` to reset filters when there are no matches.
+Rows are grouped by note by default. Names include the folder when two notes share a title. Each task shows the closest section heading and, under `Any date`, the due date or its absence. The first release also supports grouping by due date or heading. Use `Show all tasks` to reset filters when there are no matches.
 
 Click a task's text to open the note in the same tab and highlight the source line. `Back` restores the filters and scroll position and briefly highlights the task if it still appears in the list.
 
-The checkbox is on the left. An open task with a due date has a postpone button on the right. Either action changes the source line and updates every open view. The notification offers `Undo` and then `Redo`. Use **Save view** to give the current list a filename and choose a destination folder.
+The checkbox is on the left. An open task with a due date has a postpone button on the right. Either action changes the source line and updates every open view. The notification offers `Undo` and then `Redo`. Use **Save view** on the navigation row to give the current list a filename and choose a destination folder.
 
 For example, postpone “Choose a faucet” in “Apartment” from today to tomorrow. It disappears from `Today`, remains in the list of all open tasks and stays under “Kitchen” in the note.
 
@@ -550,7 +551,7 @@ Conversations, including quotations, are committed to the workspace repository. 
 
 ### Returning to a conversation
 
-[`Chat history`](./mockup.html#history) opens a list in the side panel. Choose a conversation to continue it. Search is part of the [shared overlay](#search-and-command-overlay).
+[`Chat history`](./mockup.html#history) opens a list in the side panel. Each saved conversation shows its title, a preview of the last message and the latest assignment date when available. Choose a conversation to continue it. Search is part of the [shared overlay](#search-and-command-overlay).
 
 Message text is searchable by default. Choose a result under `Chats` to open the conversation, scroll to the message and highlight the match. The arrows move between matches and a counter shows the current position. `Results` returns to the previous query, filter and selected row. Use **Copy message link** and paste the link in a note. Opening it returns to the original message even after a workspace copy.
 

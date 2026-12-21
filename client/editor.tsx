@@ -1,9 +1,10 @@
 import { Fragment, createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Check, ClockArrowUp } from 'lucide-react'
+import { Calendar, Check, X } from 'lucide-react'
 import { EditorState, Prec, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
+import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
+import { fillPreview } from './preview.ts'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
@@ -70,8 +71,9 @@ function suggest(app: SpaceWindow, context: CompletionContext) {
   const query = match.text.slice(2).toLowerCase()
   const options = app.data.tree.filter(entry => !entry.dir && notePath(entry.path)
     && entry.path.slice(0, -3).toLowerCase().includes(query))
-    .map(({path}) => ({
-      label: title(path), detail: parent(path) || '/', type: 'text', apply: destination({kind: 'wiki'}, '', path) + ']]'
+    .map(entry => ({
+      entry, label: title(entry.path), detail: parent(entry.path) || '/',
+      apply: destination({kind: 'wiki'}, '', entry.path) + ']]'
     }))
   const trailing = context.state.sliceDoc(context.pos, context.pos + 2).match(/^\]{0,2}/)![0]
   return {from: match.from + 2, to: context.pos + trailing.length, options, filter: false}
@@ -143,7 +145,17 @@ function Source({app, page, draft}: Props) {
           EditorView.lineWrapping, placeholder('Start writing…'), history(),
           markdown({base: markdownLanguage, completeHTMLTags: false, pasteURLAsLink: false}),
           syntaxHighlighting(defaultHighlightStyle),
-          autocompletion({override: [context => suggest(app, context)], activateOnTypingDelay: 50, icons: false}),
+          autocompletion({
+            override: [context => suggest(app, context)], activateOnTypingDelay: 50, icons: false,
+            addToOptions: [{position: 90, render(option: Completion & {entry?: Entry}) {
+              if (!option.entry) return null
+              const preview = document.createElement('span')
+              preview.className = 'note-preview'
+              preview.setAttribute('aria-hidden', 'true')
+              fillPreview(app, option.entry, preview)
+              return preview
+            }}]
+          }),
           Prec.highest(EditorView.domEventHandlers({
             paste: (event, view) => insertImage(app, view, event),
             drop: (event, view) => insertImage(app, view, event),
@@ -262,45 +274,84 @@ export function useLocalDay() {
 export function dateLabel(date: string, today = localDate()) {
   if (date === today) return 'Today'
   if (date === addDays(today)) return 'Tomorrow'
+  return shortDate(date, today)
+}
+
+function shortDate(date: string, today: string) {
   return new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
     day: 'numeric', month: 'short', year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
   })
 }
 
-export function DateControls({task, change, showEmpty = false}: {showEmpty?: boolean, task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void}) {
+function PostponeIcon() {
+  return <svg className="lucide" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeLinecap="round" strokeLinejoin="round">
+    <path d="M13 5h4a3 3 0 0 1 3 3v2M12 21H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h7M8 3v4m7-4v4M3 10h15m-5 7h9m-4-4 4 4-4 4"/>
+  </svg>
+}
+
+export function DateControls({task, change, mode = 'note'}: {
+  mode?: 'note' | 'compact' | 'all', task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement>()
   const dialog = useRef<HTMLDialogElement>(null)
   const {due, done} = task
   const today = localDate()
-  function apply(due: string | null) {
+  useLayoutEffect(() => {
+    if (!anchor) return
+    const picker = dialog.current!
+    const place = () => {
+      const {top, left, bottom} = anchor.getBoundingClientRect()
+      const y = bottom + 7 + picker.offsetHeight <= innerHeight ? bottom + 7 : top - picker.offsetHeight - 7
+      picker.style.left = Math.max(6, Math.min(left, innerWidth - picker.offsetWidth - 6)) + 'px'
+      picker.style.top = Math.max(6, y) + 'px'
+    }
+    picker.showModal()
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [anchor])
+
+  function close() {
     dialog.current!.close()
+    setAnchor(undefined)
+  }
+  function apply(due: string | null) {
+    close()
     change({due})
   }
+  const status = mode === 'compact' ? 'compact' : !due ? mode === 'note' ? 'empty-date' : '' :
+    due < today ? 'late' : due === today ? 'today' : ''
   return <div className="calendar">
-    <button className={'calendar-day' + (!due ? showEmpty ? '' : ' empty-date' : due < today ? ' late' : due === today ? ' today' : '')}
+    <button className={'calendar-day ' + status} aria-haspopup="dialog" aria-expanded={!!anchor}
       title={due ?? 'Set due date'} aria-label={due ? 'Change due date' : 'Set due date'}
-      onClick={() => dialog.current!.showModal()}>
-      <CalendarDays/>{due ? dateLabel(due, today) : showEmpty ? 'No due date' : ''}
+      onClick={e => setAnchor(e.currentTarget)}>
+      <Calendar/>{mode !== 'compact' && <span>{due ? dateLabel(due, today) : mode === 'all' ? 'No due date' : 'Due date'}</span>}
     </button>
-    {!done && due && <button className="square" title="Postpone one day" aria-label="Postpone one day"
-      onClick={() => change({postpone: true})}><ClockArrowUp/></button>}
-    <dialog ref={dialog} aria-label="Set due date" onClick={e => {
-      if (e.target === dialog.current) dialog.current!.close()
+    {!done && due && <button className="square postpone" title="Postpone one day" aria-label="Postpone one day"
+      onClick={() => change({postpone: true})}><PostponeIcon/></button>}
+    {anchor && <dialog ref={dialog} aria-label="Set due date" onCancel={close} onClick={e => {
+      if (e.target === e.currentTarget) close()
     }}>
       <form onSubmit={e => {
         e.preventDefault()
         apply(String(new FormData(e.currentTarget).get('date')))
       }}>
-        <button type="button" onClick={() => apply(today)}>Today</button>
-        <button type="button" onClick={() => apply(addDays(today))}>Tomorrow</button>
-        {due && <button type="button" onClick={() => apply(null)}>Remove date</button>}
+        {[today,addDays(today)].map((date, index) =>
+          <button key={date} type="button" aria-pressed={due === date} onClick={() => apply(date)}>
+            {index ? <PostponeIcon/> : <Calendar/>}{index ? 'Tomorrow' : 'Today'}
+            <span aria-hidden="true">{shortDate(date,today)}</span>
+          </button>
+        )}
+        {due && <button type="button" onClick={() => apply(null)}><X/>Remove date</button>}
         <footer>
           <input required type="date" name="date" aria-label="Due date" key={due} defaultValue={due ?? today}
             min="0001-01-01" max="9999-12-31"/>
           <button type="submit" className="square" aria-label="Apply date" title="Apply date"><Check/></button>
         </footer>
-        <button type="button" onClick={() => dialog.current!.close()}>Cancel</button>
+        <button type="button" onClick={close}>Cancel</button>
       </form>
-    </dialog>
+    </dialog>}
   </div>
 }
 

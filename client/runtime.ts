@@ -1,3 +1,4 @@
+import './fonts.ts'
 import { createUI } from '../sdk/ui.ts'
 import css from '../sdk/theme.css?raw'
 import type { ViewState } from '../shared/bridge.ts'
