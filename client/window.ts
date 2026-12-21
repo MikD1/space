@@ -123,7 +123,7 @@ export class SpaceWindow {
         return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
-      folder:this.folder, savedConversation:!!this.agent.current, conversation:this.agent.browsing ? undefined : this.agent.id,
+      folder:this.folder, conversation:this.agent.browsing ? undefined : this.agent.id,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
       search: this.overlay && {group:this.overlay.group}, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })

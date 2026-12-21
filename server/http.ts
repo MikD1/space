@@ -229,11 +229,11 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       const request = validate(action,args) as WindowRequest
       if (request.action === 'command' && request.args.action === 'pin') {
         const conversation = client.state?.conversation
-        if (!client.state?.chat || typeof conversation !== 'string') throw Error('Open the destination chat first.')
+        if (!client.state?.chat || typeof conversation !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(conversation)) throw Error('Open the destination chat first.')
         const state = await dispatch(client,request,attempt)
         if (!state.chat || state.conversation !== conversation) throw new WindowChanged('Conversation changed.',state)
         if (assignment && attempts.get(assignment) !== authority) throw Error('Assignment attempt unavailable')
-        if (state.savedConversation)
+        if (workspace.store.read('.space/chats/'+conversation+'.md'))
           await assignments.handle(window,{action:'pin',conversation,path:request.args.args.path})
         return state
       }
