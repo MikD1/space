@@ -2,9 +2,23 @@
 
 [Task gjaa](../gjaa-align-space-with-the-v1-visual-reference.md) · [Prototype](../../docs/product/mockup.html) · [How to repeat the comparison](#how-to-repeat-the-comparison)
 
-**Start with the date picker and the font.** The confirmation button disappears on desktop. Space also relies on the computer having Inter installed. Load the font before adjusting text widths or line breaks.
+## Verification after the fixes
 
-The tables and screenshots show **Space first**, then the reference. Measurements use CSS pixels at 1280 × 900 unless marked otherwise. Expand a screenshot pair and select either image to see it at full size.
+The desktop checkmark stays visible after the pointer leaves the task. Chromium drew both Latin and Cyrillic glyphs with bundled Inter. The two example tabs and their close buttons fit together on a 390 px phone.
+
+| Audit items | Verified in Space | V1 details retained |
+| --- | --- | --- |
+| 1–2 | The anchored 254 px picker has a blue 36 × 32 submit button. Mouse, keyboard and emulated touch worked in notes and Tasks. | Cancel and Escape dismiss the dialog. |
+| 3–10 | The nested label begins at x = 76. The Files footer is 51 px high. The path emphasizes the current title. Focus outlines and divider hover use the reference colors. | History and the `.space` switch stay available. The plus opens the local note picker. |
+| 11–15 | Inline name controls, icon menus and both 406 px dialogs use the new spacing and actions. | All 40 icons remain available. Long destination lists start collapsed. The delete dialog identifies the full path and references. Save view retains the actual defaults. |
+| 16–22 | Notes use 34, 23 and 21 px headings, 38 px checklist rows and 24 px date chips. “Choose a faucet” occupies 62.75 px in Tasks. Postponing it shows a 390 px undo bar. | Grouping, direct date editing, saved filters and recovery remain available. |
+| 23–26 | Search starts at y = 108 on desktop. The query field is 36 px high. The two suggestion lists use 60.5 px rows for the example notes. | Long paths can wrap. The source of a quotation includes the folder for duplicate names. Search keeps the matching text visible in long messages. |
+| 27–32 | Chat is 427 px wide at 1280 px. The composer has a 30 px Send button. The expanded change card shows counts and paths. Change history uses an 894 px column with day labels. | Connection disclosure, message links, assignment state, accurate paths, version comparison and undo remain available. Dates require recorded activity. |
+| 33–37 | On a [short desktop](short-fixed.png) content starts at y = 106. On a [tablet](tablet-fixed.png) the document beside Chat is 580 px wide. Phone Chat fills the window and Search starts at 5% of its height. | Keyboard focus stays inside a floating panel and returns to the document on dismissal. |
+
+## Original findings
+
+The measurements below describe the original build and the prototype in CSS pixels at 1280 × 900 unless marked otherwise. Expand a comparison to see the original, updated build and reference. Open an image for full size.
 
 ## Calendar
 
@@ -18,9 +32,9 @@ To reproduce, click **Today** in a note or the Tasks list and move the pointer i
 <details>
 <summary>Compare screenshots · Date picker in a note</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Date picker in a note in Space](date-app.png)](date-app.png) | [![Date picker in a note in the prototype](date-ref.png)](date-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Date picker in a note in Space](date-app.png)](date-app.png) | [![Date picker in a note in the updated app](date-fixed.png)](date-fixed.png) | [![Date picker in a note in the prototype](date-ref.png)](date-ref.png) |
 
 </details>
 
@@ -42,9 +56,9 @@ The arrow glyphs (17 px), mode glyph (18 px), default stroke (1.75), desktop too
 <details>
 <summary>Compare screenshots · Trip to Kyoto in reading mode</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Trip to Kyoto in reading mode in Space](note-app.png)](note-app.png) | [![Trip to Kyoto in reading mode in the prototype](note-ref.png)](note-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Trip to Kyoto in reading mode in Space](note-app.png)](note-app.png) | [![Trip to Kyoto in reading mode in the updated app](note-fixed.png)](note-fixed.png) | [![Trip to Kyoto in reading mode in the prototype](note-ref.png)](note-ref.png) |
 
 </details>
 
@@ -63,36 +77,36 @@ See [Files](../../client/files.tsx), [window styles](../../client/style.css), [t
 <details>
 <summary>Compare screenshots · Actions for Measurements</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Actions for Measurements in Space](menu-app.png)](menu-app.png) | [![Actions for Measurements in the prototype](menu-ref.png)](menu-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Actions for Measurements in Space](menu-app.png)](menu-app.png) | [![Actions for Measurements in the updated app](menu-fixed.png)](menu-fixed.png) | [![Actions for Measurements in the prototype](menu-ref.png)](menu-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Folder icon picker</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Folder icon picker in Space](icons-app.png)](icons-app.png) | [![Folder icon picker in the prototype](icons-ref.png)](icons-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Folder icon picker in Space](icons-app.png)](icons-app.png) | [![Folder icon picker in the updated app](icons-fixed.png)](icons-fixed.png) | [![Folder icon picker in the prototype](icons-ref.png)](icons-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Save view</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Save view in Space](save-app.png)](save-app.png) | [![Save view in the prototype](save-ref.png)](save-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Save view in Space](save-app.png)](save-app.png) | [![Save view in the updated app](save-fixed.png)](save-fixed.png) | [![Save view in the prototype](save-ref.png)](save-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Delete Apartment</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Delete Apartment in Space](delete-app.png)](delete-app.png) | [![Delete Apartment in the prototype](delete-ref.png)](delete-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Delete Apartment in Space](delete-app.png)](delete-app.png) | [![Delete Apartment in the updated app](delete-fixed.png)](delete-fixed.png) | [![Delete Apartment in the prototype](delete-ref.png)](delete-ref.png) |
 
 </details>
 
@@ -113,18 +127,18 @@ The regular reading paragraph already matches at 16 px, 1.6 line height and `#46
 <details>
 <summary>Compare screenshots · Today in Projects</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Today in Projects in Space](tasks-app.png)](tasks-app.png) | [![Today in Projects in the prototype](tasks-ref.png)](tasks-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Today in Projects in Space](tasks-app.png)](tasks-app.png) | [![Today in Projects in the updated app](tasks-fixed.png)](tasks-fixed.png) | [![Today in Projects in the prototype](tasks-ref.png)](tasks-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Postpone Choose a faucet</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Postpone Choose a faucet in Space](undo-app.png)](undo-app.png) | [![Postpone Choose a faucet in the prototype](undo-ref.png)](undo-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Postpone Choose a faucet in Space](undo-app.png)](undo-app.png) | [![Postpone Choose a faucet in the updated app](undo-fixed.png)](undo-fixed.png) | [![Postpone Choose a faucet in the prototype](undo-ref.png)](undo-ref.png) |
 
 </details>
 
@@ -142,27 +156,27 @@ Compare [search](../../client/search.css), [mentions](../../client/prompt.tsx) a
 <details>
 <summary>Compare screenshots · Search for Kyoto in Notes</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Search for Kyoto in Notes in Space](notes-search-app.png)](notes-search-app.png) | [![Search for Kyoto in Notes in the prototype](notes-search-ref.png)](notes-search-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Search for Kyoto in Notes in Space](notes-search-app.png)](notes-search-app.png) | [![Search for Kyoto in Notes in the updated app](notes-search-fixed.png)](notes-search-fixed.png) | [![Search for Kyoto in Notes in the prototype](notes-search-ref.png)](notes-search-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Markdown link suggestions</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Markdown link suggestions in Space](links-app.png)](links-app.png) | [![Markdown link suggestions in the prototype](links-ref.png)](links-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Markdown link suggestions in Space](links-app.png)](links-app.png) | [![Markdown link suggestions in the updated app](links-fixed.png)](links-fixed.png) | [![Markdown link suggestions in the prototype](links-ref.png)](links-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Note mentions in Search Space</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Note mentions in Search Space in Space](suggestions-app.png)](suggestions-app.png) | [![Note mentions in Search Space in the prototype](suggestions-ref.png)](suggestions-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Note mentions in Search Space in Space](suggestions-app.png)](suggestions-app.png) | [![Note mentions in Search Space in the updated app](suggestions-fixed.png)](suggestions-fixed.png) | [![Note mentions in Search Space in the prototype](suggestions-ref.png)](suggestions-ref.png) |
 
 </details>
 
@@ -182,36 +196,36 @@ See [Chat](../../client/chat.css) and [history](../../client/history.css). Prese
 <details>
 <summary>Compare screenshots · Before connecting</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Before connecting in Space](chat-app.png)](chat-app.png) | [![Before connecting in the prototype](chat-ref.png)](chat-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Before connecting in Space](chat-app.png)](chat-app.png) | [![Before connecting in the updated app](chat-fixed.png)](chat-fixed.png) | [![Before connecting in the prototype](chat-ref.png)](chat-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Navigation in Space with Space Overview pinned</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Navigation in Space with Space Overview pinned in Space](thread-app.png)](thread-app.png) | [![Navigation in Space with Space Overview pinned in the prototype](thread-ref.png)](thread-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Navigation in Space with Space Overview pinned in Space](thread-app.png)](thread-app.png) | [![Navigation in Space with Space Overview pinned in the updated app](thread-fixed.png)](thread-fixed.png) | [![Navigation in Space with Space Overview pinned in the prototype](thread-ref.png)](thread-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Five changes to the inbox and project notes</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Five changes to the inbox and project notes in Space](expanded-app.png)](expanded-app.png) | [![Five changes to the inbox and project notes in the prototype](expanded-ref.png)](expanded-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Five changes to the inbox and project notes in Space](expanded-app.png)](expanded-app.png) | [![Five changes to the inbox and project notes in the updated app](expanded-fixed.png)](expanded-fixed.png) | [![Five changes to the inbox and project notes in the prototype](expanded-ref.png)](expanded-ref.png) |
 
 </details>
 
 <details>
 <summary>Compare screenshots · Change history after postponing a task</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Change history after postponing a task in Space](changes-app.png)](changes-app.png) | [![Change history after postponing a task in the prototype](changes-ref.png)](changes-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Change history after postponing a task in Space](changes-app.png)](changes-app.png) | [![Change history after postponing a task in the updated app](changes-fixed.png)](changes-fixed.png) | [![Change history after postponing a task in the prototype](changes-ref.png)](changes-ref.png) |
 
 </details>
 
@@ -228,15 +242,15 @@ See [Chat](../../client/chat.css) and [history](../../client/history.css). Prese
 <details>
 <summary>Compare screenshots · Tasks and Apartment at 390 × 844</summary>
 
-| Space | Prototype |
-| --- | --- |
-| [![Tasks and Apartment at 390 × 844 in Space](phone-app.png)](phone-app.png) | [![Tasks and Apartment at 390 × 844 in the prototype](phone-ref.png)](phone-ref.png) |
+| Before | Updated | Prototype |
+| --- | --- | --- |
+| [![Tasks and Apartment at 390 × 844 in Space](phone-app.png)](phone-app.png) | [![Tasks and Apartment at 390 × 844 in the updated app](phone-fixed.png)](phone-fixed.png) | [![Tasks and Apartment at 390 × 844 in the prototype](phone-ref.png)](phone-ref.png) |
 
 </details>
 
 ## How to repeat the comparison
 
-1. Build commit `6aec36a`. Run the [local app](../../README.md#run-locally) with a disposable Notes folder and a deterministic driver. Compare with [mockup.html](../../docs/product/mockup.html) in the same browser. The captures used Playwright Chromium 160 on Linux, scale factor 1, English locale and a fixed browser date of December 22, 2026 in Europe/Moscow.
+1. Build commit `6aec36a` for the original screenshots, then build the task branch for the updated ones. Run the [local app](../../README.md#run-locally) with a disposable Notes folder and a deterministic driver. Compare with [mockup.html](../../docs/product/mockup.html) in the same browser. The captures used Playwright Chromium 160 on Linux, scale factor 1, English locale and a fixed browser date of December 22, 2026 in Europe/Moscow.
 2. Match the inner window size. In the prototype only, hide `.comparison`, remove outer body and demo padding, make `.demo` full width and set `.window` to 100dvh without its frame. Apply these overrides in browser memory. Leave the reference file and all component styles intact.
 3. Use the prototype’s Projects notes, including Trip to Kyoto, plus its Inbox and Personal folders. Open Tasks and Apartment in that order. Select Projects, Today, Open and grouping by note. Postpone “Choose a faucet”, compare the notification, then expand its history entry. Compare [Files](../../docs/product/mockup.html#note-tab), [icons](../../docs/product/mockup.html#icons), [new note](../../docs/product/mockup.html#new-note) and [delete confirmation](../../docs/product/mockup.html#delete-note). Cancel deletion.
 4. Open Trip to Kyoto. Search Notes for “Kyoto”. Add Kyoto notes under both Personal and Projects for [links](../../docs/product/mockup.html#links) and [mentions](../../docs/product/mockup.html#mention). Compare [selection](../../docs/product/mockup.html#selection), [connection](../../docs/product/mockup.html#chat), [pinned conversation](../../docs/product/mockup.html#brainstorm), [chat history](../../docs/product/mockup.html#history) and [three moves plus two edits](../../docs/product/mockup.html#changes) using local sample data.

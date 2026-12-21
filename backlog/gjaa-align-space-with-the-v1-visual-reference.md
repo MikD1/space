@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 priority: p2
 created: 2026-12-22
 ---
@@ -18,7 +18,12 @@ Start with the invisible **Apply date** button on desktop and the missing offlin
 
 ## Outcome
 
-Pending implementation.
+Reviewed all 37 findings. The [updated visual audit](gjaa-align-space-with-the-v1-visual-reference/README.md#verification-after-the-fixes) shows the original build, the updated app and the prototype for 16 states, plus short desktop and tablet captures. The [product brief](../docs/product/README.md) describes the panel sizes, local note picker, previews, task count and date filter.
+
+- The calendar action remains visible after the pointer leaves a task. The app and isolated custom views include Inter for Latin and Cyrillic. Files, tabs, notes, Tasks, search, Chat, history and dialogs follow the shared visual reference.
+- V1 retains its grouping filter, full deletion impact, date editing, connection disclosure, history and recovery actions. The plus opens the existing local note picker. Search and assignment entry points are unchanged.
+- `bk check && npm test && npm run build` passed, with 156 tests and no skips. Independent review identified four issues. The reviewer confirmed the fixes for panel focus, ambiguous paths, the tab shortcut and clipped search hits.
+- Checked Chromium on Linux using disposable workspaces, touch emulation and a simulated agent. No live model call, other browser or physical touch device was tested. No follow-up tasks were needed.
 
 ---
 
@@ -37,7 +42,7 @@ Use the [findings and reproduction steps](gjaa-align-space-with-the-v1-visual-re
 - [x] Reproduce the baseline and add coverage for the invisible calendar action.
 - [x] Correct shared typography, controls, navigation, Files and responsive layout.
 - [x] Align the remaining screens and dialogs against the audit.
-- [ ] Compare updated screenshots, run the project checks and obtain independent review before requesting merge approval.
+- [x] Compare updated screenshots, run the project checks and obtain independent review before requesting merge approval.
 
 ## Log
 
@@ -45,6 +50,8 @@ Use the [findings and reproduction steps](gjaa-align-space-with-the-v1-visual-re
 - A mouse regression test reproduced the hidden Apply date control before the fix. Touch emulation passed on that build. The button inside the open picker must stay visible independently of the row.
 - Reuse the two Inter files and OFL notice embedded in the prototype. Both bundles register the fonts from bytes to preserve offline loading and the frame network policy. This adds about 67 KB of fonts per bundle before encoding.
 - Keep the extra grouping filter, history shortcut, icon choices, file extensions in accessible paths and the .space toggle. They take some of the horizontal space used by demo-only controls.
-- The plus beside the tabs is a shortcut for the existing Search Space and open-in-new-tab actions. It shares the normal command set and creates no empty tab. The default Ask action and the single row of tabs are unchanged.
-- Limit previews to a line of locally available text. For link and mention suggestions, fetch only visible ordinary notes after typing settles. For history, reuse the last saved message and known assignment date. Omit missing metadata. The extra reads and small in-memory caches avoid changes to stored files.
+- The plus beside the tabs reuses the existing local Open note picker and open-in-new-tab action. The first implementation reused Search Space, where Enter defaults to Ask Codex. Review identified the risk of sending a filename by mistake. The local picker avoids that risk and creates no empty tab. Commands and general search keep their own shortcuts.
+- Use locally available text for previews. For link and mention suggestions, fetch only visible ordinary notes after typing settles. For history, reuse the last saved message and known assignment date. Omit missing metadata. The extra reads and small in-memory caches avoid changes to stored files.
 - Keep the calendar anchored beside the trigger in a native dialog with explicit Cancel and keyboard dismissal. Retain the actual connection disclosure and change review controls even where they make a panel taller than the prototype.
+- Compared 1280 × 900, 1280 × 720, 900 × 768 and 390 × 844 after font loading. The reference file is unchanged. The 900 px layout leaves 580 px for the document beside Chat. The 390 px layout fits both example tabs, including close controls.
+- Review also found keyboard focus moving behind floating panels, indistinguishable long paths and a clipped match in multiline chat results. Make covered panes inert, wrap long paths and let excerpts grow to show the match. Long names and passages can now use more than the standard row height.
