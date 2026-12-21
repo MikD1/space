@@ -1,0 +1,270 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
+import type { AgentRequest, AgentState, Chat } from '../shared/agent.ts'
+import type { Row } from '../shared/model.ts'
+import type { Driver, Turn } from '../server/driver.ts'
+import { start } from '../server/http.ts'
+
+class Runtime implements Driver {
+  turns: (Turn & {finish:()=>void, fail:(error:Error)=>void})[] = []
+  error?:Error
+  async connect() {
+    if (this.error) throw this.error
+  }
+  run(turn:Turn) {
+    return new Promise<void>((finish,fail) => {
+      this.turns.push({...turn,finish,fail})
+      turn.signal.addEventListener('abort',() => fail(Error('Interrupted')))
+    })
+  }
+}
+
+async function fixture(t:TestContext) {
+  const root = mkdtempSync(join(tmpdir(),'space-jobs-'))
+  const driver = new Runtime()
+  let app:Awaited<ReturnType<typeof start>>
+  t.after(async () => {
+    await app?.close()
+    rmSync(root,{recursive:true,force:true})
+  })
+  const restart = async (path = root) => {
+    await app?.close()
+    app = await start(path,0,driver)
+    return app.workspace
+  }
+  const action = (request:AgentRequest = {action:'status'}, window = 'original') =>
+    app.execute(window,'agent',request) as Promise<AgentState>
+  const chat = (conversation = 'chat') => app.execute('other','agent',{action:'chat',conversation}) as Promise<Chat>
+  const job = async (id:string) => (await action()).jobs.find(j => j.id === id)!
+  const connect = () => action({action:'connect'})
+  return {root,driver,restart,action,chat,job,connect}
+}
+
+const send = (id:string, conversation?:string):Extract<AgentRequest,{action:'send'}> => ({
+  action:'send', id, conversation, context:{timezone:'Asia/Tokyo'}, text:'Request ' + id
+})
+
+test('inbox clarifications, five receipts and group undo survive a new window and restart', async t => {
+  const {root,action,restart,connect,driver,chat,job} = await fixture(t)
+  mkdirSync(join(root,'Inbox'))
+  const paths = ['Inbox/A.md','Inbox/B.md','Inbox/C.md','Tasks.md','Decisions.md']
+  for (const path of paths) writeFileSync(join(root,path),'First paragraph.\n')
+  const workspace = await restart()
+  const request = send('inbox','chat')
+  request.context = {...request.context,path:'tasks',settings:{name:'Today'},filters:{done:false},
+    selection:['book-3'],mentions:['Inbox/B.md'],pin:paths[0],quote:{path:paths[0],text:'First paragraph.'}}
+  assert.equal((await action()).connected,false)
+  await assert.rejects(action(request),/Connect/)
+  driver.error = Error('Install the Codex CLI.')
+  assert.match((await connect()).error!,/Install/)
+  assert.equal(driver.turns.length,0)
+  driver.error = undefined
+  await connect()
+  const {attempt} = (await action(request)).jobs[0]
+  await action(request,'replacement')
+  assert.equal(driver.turns.length,1)
+  await assert.rejects(action({...request,text:'changed'}),/different/)
+  await assert.rejects(action(send('other','chat')),/progress/)
+  const turn = driver.turns[0]
+  for (const text of ['Asia/Tokyo','First paragraph.','Today','"done":false','book-3','Inbox/B.md'])
+    assert.ok(turn.prompt.includes(text))
+  turn.progress('Reading Inbox')
+  turn.delta('I can merge the lists.')
+  assert.equal((await job('inbox')).progress,'Reading Inbox')
+  const answer = turn.call({action:'ask',args:{question:'One list or two?'}})
+  const waiting = (await action({action:'status'},'replacement')).jobs[0]
+  assert.equal(waiting.status,'waiting')
+  assert.equal(waiting.question,'One list or two?')
+  assert.equal((await chat()).messages.at(-1)?.text,waiting.question)
+  await action({action:'answer',id:'inbox',attempt,text:'Keep one list'},'replacement')
+  assert.equal(await answer,'Keep one list')
+  const items = paths.map((path,i) => {
+    const base = workspace.store.revision(path)
+    return {action:i<3 ? 'move' : 'save',op:'step'+i,requested:i!==4,
+      args:i<3 ? {path,base,to:path.slice(6)} : {path,base,text:'First paragraph.\nUpdated '+i}}
+  })
+  const receipts = await turn.call({action:'batch',args:{items}}) as {result:{change:Row}}[]
+  const ids = receipts.map(r => r.result.change.id)
+  assert.equal(ids.length,5)
+  assert.deepEqual((await job('inbox')).changes,ids)
+  assert.deepEqual((await job('inbox')).unsolicited,[ids[4]])
+  turn.delta('Complete.')
+  turn.finish()
+  await setImmediate()
+  assert.equal((await job('inbox')).status,'done')
+  const saved = await chat()
+  assert.deepEqual(saved.messages.map(m => m.text),[
+    request.text,'I can merge the lists.','One list or two?','Keep one list','Complete.'
+  ])
+  assert.ok(saved.messages.every(m => m.assignment === 'inbox'))
+  assert.equal(saved.pin,'A.md')
+  assert.deepEqual(saved.messages[0].quote,{path:'A.md',text:'First paragraph.'})
+  assert.equal(workspace.history.rows().length,5)
+  workspace.execute('undo',{id:ids[0]},'single',{window:'replacement'})
+  workspace.execute('undoGroup',{assignment:'inbox'},'rest',{window:'replacement'})
+  const undone = await chat()
+  assert.equal(undone.pin,'Inbox/A.md')
+  assert.equal(undone.messages[0].quote?.path,'Inbox/A.md')
+  assert.deepEqual(undone.messages.map(m => m.id),saved.messages.map(m => m.id))
+  const reopened = await restart()
+  assert.deepEqual(await chat(),undone)
+  assert.deepEqual((await job('inbox')).changes,ids)
+  assert.deepEqual(reopened.history.members('inbox',true),ids.slice(1))
+  reopened.execute('redoGroup',{assignment:'inbox'},'redo',{window:'new'})
+  assert.equal(reopened.history.findOp('inbox:step0')?.state,'Undone')
+  assert.equal(reopened.history.rows().filter(row => row.state === 'Applied').length,4)
+  await connect()
+  await action(send('followup','chat'))
+  const followup = driver.turns[1]
+  assert.ok(followup.prompt.includes('Keep one list'))
+  assert.ok(followup.prompt.includes(saved.messages.at(-1)!.id))
+  assert.equal((await chat()).pin,'Inbox/A.md')
+  followup.finish()
+})
+
+test('overlapping chats have independent attempts, Stop rejects late calls and pending deletion', async t => {
+  const {root,restart,action,connect,driver,job} = await fixture(t)
+  const path = 'Draft.md'
+  writeFileSync(join(root,path),'Keep me')
+  const workspace = await restart()
+  await connect()
+  await action(send('first','chat'))
+  await action(send('second','elsewhere'),'other')
+  const [first,second] = driver.turns
+  const deletion = {action:'delete',args:{path,base:workspace.store.revision(path)},op:'remove'}
+  const pending = assert.rejects(first.call(deletion),/active|unavailable/)
+  await setImmediate()
+  const {id,attempt,deletion:preview} = await job('first')
+  assert.equal(preview!.targets[0].path,path)
+  const decision = {action:'approve',id,attempt,allow:true,token:preview!.token} as const
+  await assert.rejects(action({...decision,token:'wrong'}),/changed/)
+  await assert.rejects(first.call({action:'read',args:{path}}),/Waiting/)
+  second.delta('Other chat continues')
+  await action({action:'stop',id,attempt})
+  await pending
+  assert.ok(first.signal.aborted)
+  assert.ok(!second.signal.aborted)
+  assert.equal((await job('second')).partial,'Other chat continues')
+  assert.throws(() => workspace.execute('confirm',{token:preview!.token},undefined,{window:'original'}),/unavailable/)
+  await action({action:'retry',id,attempt},'replacement')
+  const fresh = await job(id)
+  assert.notEqual(fresh.attempt,attempt)
+  await assert.rejects(action(decision),/active/)
+  await assert.rejects(action({action:'stop',id,attempt}),/active/)
+  await assert.rejects(first.call(deletion),/active/)
+  first.delta('stale')
+  assert.equal((await job(id)).partial,'')
+  const retry = driver.turns[2]
+  const denied = assert.rejects(retry.call(deletion),/declined/)
+  await setImmediate()
+  const token = (await job(id)).deletion!.token
+  assert.notEqual(token,preview!.token)
+  await action({...decision,attempt:fresh.attempt,token,allow:false},'replacement')
+  await denied
+  assert.equal(workspace.store.read(path)?.toString(),'Keep me')
+  assert.deepEqual(workspace.history.rows(),[])
+  second.finish()
+  retry.finish()
+})
+
+test('lost tool reply and an interrupted stream recover from disk without reapplying a later undo', async t => {
+  const {root,restart,action,connect,driver,chat,job} = await fixture(t)
+  const path = 'Decisions.md'
+  writeFileSync(join(root,path),'Introduction\n')
+  const space = await restart()
+  await connect()
+  await action(send('decision','chat'))
+  const turn = driver.turns[0]
+  const base = space.store.revision(path)
+  await turn.call({action:'processed',args:{path,rev:base}})
+  const edit = {action:'save',op:'record',args:{path,base,text:'Introduction\nSingle workspace.\n'}}
+  const {change} = await turn.call(edit) as {change:Row}
+  turn.progress('Reporting')
+  turn.delta('Partial report')
+  // Copy during the run, before the service gets a chance to close cleanly.
+  const snapshot = mkdtempSync(join(tmpdir(),'space-job-crash-'))
+  cpSync(root,snapshot,{recursive:true})
+  const recovered = await restart(snapshot)
+  t.after(() => rmSync(snapshot,{recursive:true,force:true}))
+  const {id,attempt,status,changes} = await job('decision')
+  assert.equal(status,'interrupted')
+  assert.deepEqual(changes,[change.id])
+  assert.equal((await chat()).messages.at(-1)?.text,'Partial report')
+  const retry = {action:'retry',id,attempt} as const
+  await assert.rejects(action(retry),/Connect/)
+  recovered.execute('undo',{id:change.id},'manual',{window:'new'})
+  await connect()
+  await action(retry)
+  const resumed = driver.turns[1]
+  for (const word of ['Undone','record',change.id,base,'Partial report']) assert.ok(resumed.prompt.includes(word))
+  const prior = await resumed.call(edit) as {change:Row}
+  assert.equal(prior.change.id,change.id)
+  assert.equal(prior.change.state,'Undone')
+  assert.equal(recovered.store.read(path)?.toString(),'Introduction\n')
+  assert.equal(recovered.history.rows().length,1)
+  resumed.fail(Object.assign(Error('Sign in again.'),{name:'Disconnected'}))
+  await setImmediate()
+  assert.equal((await job(id)).status,'failed')
+  assert.equal((await action()).connected,false)
+  assert.deepEqual((await job(id)).changes,[change.id])
+  await restart(snapshot)
+  assert.equal((await chat()).messages.filter(m => m.text === 'Partial report').length,1)
+})
+
+test('overlay input survives disconnect and interrupted Retry without appearing in Git or Chats', async t => {
+  const {restart,action,connect,driver,job} = await fixture(t)
+  await restart()
+  await connect()
+  const request = {...send('overlay'),text:'Private prompt'}
+  await action(request)
+  const first = driver.turns[0]
+  const question = first.call({action:'ask',args:{question:'Private question'}})
+  const pending = (await action({action:'status'},'other')).jobs[0]
+  assert.equal(pending.question,'Private question')
+  const {id,attempt} = pending
+  await action({action:'answer',id,attempt,text:'Private answer'},'other')
+  assert.equal(await question,'Private answer')
+  first.delta('Private partial')
+  const reopened = await restart()
+  assert.equal((await job(id)).status,'interrupted')
+  assert.equal((await job(id)).partial,'Private partial')
+  await connect()
+  await action({action:'retry',id,attempt})
+  const retry = driver.turns[1]
+  assert.match(retry.prompt,/Private prompt/)
+  assert.match(retry.prompt,/Private answer/)
+  retry.delta('Private reply')
+  retry.finish()
+  await setImmediate()
+  const state = await action()
+  assert.deepEqual(state.chats,[])
+  assert.equal(state.jobs[0].partial,'Private reply')
+  assert.equal(reopened.history.rows().length,0)
+  assert.equal(reopened.store.localJob(id),null)
+  assert.doesNotMatch(reopened.store.git(['log','-p','--all']).toString(),/Private /)
+})
+
+test('a damaged local stream cannot hide committed receipts or the original transcript', async t => {
+  const {root,restart,action,connect,driver,chat,job} = await fixture(t)
+  await restart()
+  await connect()
+  await action(send('recover','chat'))
+  const turn = driver.turns[0]
+  const {change} = await turn.call({action:'save',op:'one',args:{
+    path:'New.md',base:'absent',text:'Saved'
+  }}) as {change:Row}
+  const copy = mkdtempSync(join(tmpdir(),'space-damaged-'))
+  cpSync(root,copy,{recursive:true})
+  t.after(() => rmSync(copy,{recursive:true,force:true}))
+  writeFileSync(join(copy,'.space/pending/job-recover.md'),'{')
+  await restart(copy)
+  const recovered = await job('recover')
+  assert.equal(recovered.status,'interrupted')
+  assert.deepEqual(recovered.changes,[change.id])
+  assert.deepEqual(recovered.unsolicited,[change.id])
+  assert.equal((await chat()).messages[0].text,'Request recover')
+})

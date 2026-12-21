@@ -1,0 +1,163 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { setImmediate } from 'node:timers/promises'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { local } from './control.ts'
+import { catalog } from '../shared/api.ts'
+import { rev } from '../server/store.ts'
+import type { Row } from '../shared/model.ts'
+import { writeTranscript } from '../shared/search.ts'
+import type { LoadedSource } from '../shared/views.ts'
+
+const body = '# Notes\n\nRed\nGreen\nBlue\n'
+const path = 'Notes.md'
+const version = (body:string) => rev(Buffer.from(body))
+const patch = (path:string,hunk:string,kind='Update') =>
+  '*** Begin Patch\n*** '+kind+' File: '+path+'\n'+hunk+'*** End Patch'
+const add = (path:string,op:string) => ({action:'save',args:{path,base:'absent',text:'Hi'},op})
+
+test('tool discovery, substitutions, versioned patches and protected paths',async t => {
+  const {send,app,call,control,chat} = await local(t,{[path]:body})
+  await send('alpha','a')
+  const actions = (await call('actions') as {name:string}[]).map(row => row.name)
+  for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!['confirm','saveTabs'].includes(name),name)
+  assert.ok(control.turn.prompt.includes('Use enumerate'))
+  for (const forbidden of ['confirm','agent','saveTabs']) await assert.rejects(call(forbidden))
+  for (const target of ['.git/HEAD','.space/assignments/alpha.md','.space/chats/a.md',
+    '.space/pending/job-alpha.md','.space/changes/fake.md','.space/settings.md','../escape.md']) {
+    await assert.rejects(call('read',{path:target}))
+    await assert.rejects(call('patch',{base:'absent',patch:patch(target,'+unsafe\n','Add')},'bad'))
+  }
+  const exact = {base:version(body),patch:patch(path,'@@\n Red\n-Green\n+Purple\n Blue\n')}
+  const result = await call('patch',exact,'color') as {change:Row}
+  assert.equal(result.change.op,'alpha:color')
+  assert.equal(String(app.workspace.store.read(path)),body.replace('Green','Purple'))
+  assert.deepEqual(await call('patch',exact,'color'),result)
+  await assert.rejects(call('patch',exact,'obsolete'),/Purple/)
+  const ambiguous = 'Red\nRed\n'
+  await call('save',{path:'Dup.md',base:'absent',text:ambiguous},'duplicate')
+  await assert.rejects(call('patch',{base:version(ambiguous),patch:patch('Dup.md','@@\n-Red\n+Blue\n')},'ambiguous'),/conflict/)
+  await call('installInstructions',{},'rules')
+  const rule = '.space/instructions.md'
+  const original = String(app.workspace.store.read(rule))
+  await call('patch',{base:version(original),patch:patch(rule,'@@\n # Working in Space\n+Use citations.\n')},'policy')
+  assert.match(String(app.workspace.store.read(rule)),/Use citations/)
+  await call('pin',{path})
+  assert.equal((await chat('a')).pin,path)
+  await call('move',{path,to:'Renamed.md',base:app.workspace.store.revision(path)},'rename')
+  assert.equal((await chat('a')).pin,'Renamed.md')
+  await assert.rejects(call('command',{revision:1,action:'history',args:{}}),/Window unavailable/)
+  assert.equal(app.workspace.history.rows().length,5)
+})
+
+test('stopped batches, late approvals and lost replies never replay an undone change',async t => {
+  const {send,call,agent,app,control,job} = await local(t,{[path]:body})
+  await send('beta','b')
+  const {attempt} = await job('beta')
+  const old = control.turn
+  const first = add('Made.md','make')
+  const batch = call('batch',{items:[first,{action:'patch',op:'remove',args:{
+    base:version(body),patch:patch(path,'','Delete')
+  }},add('Late.md','late')]})
+  const rejected = assert.rejects(batch,/stopped|attempt|expired|active|available/i)
+  for (let i=0;i<30 && !(await job('beta')).deletion;i++) await setImmediate()
+  const {token} = (await job('beta')).deletion!
+  await agent({action:'stop',id:'beta',attempt})
+  await rejected
+  await assert.rejects(agent({action:'approve',id:'beta',attempt,token,allow:true}))
+  const row = app.workspace.history.rows()[0]
+  assert.equal(row.op,'beta:make')
+  const next = await app.execute('local','undo',{id:row.id},'manual') as {token:string}
+  await app.execute('local','confirm',{token:next.token})
+  await agent({action:'retry',id:'beta',attempt})
+  await assert.rejects(old.call(add('Late.md','late')))
+  const outcome = await control.turn.call(first) as {change:Row}
+  assert.equal(outcome.change.state,'Undone')
+  assert.match(control.turn.prompt,/Undone/)
+  const results = await call('batch',{items:[first,add('Made.md','next'),add('Made.md','duplicate')]}) as {error?:string}[]
+  assert.equal(results.length,3)
+  assert.match(results[2].error!,/Stale revision/)
+  assert.equal(app.workspace.store.read('Late.md'),null)
+  assert.equal(String(app.workspace.store.read(path)),body)
+  assert.equal(app.workspace.history.rows().length,2)
+})
+
+test('approved patch deletion needs the exact pending token and changes once',async t => {
+  const {send,job,call,agent,app} = await local(t,{[path]:body})
+  await send('erase')
+  const action = call('patch',{base:version(body),patch:patch(path,'','Delete')},'remove')
+  await setImmediate()
+  const {attempt,deletion} = await job('erase')
+  assert.equal(deletion?.targets[0].path,path)
+  const request = {action:'approve' as const,id:'erase',attempt,allow:true}
+  await assert.rejects(agent({...request,token:'wrong'}))
+  assert.equal(String(app.workspace.store.read(path)),body)
+  await agent({...request,token:deletion!.token})
+  await action
+  assert.equal(app.workspace.store.read(path),null)
+  await assert.rejects(agent({...request,token:deletion!.token}))
+  assert.equal(app.workspace.history.rows().length,1)
+})
+
+test('input revisions, exported JSON, unreadable sources and original PDF pages remain independent of notes',async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<p style="break-after:page">Capacity 25</p><p>Room 409</p>')
+  const pdf = await page.pdf()
+  const path = 'Old/Guide.pdf', base = rev(pdf)
+  const {send,app,call,put,root} = await local(t,{
+    [path]:pdf,'Old/Chat.json':'[{"title":"Train"}]','Old/Broken.pdf':'invalid'
+  })
+  await send('index')
+  const find = async () => await call('enumerate',{folder:'Old'}) as {items:{path:string,rev:string,processed:boolean}[]}
+  const {items} = await find()
+  assert.equal(items.length,3)
+  const input = items.find(row => row.path.endsWith('json'))!
+  const original = await call('document',{path:input.path,base:input.rev}) as {text:string}
+  assert.equal(JSON.parse(original.text)[0].title,'Train')
+  await call('processed',{path:input.path,rev:input.rev})
+  assert.ok((await find()).items.some(row => row.processed))
+  put(input.path,'[]')
+  assert.ok(!(await find()).items.some(row => row.processed))
+  await assert.rejects(call('processed',{path:input.path,rev:input.rev}),/changed/)
+  await assert.rejects(call('document',{path:'Old/Broken.pdf',base:version('invalid')}),/Cannot extract/)
+  const second = await call('document',{path,base,page:2}) as {text:string,pages:number}
+  assert.equal(second.pages,2)
+  assert.match(second.text,/Room 409/)
+  assert.deepEqual(readFileSync(join(root,path)),pdf)
+  assert.equal(app.workspace.history.rows().length,0)
+})
+
+test('repair assistant citations and quotation paths without changing quoted content',async t => {
+  const text = 'See [this part](Notes.md#L4) or [[Notes]].'
+  const {send,call,app,chat} = await local(t,{[path]:body,'.space/chats/trip.md':writeTranscript({
+    id:'trip',title:'Trip',pin:path,messages:[{role:'user',text:'Quote',id:'one',quote:{path,text}},
+      {role:'assistant',id:'two',text}]
+  })})
+  await send('read')
+  const row = await call('move',{path,to:'Plan.md',base:version(body)},'route') as {change:Row}
+  const result = await chat('trip')
+  assert.deepEqual(result.messages[0].quote,{path:'Plan.md',text})
+  assert.equal(result.messages[1].text,'See [this part](Plan.md#L4) or [[Plan]].')
+  assert.equal(result.pin,'Plan.md')
+  await app.execute('local','undo',{id:row.change.id},'back')
+  assert.equal((await chat('trip')).messages[1].text,text)
+  assert.equal((await chat('trip')).pin,path)
+})
+
+test('an implementation patch uses its file revision and records all variants',async t => {
+  const {send,call,app} = await local(t)
+  await send('preview')
+  const implementation = 'custom'
+  for (const name of ['One','Two']) await call('saveCustom',{path:name+'.view.md',implementation,
+    settings:{},source:{api:1,js:'display()',html:'',css:''}},name)
+  const path = '.space/views/custom/view.js'
+  const result = await call('patch',{base:version('display()'),patch:patch(path,'@@\n-display()\n+draw()\n')},'layout') as {change:Row}
+  assert.equal(result.change.variants?.length,2)
+  assert.equal((await call('loadSource',{implementation}) as LoadedSource).js,'draw()')
+  await app.execute('local','undo',{id:result.change.id},'back')
+  assert.equal((await call('loadSource',{implementation}) as LoadedSource).js,'display()')
+})

@@ -36,6 +36,14 @@ function completedOperation(id:string,op:string) {
   return full.length <= 160 ? full : createHash('sha256').update(full).digest('hex')
 }
 
+function report(error:unknown) {
+  const message = error instanceof Error ? error.message : ''
+  // Raw process, Git and filesystem diagnostics can include host paths.
+  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder unavailable|Provide a stable op|Operation ID reused)/.test(message))
+    return message.slice(0,1200)
+  return 'Action rejected. Check permissions, arguments and current state.'
+}
+
 function discover() {
   const shared = describe().filter(item => item.name !== 'saveTabs')
     .map(({name,description,requiresOperationId,args}) => ({name,description,requiresOperationId,args}))
@@ -126,7 +134,7 @@ export function toolServer(workspace:Workspace, execute:Execute,
             await setImmediate()
             current()
             try { results.push({op:child.op,result:await run(child,true)}) }
-            catch (e) { results.push({op:child.op,error:e instanceof Error ? e.message : 'Action failed'}) }
+            catch (e) { results.push({op:child.op,error:report(e)}) }
           }
           return results
         }
@@ -158,8 +166,13 @@ export function toolServer(workspace:Workspace, execute:Execute,
       }
       return result
     }
-    const result = await run(request)
-    current()
-    return result
+    try {
+      const result = await run(request)
+      current()
+      return result
+    } catch (e) {
+      if (e instanceof Error && e.message === report(e)) e.name = 'SpaceFeedback'
+      throw e
+    }
   }
 }

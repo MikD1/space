@@ -1,0 +1,174 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { context, type Chat, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
+import type { Edit } from '../shared/model.ts'
+import { readTranscript, writeTranscript } from '../shared/search.ts'
+import { checkPath } from './files.ts'
+import { rev } from './store.ts'
+import type { Workspace } from './workspace.ts'
+
+const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
+const message = z.looseObject({
+  id:key, role:z.enum(['user','assistant']), text:z.string(), assignment:key.optional(), quote:context.shape.quote
+})
+const chat = z.looseObject({
+  id:key, title:z.string(), pin:context.shape.pin, messages:z.array(message)
+})
+const effects = {
+  changes:z.array(key), unsolicited:z.array(key),
+  processed:z.array(z.object({path:z.string(),rev:z.string()})).optional()
+}
+const record = z.object({
+  id:key, attempt:key, conversation:key.optional(), time:z.string(), hash:z.string(),
+  status:z.enum(['running','waiting','done','interrupted','stopped','failed']),
+  context:context.optional(), ...effects
+})
+const stream = z.object({
+  hash:z.string(), base:z.string(), attempt:key, partial:z.string(), progress:z.string(),
+  context:context.optional(), overlay:z.array(message).optional(), ...effects
+})
+export type Assignment = {
+  job:Job, hash:string, base:string, context?:Context, overlay?:ChatMessage[]
+}
+const bytes = (data:unknown) => Buffer.from(JSON.stringify(data,null,2) + '\n')
+const chatPath = (id:string) => '.space/chats/' + key.parse(id) + '.md'
+const assignmentPath = (id:string) => '.space/assignments/' + key.parse(id) + '.md'
+
+export class AssignmentFiles {
+  private workspace: Workspace
+  private headers = new Map<string,{rev:string,header:Omit<Chat,'messages'>}>()
+
+  constructor(workspace:Workspace) { this.workspace = workspace }
+
+  private read(id:string, title?:string) {
+    const data = this.workspace.store.read(chatPath(id))
+    if (data === null && title) return {base:'absent', chat:{id,title,messages:[]} as Chat}
+    if (!Buffer.isBuffer(data)) throw Error('Conversation unavailable')
+    const value = chat.parse(readTranscript(data.toString()))
+    if (value.id !== id) throw Error('Conversation ID mismatch')
+    return {base:rev(data), chat:value as Chat}
+  }
+
+  chat(id:string) { return this.read(id).chat }
+
+  list() {
+    const result: Omit<Chat,'messages'>[] = []
+    for (const {path,rev} of this.workspace.store.tree()) {
+      const id = /^\.space\/chats\/([\w-]{1,160})\.md$/.exec(path)?.[1]
+      if (!id) continue
+      try {
+        let cached = this.headers.get(id)
+        if (cached?.rev !== rev) {
+          const {title,pin} = this.chat(id)
+          cached = {rev,header:{id,title,pin}}
+          this.headers.set(id,cached)
+        }
+        result.push(cached.header)
+      } catch { /* An invalid external transcript must not hide valid conversations. */ }
+    }
+    return result
+  }
+
+  private commit(edits:Edit[]) {
+    const paths = edits.map(edit => edit.path)
+    const id = randomUUID()
+    this.workspace.store.commit({
+      id, op:id, hash:id, time:new Date().toISOString(), origin:'Space',
+      action:'conversation', paths, hidden:true
+    },edits)
+    try { this.workspace.indexUpdate(paths) }
+    catch { this.workspace.store.warning = 'Saved. Search will catch up when indexing resumes.' }
+  }
+
+  private pinTarget(path:string) {
+    checkPath(path)
+    if (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) || !Buffer.isBuffer(this.workspace.store.read(path)))
+      throw Error('Choose an existing Markdown note')
+    return path
+  }
+
+  pin(id:string, path:string|null) {
+    const {chat,base} = this.read(id)
+    chat.pin = path === null ? undefined : this.pinTarget(path)
+    this.commit([{path:chatPath(id),base,data:Buffer.from(writeTranscript(chat))}])
+  }
+
+  // Never publish one-off exchanges, approval tokens, runtime errors or uncommitted deltas.
+  checkpoint(entry:Assignment) {
+    const {job,base,hash,overlay} = entry
+    const {attempt,changes,unsolicited,processed,progress,partial,question,deletion} = job
+    this.workspace.store.localJob(job.id,bytes({
+      hash,base,attempt,changes,unsolicited,processed,progress,partial,question,deletion,
+      overlay,context:overlay ? entry.context : undefined
+    }))
+  }
+
+  private clear(id:string) {
+    try { this.workspace.store.localJob(id,null) }
+    catch { this.workspace.store.warning = 'Assignment saved. Local stream cleanup is pending.' }
+  }
+
+  // Commit a turn boundary and any transcript edits together. Always append to
+  // the latest revision, which may contain a repaired citation or a new pin.
+  save(entry:Assignment, update:Partial<Job>, message?:ChatMessage, title?:string) {
+    const next = {...entry.job, ...update}
+    const {id,attempt,conversation,time,status,changes,unsolicited,processed} = next
+    const metadata = bytes({
+      id,attempt,conversation,time,status,changes,unsolicited,processed,hash:entry.hash,
+      context:conversation && status !== 'done' ? entry.context : undefined
+    })
+    const edits: Edit[] = [{path:assignmentPath(id),base:entry.base,data:metadata}]
+    let overlay = entry.overlay
+    if (conversation && (next.partial || message)) {
+      const {chat,base} = this.read(conversation,title)
+      if (base === 'absent' && entry.context?.pin) chat.pin = this.pinTarget(entry.context.pin)
+      if (next.partial && (message?.role !== 'assistant' || message.text !== next.partial)) {
+        chat.messages.push({id:randomUUID(),role:'assistant',text:next.partial,assignment:id})
+      }
+      next.partial = ''
+      if (message) chat.messages.push(message)
+      edits.push({path:chatPath(conversation),base,data:Buffer.from(writeTranscript(chat))})
+    } else if (overlay && status !== 'done') {
+      if (message) overlay = [...overlay,message]
+      // The local prompt must exist before publishing the assignment.
+      this.checkpoint({...entry,job:next,overlay,base:rev(metadata)})
+    }
+    this.commit(edits)
+    entry.base = rev(metadata)
+    Object.assign(entry.job,next)
+    entry.overlay = overlay
+    if (status === 'done') entry.context = entry.overlay = undefined
+    if (status === 'done' || conversation && status !== 'running' && status !== 'waiting') this.clear(id)
+  }
+
+  load(path:string): Assignment {
+    const data = this.workspace.store.read(path)
+    if (!Buffer.isBuffer(data)) throw Error('Assignment unavailable')
+    const {hash,context,...saved} = record.parse(JSON.parse(data.toString()))
+    if (path !== assignmentPath(saved.id)) throw Error('Assignment ID mismatch')
+    const job:Job = {...saved,partial:'',progress:saved.status}
+    const entry:Assignment = {job,hash,context,base:rev(data)}
+    try {
+      const local = this.workspace.store.localJob(job.id)
+      if (!local) return entry
+      if (job.status === 'done') {
+        this.clear(job.id)
+        return entry
+      }
+      const state = stream.parse(JSON.parse(local.toString()))
+      if (state.hash === hash) {
+        if (!job.conversation) {
+          entry.overlay = state.overlay
+          entry.context = state.context
+        }
+        // A crash between publishing a transcript and clearing the local
+        // stream cannot append the same partial reply twice.
+        if (state.base === entry.base && state.attempt === job.attempt) {
+          const {changes,unsolicited,processed,partial,progress} = state
+          Object.assign(job,{changes,unsolicited,processed,partial,progress})
+        }
+      }
+    } catch { this.workspace.store.warning = 'Unreadable local stream for assignment ' + job.id }
+    return entry
+  }
+}
