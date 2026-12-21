@@ -135,27 +135,28 @@ export async function script(root:string, dir:string, script:string, signal:Abor
       '--ro-bind',sdk,'/sdk', ...workspace(root,join(dir,'empty'),fds),
       '--bind',join(dir,'scratch'),'/scratch','--setenv','HOME','/scratch',
       '--setenv','PATH','/runtime:/usr/bin','--chdir','/workspace','--remount-ro','/',
-      '--','/usr/bin/prlimit','--cpu=30','--nofile=1024','--fsize=268435456','--',
+      '--','/usr/bin/prlimit','--cpu=30','--nofile=1024','--nproc=1024','--fsize=268435456','--',
       '/bin/bash','--noprofile','--norc','-s'
     ]
     return await new Promise<{code:number,stdout:string,stderr:string}>((resolve,reject) => {
       const child = spawn(options.offline?.bwrap ?? '/usr/bin/bwrap',args,{
         env:{},signal,timeout:30_000,killSignal:'SIGKILL',stdio:['pipe','pipe','pipe',...fds]
       })
+      let failed = false
       const capture = (stream:Readable) => {
         const parts:Buffer[] = []
         let length = 0
         stream.on('data',(part:Buffer) => {
           length += part.length
-          if (length > 512*1024) child.kill('SIGKILL')
+          if (length > 512*1024) { failed = true; child.kill('SIGKILL') }
           else parts.push(part)
         })
         return () => Buffer.concat(parts).toString()
       }
       const stdout = capture(child.stdout!), stderr = capture(child.stderr!)
-      child.on('error',reject)
+      child.on('error',() => { failed = true })
       child.on('close',code => {
-        if (code === null || stderr().startsWith('bwrap:')) reject(Error())
+        if (failed || code === null || stderr().startsWith('bwrap:')) reject(Error())
         else resolve({code,stdout:stdout(),stderr:stderr()})
       })
       child.stdin!.on('error',() => {})

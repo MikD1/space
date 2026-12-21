@@ -113,7 +113,11 @@ test('script descendants read permitted materials, keep private scratch and cann
     'node -e "require(\'fs\').writeFileSync(\'/scratch/result\',\'kept\')"',
     'echo passed'
   ].join('\n')
-  await fixture([{script,reply:true},{script:'cat /scratch/result',reply:true}]).run(turn)
+  await fixture([
+    {script,reply:true},{script:'cat /scratch/result',reply:true},
+    {script:'head -c 600000 /dev/zero',expect:'512 KiB'},
+    {script:'mkdir /scratch/private; touch /scratch/private/file; chmod 000 /scratch/private',expect:'"code":0'}
+  ]).run(turn)
   assert.deepEqual(deltas.map(text => JSON.parse(text)),[
     {code:0,stdout:'passed\n',stderr:''},{code:0,stdout:'kept',stderr:''}
   ])

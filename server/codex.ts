@@ -14,14 +14,15 @@ const instructions = [
 const stopped = 'Codex was interrupted. Retry to continue.'
 const unavailable = 'Codex stopped unexpectedly. Check the CLI and connection, then reconnect.'
 const incompatible = 'Codex could not start a private, read-only session. Check the native CLI version (0.177.1) and reconnect.'
+class Failure extends Error {}
 
 // Never forward a raw CLI response, account field, executable path or stderr.
 function failure(error:unknown) {
   const hint = JSON.stringify(error ?? {})
   if (/unauthorized|\b401\b|sign.in|token.expired|authenticat/i.test(hint)) return new Disconnected(login)
-  if (/limit|quota|budget|\b429\b/i.test(hint)) return Error('Codex usage limit reached. Wait for your limit to reset and retry.')
-  if (/connection|network|stream|timeout|http/i.test(hint)) return Error('Codex lost its connection. Check the network and retry.')
-  return Error('Codex could not complete the request. Check the connection and retry.')
+  if (/limit|quota|budget|\b429\b/i.test(hint)) return new Failure('Codex usage limit reached. Wait for your limit to reset and retry.')
+  if (/connection|network|stream|timeout|http/i.test(hint)) return new Failure('Codex lost its connection. Check the network and retry.')
+  return new Failure('Codex could not complete the request. Check the connection and retry.')
 }
 
 export class Codex implements Driver {
@@ -34,7 +35,7 @@ export class Codex implements Driver {
     if (turn?.signal.aborted) throw Error(stopped)
     const tools = await privateTools(root,this.options)
     try {
-      if (turn?.signal.aborted) throw Error(stopped)
+      if (turn?.signal.aborted) throw new Failure(stopped)
       const child = appServer(root,tools.path,this.options)
       const lines = createInterface({input:child.stdout})
       const kill = () => child.kill('SIGKILL')
@@ -71,7 +72,7 @@ export class Codex implements Driver {
             continue
           }
           if (turn?.signal.aborted) {
-            if (message.id === id || method === 'turn/completed') throw Error(stopped)
+            if (message.id === id || method === 'turn/completed') throw new Failure(stopped)
             continue
           }
           if (message.id === id) {
@@ -140,11 +141,11 @@ export class Codex implements Driver {
               break
             case 'turn/completed':
               if (params.turn?.status === 'completed') return
-              if (params.turn?.status === 'interrupted') throw Error(stopped)
+              if (params.turn?.status === 'interrupted') throw new Failure(stopped)
               throw failure(params.turn?.error)
           }
         }
-        if (turn?.signal.aborted) throw Error(stopped)
+        if (turn?.signal.aborted) throw new Failure(stopped)
         if (timedOut) throw new Disconnected('Codex timed out. Check the CLI and network, then reconnect.')
         throw new Disconnected(phase === 'initialize' ? isolation : unavailable)
       } finally {
@@ -154,6 +155,9 @@ export class Codex implements Driver {
         lines.close()
         kill()
       }
-    } finally { tools.close() }
+    } catch (error) {
+      if (error instanceof Disconnected || error instanceof Failure) throw error
+      throw new Disconnected(unavailable)
+    } finally { await tools.close() }
   }
 }

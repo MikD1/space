@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { once } from 'node:events'
 import { join } from 'node:path'
@@ -33,8 +33,24 @@ function argumentsForSpace(input:unknown) {
   return {...request,args}
 }
 
+// A script may leave an inaccessible directory in scratch. After every
+// sandbox exits, restore owner access to directories without following links.
+function remove(dir:string) {
+  function restore(path:string) {
+    chmodSync(path,0o700)
+    for (const entry of readdirSync(path,{withFileTypes:true}))
+      if (entry.isDirectory()) restore(join(path,entry.name))
+  }
+  try { rmSync(dir,{recursive:true,force:true}) }
+  catch {
+    try { restore(dir); rmSync(dir,{recursive:true,force:true}) }
+    catch { throw new Disconnected('Could not clean up temporary Codex files. Check permissions in /tmp.') }
+  }
+}
+
 export async function privateTools(root:string,options:Options) {
   const sockets = new Set<Socket>()
+  const scripts = new Set<Promise<unknown>>()
   const controller = new AbortController()
   let turn:Turn|undefined
   let dir:string
@@ -42,7 +58,11 @@ export async function privateTools(root:string,options:Options) {
     dir = mkdtempSync('/tmp/space-codex-')
   } catch { throw new Disconnected(isolation) }
   const path = join(dir,'space.sock')
-  const run = (source:string) => script(root,dir,source,controller.signal,options)
+  async function run(source:string) {
+    const task = script(root,dir,source,controller.signal,options)
+    scripts.add(task)
+    try { return await task } finally { scripts.delete(task) }
+  }
 
   async function tool(input:{name?:unknown,arguments?:unknown}) {
     if (!turn || turn.signal.aborted || controller.signal.aborted) throw Error()
@@ -98,9 +118,10 @@ export async function privateTools(root:string,options:Options) {
     server.close()
     for (const socket of sockets) socket.destroy()
   }
-  function close() {
+  async function close() {
     revoke()
-    rmSync(dir,{recursive:true,force:true})
+    await Promise.allSettled(scripts)
+    remove(dir)
   }
   try {
     mkdirSync(join(dir,'empty'))
@@ -110,7 +131,7 @@ export async function privateTools(root:string,options:Options) {
     if ((await run('test -d /sdk && test -w /scratch && ! test -w /workspace')).code) throw Error()
     return {path,activate:(active:Turn) => { turn = active },revoke,close}
   } catch {
-    close()
+    await close()
     throw new Disconnected(isolation)
   }
 }
