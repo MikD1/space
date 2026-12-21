@@ -186,6 +186,7 @@ function Source({app, page, draft}: Props) {
             const caret = buffer.source(head)
             page.selection = [buffer.source(anchor), caret]
             if (external) return
+            if (app.chat && !app.agent.browsing && !update.docChanged) app.agent.quote(app.agent.draft)
             const heading = pendingHeading(draft, app.data.tree)
             draft.headingPending = !!heading && (update.view.composing ||
               caret >= heading.after.lineFrom && caret <= heading.after.lineTo)
@@ -312,8 +313,6 @@ function point(node: Node | null, offset: number, container: HTMLElement) {
 function Reader({app, draft, page}: Props) {
   useLocalDay()
   const {text, path} = draft
-  const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
-  const files = useMemo(() => new Map(app.data.tree.filter(file => !file.dir).map(file => [file.path, file])), [app.data.tree])
   const host = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -355,14 +354,23 @@ function Reader({app, draft, page}: Props) {
 
   function selected() {
     const selection = window.getSelection()
-    if (!selection || selection.isCollapsed) return
+    if (!selection || !host.current?.contains(selection.anchorNode)) return
     const anchor = point(selection.anchorNode, selection.anchorOffset, host.current!)
     const head = point(selection.focusNode, selection.focusOffset, host.current!)
     if (anchor !== undefined && head !== undefined) {
       page.selection = [anchor, head]
+      if (app.chat && !app.agent.browsing) app.agent.quote(app.agent.draft)
       app.changed()
     }
   }
+
+  useEffect(() => {
+    // Closing a dialog can collapse the DOM range without a user action.
+    // Only pointer and keyboard events in the reader should clear it.
+    const update = () => { if (!window.getSelection()?.isCollapsed) selected() }
+    document.addEventListener('selectionchange',update)
+    return () => document.removeEventListener('selectionchange',update)
+  },[page])
 
   function change(task: Task, edit: TaskEdit) {
     if (app.page !== page || draft.text !== text || draft.text !== draft.saved) {
@@ -373,10 +381,46 @@ function Reader({app, draft, page}: Props) {
     app.changeTask(path, draft.rev, task.box, edit)
   }
 
+  return <article className="note scroll" aria-label="Reading mode" ref={host} tabIndex={0}
+    onScroll={e => { page.scroll = e.currentTarget.scrollTop }}
+    onPointerUp={selected} onKeyUp={selected}>
+    <Markdown app={app} text={text} path={path} rev={draft.rev} change={change}/>
+  </article>
+}
+
+async function passage(app:SpaceWindow,path:string,suffix:string):Promise<[number,number] | undefined> {
+  if (!suffix.startsWith('#')) return
+  const {text} = await app.link.call<{text:string}>('read',{path})
+  const name = decodeURIComponent(suffix.slice(1))
+  const match = /^L([1-9]\d*)$/.exec(name)
+  if (match) {
+    const line = Array.from(text.matchAll(/^[^\n\r]*/gm))[Number(match[1])-1]
+    if (line) return [line.index,line.index + line[0].length]
+  }
+  const heading = parseMarkdown(text,path).headings.find(h => h.text === name ||
+    h.text.toLowerCase().replaceAll(' ','-') === name.toLowerCase())
+  if (heading) return [heading.from,heading.to]
+  throw Error('This passage is no longer available in ' + path + '.')
+}
+
+const fileMaps = new WeakMap<Entry[],Map<string,Entry>>()
+export function Markdown({app,text,path='',rev,change,hit}:{
+  app:SpaceWindow,text:string,path?:string,rev?:string,change?:(task:Task,edit:TaskEdit)=>void,hit?:{from:number,to:number}
+}) {
+  const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
+  const {tree} = app.data
+  if (!fileMaps.has(tree)) fileMaps.set(tree,new Map(tree.filter(f => !f.dir).map(f => [f.path,f])))
+  const files = fileMaps.get(tree)!
+  let matched = false
   function render(node: Nodes, task?: Task): ReactNode {
     const from = node.position!.start.offset!, to = node.position!.end.offset!
     function span(value: string, offset = from) {
-      return value && <span data-from={offset}>{value}</span>
+      if (hit && hit.from >= offset && hit.to > hit.from && hit.to <= offset + value.length &&
+          value.slice(hit.from-offset,hit.to-offset) === text.slice(hit.from,hit.to)) {
+        matched = true
+        return <>{value.slice(0,hit.from-offset)}<mark>{text.slice(hit.from,hit.to)}</mark>{value.slice(hit.to-offset)}</>
+      }
+      return value && (change ? <span data-from={offset}>{value}</span> : value)
     }
     function children() {
       if ('children' in node) return node.children.map((child, i) => <Fragment key={i}>{render(child, task)}</Fragment>)
@@ -406,12 +450,13 @@ function Reader({app, draft, page}: Props) {
       case 'listItem': {
         const item = node.data?.task
         if (!item) return <li>{children()}</li>
+        if (!change) return <li>{item.done ? '☑ ' : '☐ '}{children()}</li>
         return <li className="note-task">
           <div className="task-line" data-task-from={item.from}>
             <input type="checkbox" checked={item.done} aria-label={(item.done ? 'Reopen ' : 'Complete ') + item.text}
               onChange={() => change(item, {done: !item.done})}/>
             <div className="task-copy">{render(node.children[0], item)}</div>
-            <DateControls key={JSON.stringify([path,draft.rev,item.box])} task={item} change={edit => change(item, edit)}/>
+            <DateControls key={JSON.stringify([path,rev,item.box])} task={item} change={edit => change(item, edit)}/>
           </div>
           {node.children.slice(1).map((child, i) => <Fragment key={i}>{render(child)}</Fragment>)}
         </li>
@@ -422,20 +467,26 @@ function Reader({app, draft, page}: Props) {
         const target = node.data?.target ?? definition?.target
         const file = target && files.get(target.path)
         if ('alt' in node) {
-          if (!file || !imageType.test(file.path)) return <span>{node.alt || url}</span>
+          if (!change || !file || !imageType.test(file.path)) return <span>{node.alt || url}</span>
           return <Image key={file.rev} app={app} file={file} alt={node.alt ?? ''}/>
         }
         const label = node.data?.wiki ? span(url.split('/').at(-1)!, from + 3 + url.lastIndexOf('/')) : children()
+        const chat = /^space:chat\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/.exec(url)
+        if (chat && !node.data?.wiki) return <a href={url} onClick={e => {
+          e.preventDefault()
+          app.agent.show(chat[1],{message:chat[2]})
+        }}>{label}</a>
         if (file && notePath(file.path)) {
           return <a href="#" title={file.path} onClick={e => {
             e.preventDefault()
-            app.run(() => app.open(file.path, e.ctrlKey || e.metaKey))
+            app.overlay = undefined
+            app.run(async () => app.open(file.path, e.ctrlKey || e.metaKey, await passage(app,file.path,target?.suffix ?? '')))
           }}>{label}</a>
         }
         if (!node.data?.wiki && /^(?:https?:\/\/|mailto:)/i.test(url)) {
           return <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
         }
-        return <span className="unresolved" title={(file ? 'Attachment: ' : 'Missing note: ') + (target?.path ?? url)}>{label}</span>
+        return <span className="unresolved" title={(file ? 'Attachment: ' : 'Missing note: ') + (target?.path ?? url) + (target?.suffix ?? '')}>{label}</span>
       }
       case 'table': return <table><tbody>{children()}</tbody></table>
       case 'tableRow': return <tr>{children()}</tr>
@@ -444,11 +495,9 @@ function Reader({app, draft, page}: Props) {
       default: return span(text.slice(from, to))
     }
   }
-  return <article className="note scroll" aria-label="Reading mode" ref={host} tabIndex={0}
-    onScroll={e => { page.scroll = e.currentTarget.scrollTop }}
-    onPointerUp={selected} onKeyUp={selected}>
-    {render(root)}
-  </article>
+  const body = render(root)
+  return <>{body}{hit && !matched && hit.to > hit.from && <pre>{text.slice(0,hit.from)}
+    <mark>{text.slice(hit.from,hit.to)}</mark>{text.slice(hit.to)}</pre>}</>
 }
 
 export function Editor(props: Props) {

@@ -1,4 +1,5 @@
 import { Link } from './link.ts'
+import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { defaults, type Filters } from '../shared/tasks.ts'
@@ -49,6 +50,7 @@ type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean)
 
 export class SpaceWindow {
   link = new Link()
+  agent = new Agent(this)
   data: Snapshot = {tree: [], history: [], warning: '', tabs: {targets: [], active: -1}, icons: {}, moveEvents: []}
   files = !narrow()
   filesWidth = 0
@@ -56,7 +58,8 @@ export class SpaceWindow {
   chatWidth = 0
   space = false
   choosingView?: {newTab:boolean}
-  overlay?: {query: string, group?: 'All'|'Commands'|'Notes'|'Chats'}
+  overlay?: Overlay
+  folder?: string
   expanded = new Set<string>()
   dialog?: 'open' | 'conflict'
   creating?: {kind: 'folder' | 'note' | 'rename', dir: string, entry?: Entry}
@@ -81,6 +84,7 @@ export class SpaceWindow {
     this.link.changed = this.changed
     this.link.reconcile = data => this.reconcile(data)
     this.link.command = message => this.command(message)
+    this.link.agent = () => void this.agent.refresh()
   }
 
   get tab() { return this.tabs[this.active] }
@@ -119,6 +123,7 @@ export class SpaceWindow {
         return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
+      folder:this.folder, conversation:this.agent.browsing ? undefined : this.agent.id,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
       search: this.overlay && {group:this.overlay.group}, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })
@@ -145,6 +150,8 @@ export class SpaceWindow {
 
   showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All') {
     this.overlay = {query, group}
+    this.agent.quote(this.overlay)
+    this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob
     this.changed()
   }
 
@@ -170,6 +177,20 @@ export class SpaceWindow {
     if (this.dialog || this.confirmation || this.creating || this.choosingView || this.busy) throw new Error('Window busy')
     const {action, args} = command
     switch (action) {
+      case 'folder': {
+        if (args.path && !this.data.tree.some(e => e.dir && e.path === args.path)) throw Error('Folder unavailable.')
+        if (args.path.split('/')[0] === '.space') this.space = true
+        for (let path = args.path; path; path = parent(path)) this.expanded.add(path)
+        this.folder = args.path
+        this.panel('files',true)
+        return
+      }
+      case 'conversation': {
+        const chat = await this.agent.transcript(args.conversation)
+        if (args.message && !chat.messages.some(m => m.id === args.message)) throw Error('Message unavailable.')
+        return this.agent.show(chat.id,{message:args.message})
+      }
+      case 'pin': return this.agent.pinTo(args.path)
       case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background)
       case 'search': return this.showSearch(args.query,args.group)
       case 'temporary': return this.openTemporary(args.view,args.newTab)
@@ -198,6 +219,7 @@ export class SpaceWindow {
   }
 
   panel(name: Panel, show: boolean) {
+    if (show && name === 'chat' && !this.chat && !this.agent.browsing) this.agent.quote(this.agent.draft)
     this[name] = show
     if (show && narrow()) this[name === 'files' ? 'chat' : 'files'] = false
     this.changed()
@@ -213,6 +235,7 @@ export class SpaceWindow {
   }
 
   private async reconcile(data: Snapshot) {
+    if (data.agent) this.agent.state = data.agent
     if (!this.restored) {
       this.data = data
       data.moveEvents.forEach(event => this.seen.add(event.id))
@@ -315,6 +338,8 @@ export class SpaceWindow {
       if (page.savedView) page.savedView.filters.folder = moved(page.savedView.filters.folder)
     }
     this.expanded = new Set([...this.expanded].map(moved))
+    if (this.folder) this.folder = moved(this.folder)
+    this.agent.follow(moved)
     const drafts = new Map<string, Draft>()
     for (const draft of this.drafts.values()) {
       draft.path = moved(draft.path)
@@ -413,6 +438,7 @@ export class SpaceWindow {
   }
 
   private async place(page:Page,newTab:boolean,background:boolean) {
+    if (!background) this.folder = undefined
     if (!this.tab || newTab || background) {
       this.tabs.push(tab(page))
       if (!background || this.active < 0) this.active = this.tabs.length - 1

@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react'
+import { ChevronRight, MessageSquare, Square, X } from 'lucide-react'
+import type { Job } from '../shared/agent.ts'
+import type { Entry, Row } from '../shared/model.ts'
+import { pending } from './agent.ts'
+import { Markdown } from './editor.tsx'
+import { Icon } from './files.tsx'
+import { ChangeLine, GroupButtons } from './history.tsx'
+import { notePath, type SpaceWindow } from './window.ts'
+
+type Props = {app:SpaceWindow}
+export function Explanation() {
+  return <p className="disclosure">Codex can read your workspace and edit it through Space.
+    The model receives your prompt and relevant tool results. You can review and undo edits.</p>
+}
+
+export function Connect({app}:Props) {
+  const agent = app.agent
+  return <section className="connect">
+    <Explanation/>
+    <button className="primary" disabled={!app.link.connected || agent.busy}
+      onClick={() => void agent.run(() => agent.request({action:'connect'}))}>Connect Codex</button>
+  </section>
+}
+
+export function AgentError({app}:Props) {
+  const {error,state} = app.agent
+  const message = error || state.error
+  return message ? <div role="alert" className="banner">{message}</div> : null
+}
+
+export function DeletionPreview({targets,references}:{targets:Entry[],references:string[]}) {
+  const root = targets.reduce((a,b) => a.path.length <= b.path.length ? a : b)
+  const folders = targets.filter(t => t.dir && t !== root).length
+  const notes = targets.filter(t => !t.dir && notePath(t.path)).length
+  const others = targets.filter(t => !t.dir && !notePath(t.path)).length
+  return <>
+    <strong>Delete {root.path}?</strong>
+    {(root.dir || targets.length > 1) && <details>
+      <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
+      <ul>{targets.map(t => <li key={t.path}>{t.path}</li>)}</ul>
+    </details>}
+    {references.length ? <>
+      <p>Links from these notes will stop working</p>
+      <ul>{references.map(path => <li key={path}>{path}</li>)}</ul>
+    </> : <p>No incoming references found.</p>}
+  </>
+}
+
+export function Progress({app,job,questionShown=false}:Props & {job:Job,questionShown?:boolean}) {
+  const {id,attempt,question,deletion,status,partial} = job
+  const agent = app.agent
+  const [text,write] = useState('')
+  const disabled = !app.link.connected || agent.busy
+  const approve = (allow:boolean) => agent.run(() =>
+    agent.request({action:'approve',id,attempt,token:deletion!.token,allow}))
+  return <div className="progress">
+    {partial && <Markdown text={partial} app={app}/>}
+    {status !== 'done' && <>
+      <div role="status">{job.progress || status}</div>
+      {status === 'waiting' && question && <form onSubmit={e => {
+        e.preventDefault()
+        if (text.trim()) void agent.run(() => agent.request({action:'answer',id,attempt,text}))
+      }}>
+        {!questionShown && <Markdown text={question} app={app}/>}
+        <input aria-label="Your answer" value={text} placeholder="Your answer" onChange={e => write(e.target.value)}/>
+        <button className="action" disabled={disabled || !text.trim()}>Answer</button>
+      </form>}
+      {status === 'waiting' && deletion && <section aria-label="Confirm deletion">
+        <DeletionPreview {...deletion}/>
+        <button disabled={disabled} onClick={() => approve(false)}>Cancel</button>
+        <button disabled={disabled} className="danger" onClick={() => approve(true)}>Delete</button>
+      </section>}
+      {pending(job)
+        ? <button className="action" disabled={disabled}
+            onClick={() => agent.run(() => agent.request({action:'stop',id,attempt}))}><Square/>Stop Codex</button>
+        : <button className="action" disabled={disabled || !agent.state.connected || !!(job.conversation && agent.active)}
+            onClick={() => agent.run(() => agent.request({action:'retry',id,attempt}))}>Retry</button>}
+    </>}
+  </div>
+}
+
+export function Card({app,job,rows}:Props & {job:Job,rows:Row[]}) {
+  const [show,expand] = useState<boolean>()
+  const [details,set] = useState<Record<string,boolean>>({})
+  if (!rows.length) return null
+  const multi = rows.length > 1
+  const open = !multi || (show ?? !!job.unsolicited.length)
+  return <section aria-label="Codex changes" className="change-card">
+    {multi && <>
+      <strong>{rows.length} changes</strong>
+      <div className="card-controls">
+        <button className="action" aria-expanded={open} onClick={() => expand(!open)}>
+          <ChevronRight/>View changes</button>
+        <GroupButtons app={app} rows={rows}/>
+      </div>
+    </>}
+    {open && rows.map(row => {
+      const shown = details[row.id] ?? job.unsolicited.includes(row.id)
+      return <ChangeLine key={row.id} app={app} row={row} open={shown}
+        toggle={() => set({...details,[row.id]:!shown})}/>
+    })}
+  </section>
+}
+
+// Keep read receipts local to the browser. The service and Git carry the
+// actual changes, so even a new browser can review previously unseen edits.
+const acknowledged = new Set<string>()
+function seen(row:Row) {
+  if (acknowledged.has(row.id)) return true
+  try { return !!localStorage.getItem('space:seen:'+row.id) } catch { return false }
+}
+function acknowledge(rows:Row[]) {
+  for (const row of rows) {
+    if (acknowledged.has(row.id)) continue
+    acknowledged.add(row.id)
+    try { localStorage.setItem('space:seen:'+row.id,'1') } catch { /* Private browsing. */ }
+  }
+}
+
+function Notification({app,job,rows}:Props & {job:Job,rows:Row[]}) {
+  const {conversation,id} = job
+  return <div className="receipt" role="status">
+    <header>
+      {conversation ? <button className="action" onClick={() => {
+        acknowledge(rows)
+        app.agent.show(conversation,{assignment:id})
+      }}><MessageSquare/>Open in Chat</button> : <strong>Codex</strong>}
+      <Icon label="Dismiss changes" icon={X} click={() => {
+        acknowledge(rows)
+        app.changed()
+      }}/>
+    </header>
+    <Card app={app} job={job} rows={rows}/>
+  </div>
+}
+
+export function Notifications({app}:Props) {
+  const {agent} = app
+  const visible = app.chat && !agent.browsing && !app.overlay ? agent.id : undefined
+  const groups = new Map<string,Row[]>()
+  for (const row of app.data.history) {
+    if (!row.assignment) continue
+    if (!groups.has(row.assignment)) groups.set(row.assignment,[])
+    groups.get(row.assignment)!.push(row)
+  }
+  useEffect(() => {
+    if (!visible) return
+    const read = () => {
+      if (document.hidden) return
+      for (const job of agent.chats) if (job.conversation === visible) acknowledge(groups.get(job.id) ?? [])
+    }
+    read()
+    document.addEventListener('visibilitychange',read)
+    return () => document.removeEventListener('visibilitychange',read)
+  },[visible,agent.state,app.data])
+  return <div className="receipts">
+    {agent.state.jobs.map(job => {
+      if (job.conversation && job.conversation === visible) return null
+      const rows = groups.get(job.id)
+      if (!rows?.some(row => !seen(row))) return null
+      return <Notification key={job.id} app={app} job={job} rows={rows}/>
+    })}
+  </div>
+}

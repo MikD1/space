@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, FileText, ListChecks, Search, History, MessageSquare, PanelLeftOpen,
-  PanelRightClose, Pencil, Plus, Save, X
+  Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
 import { SpaceWindow, narrow, notePath, regular, pageTitle, viewPath } from './window.ts'
@@ -13,6 +13,9 @@ import { CustomPane, ChooseCustom } from './custom.tsx'
 import { Tasks } from './tasks.tsx'
 import { Editor } from './editor.tsx'
 import './style.css'
+import { attention } from './agent.ts'
+import { ChatPanel, Indicator } from './chat.tsx'
+import { DeletionPreview, Notifications } from './assignment.tsx'
 
 const app = new SpaceWindow()
 
@@ -35,20 +38,8 @@ function Modal({name, children}: {name: string, children: ReactNode}) {
 
 function Confirm() {
   const {targets, references, answer} = app.confirmation!
-  const root = targets.reduce((a,b) => a.path.length <= b.path.length ? a : b)
-  const folders = targets.filter(t => t.dir && t !== root).length
-  const notes = targets.filter(t => !t.dir && notePath(t.path)).length
-  const others = targets.filter(t => !t.dir && !notePath(t.path)).length
   return <Modal name="Confirm deletion">
-    <strong>Delete {root.path}?</strong>
-    {(root.dir || targets.length > 1) && <details>
-      <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
-      <ul>{targets.map(t => <li key={t.path}>{t.path}</li>)}</ul>
-    </details>}
-    {references.length ? <>
-      <p>Links from these notes will stop working</p>
-      <ul>{references.map(path => <li key={path}>{path}</li>)}</ul>
-    </> : <p>No incoming references found.</p>}
+    <DeletionPreview targets={targets} references={references}/>
     <footer>
       <button onClick={() => answer(false)}>Cancel</button>
       <button className="danger" onClick={() => answer(true)}>Delete</button>
@@ -148,8 +139,12 @@ function Tabs() {
         <Icon label="Change history" icon={History} disabled={!app.link.connected}
           click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
         <button className="square" title="Search Space (Ctrl / Cmd + K)" aria-label="Search Space"
-          aria-keyshortcuts="Control+k Meta+k" onClick={() => app.showSearch()}><Search/></button>
-        {!app.chat && <button title="Chat" onClick={() => app.panel('chat', true)}><MessageSquare/>Chat</button>}
+          aria-keyshortcuts="Control+k Meta+k" onClick={() => app.showSearch()}><Search/>
+          <Indicator job={attention(app.agent.overlays)}/>
+        </button>
+        {!app.chat && <button title="Chat" aria-label="Chat" onClick={() => app.agent.toggle()}>
+          <MessageSquare/>Chat<Indicator job={attention(app.agent.chats)}/>
+        </button>}
       </div>
     </header>
     {page && <nav className="nav">
@@ -215,16 +210,9 @@ function Workspace() {
         <Reversal row={notice}/>
         <Icon label="Dismiss" icon={X} click={() => {app.toast = undefined; app.changed()}}/>
       </div>}
+      <Notifications app={app}/>
     </main>
-    {app.chat && <>
-      <Divider panel="chat"/>
-      <aside aria-label="Chat" className="panel chat" style={{flexBasis: app.chatWidth || undefined}}>
-        <header className="toolbar"><strong>Chat</strong>
-          <Icon label="Hide Chat" icon={PanelRightClose} click={() => closePanel(app, 'chat')}/>
-        </header>
-        <p>Codex is not connected.</p>
-      </aside>
-    </>}
+    {app.chat && <><Divider panel="chat"/><ChatPanel app={app}/></>}
     {app.dialog === 'open' && <Modal name="Open note">
       {notes.map(e => <button key={e.path} className="option" onClick={event => app.run(() =>
         app.open(e.path, event.ctrlKey || event.metaKey))}>

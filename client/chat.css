@@ -1,0 +1,98 @@
+.chat { background:#fafbfe; flex-basis:clamp(310px,30%,500px); overflow-wrap:anywhere }
+.chat .toolbar strong { color:var(--ink); font-size:14px }
+.chat .toolbar .square { width:27px }
+.chat .pinned, .chat .results-nav {
+  display:flex; align-items:center; justify-content:space-between; padding:4px 9px;
+  border-bottom:1px solid var(--line); font-size:13px; color:var(--subtle)
+}
+.chat .pinned .action { min-width:0 }
+.conversation-list { padding:12px }
+.conversation-list button { width:100%; justify-content:flex-start; font-size:13px; padding:9px }
+.conversation-list .indicator { margin-left:auto }
+.indicator { display:inline-grid; place-content:center; font-size:12px; color:white; background:#a55b12;
+  width:16px; height:16px; border-radius:50%; font-weight:600 }
+.square:has(.indicator) { position:relative }
+.square .indicator { position:absolute; top:-2px; right:-3px }
+.indicator.running { background:var(--blue) }
+.transcript { padding:10px 15px 20px; line-height:1.55 }
+.intro { text-align:center; color:var(--subtle); padding:clamp(12px,11vh,120px) 7% 0 }
+.intro svg { color:var(--blue); width:26px; height:26px }
+.intro h2 { color:var(--ink); letter-spacing:-.03em; margin:9px 0; font-size:18px }
+.intro p { margin:0 }
+.connect { padding:13px 15px 19px; text-align:center; border-top:1px solid var(--line) }
+.disclosure { color:var(--subtle); font-size:13px; margin:0 0 11px }
+.primary { background:var(--blue); color:white; padding:7px 13px; font-size:13px; font-weight:550 }
+.primary:hover:enabled { color:white; background:#324bb6 }
+.primary:disabled { background:#e9ecf4; color:var(--dim) }
+.composer { border:1px solid #d5daea; margin:0 11px 12px; padding:9px; border-radius:12px; background:white;
+  box-shadow:0 3px 12px #24366507; position:relative; font-size:13px; color:var(--subtle) }
+.composer:focus-within { border-color:#8799e8 }
+.composer textarea { display:block; font-size:14px; padding:4px; background:transparent; color:var(--ink); resize:none;
+  width:100%; border:none; outline:none; field-sizing:content; max-height:24vh; min-height:51px }
+.composer > div:last-child { display:flex; align-items:center; gap:3px; flex-wrap:wrap }
+.composer button { padding:5px 6px; gap:5px }
+.composer .primary { margin-left:auto; padding-inline:10px }
+.composer button svg { width:15px }
+.quotation { padding:7px 5px 7px 10px; margin:0 0 6px; border-left:3px solid #8a9deb; background:var(--wash);
+  border-radius:6px; display:flex; justify-content:space-between; align-items:flex-start; font-size:13px;
+  color:var(--ink); overflow-wrap:anywhere }
+.quotation > div { max-height:14dvh; overflow:auto; white-space:pre-wrap }
+.quotation small { display:flex; gap:6px; align-items:center; color:var(--blue); font-size:12px; margin-bottom:4px }
+.quotation small svg { width:14px }
+.chooser .quotation { margin:10px 15px 4px }
+.mentions { background:white; padding:5px; max-height:28dvh; overflow:auto; flex:none }
+.composer .mentions { position:absolute; bottom:100%; left:0; right:0; box-shadow:0 4px 20px #23355e29;
+  border:1px solid var(--line); border-radius:9px }
+.mentions button { width:100%; justify-content:flex-start }
+.mentions [aria-selected=true] { color:var(--blue); background:var(--wash) }
+.message { padding:6px 3px 10px; margin:4px 0 }
+.message header, .receipt header { display:flex; gap:6px; align-items:center; justify-content:space-between;
+  color:var(--subtle); font-size:12px }
+.message header strong { font-weight:600 }
+.message.assistant header strong { color:var(--blue) }
+.message header svg { width:14px }
+.message.user { background:#eef1f8; padding:4px 10px 10px; border-radius:10px }
+.message[aria-current] { background:#fff6dd; border-radius:5px; box-shadow:0 0 0 4px #fff6dd }
+.message mark { color:inherit; background:#ffdf86 }
+.message input { width:100% }
+.message summary { color:var(--blue); font-size:13px; cursor:pointer }
+.message details { margin-bottom:7px }
+.message details blockquote { white-space:pre-wrap }
+:is(.progress,.message) :is(h1,h2,h3) { font-size:15px; color:var(--ink); margin:8px 0 }
+:is(.progress,.message) :is(ul,ol) { padding-left:20px; margin:5px 0 }
+:is(.progress,.message) :is(p,pre) { white-space:pre-wrap; margin:4px 0 8px; overflow-wrap:anywhere }
+:is(.progress,.message) blockquote { border-left:3px solid #b2bfed; margin:6px 0; padding-left:10px; color:var(--subtle) }
+:is(.progress,.message) a { color:var(--blue); text-underline-offset:2px }
+:is(.progress,.message) .unresolved { color:var(--subtle); border-bottom:1px dotted }
+:is(.progress,.message) table { display:block; max-width:100%; overflow:auto }
+:is(.progress,.message) code { background:#e8ebf3; font-size:13px; padding:1px 3px; border-radius:4px }
+.progress:empty { display:none }
+.progress [role=status] { font-size:13px; margin-top:5px; color:var(--subtle); font-weight:550 }
+.progress .action { padding-left:0 }
+.progress .action svg { width:12px }
+.progress input { width:100%; background:white; border:1px solid #d5daea; border-radius:6px; margin:5px 0; padding:6px }
+.progress summary { cursor:pointer }
+.chooser .one-off { padding:10px 18px; max-height:32dvh; overflow:auto; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.one-off .connect { border:none; padding:0 }
+.chooser:has(.one-off) #choices { min-height:72px }
+.change-card { padding:8px; background:white; border:1px solid var(--line); border-radius:9px;
+  color:var(--ink); font-size:13px; margin:6px 0; overflow-wrap:anywhere }
+.change-card > strong { padding:0 6px }
+.change-card .change-line:first-child { border-top:0; padding:0 }
+.change-card button { padding:4px 6px }
+.change-card .disclose { gap:3px }
+.change-card .file-version { margin:5px 0 }
+.card-controls { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between }
+.card-controls [aria-expanded=true] svg { transform:rotate(90deg) }
+.receipts { position:absolute; right:10px; bottom:12px; width:min(390px,calc(100% - 20px)); max-height:40%;
+  padding:0 6px; overflow-y:auto; z-index:1; scrollbar-width:thin }
+.receipts:empty { display:none }
+.toast + .receipts { bottom:84px }
+.receipt { background:white; margin:6px 0; border-radius:10px; border:1px solid #d5daea;
+  box-shadow:0 2px 6px #2436651a; padding:4px 8px }
+.receipt > header { padding-left:7px }
+.receipt > .change-card { border:0; margin:0; padding:0 4px }
+@media (max-height:530px) {
+  .connect { padding:5px; max-height:30dvh; overflow:auto }
+  .composer textarea { min-height:35px; max-height:16dvh }
+}

@@ -1,10 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, ListChecks,
   MessageSquare, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import type { SpaceWindow } from './window.ts'
 import type { SearchHit, SearchResult } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { Coverage } from './tasks.tsx'
+import { pending } from './agent.ts'
+import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
+import { Quotation, useMentions } from './prompt.tsx'
 import './search.css'
 
 const groups = ['All','Notes','Chats','Commands'] as const
@@ -14,13 +17,6 @@ type Choice = {
   group:'Commands'|'Chats'|'Notes', run:(newTab:boolean) => Promise<void> | void
 }
 
-type Props = {
-  app: SpaceWindow
-  ask?: (query:string) => void
-  message?: (hit:SearchHit) => void
-  children?:ReactNode
-}
-
 function Excerpt({hit}:{hit:SearchHit}) {
   const {excerpt,highlight,length} = hit
   if (highlight < 0 || !length) return <>{excerpt}</>
@@ -28,19 +24,24 @@ function Excerpt({hit}:{hit:SearchHit}) {
     {excerpt.slice(highlight+length)}</>
 }
 
-export function SearchSpace({app,ask,message,children}:Props) {
+export function SearchSpace({app}:{app:SpaceWindow}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const active = useRef<HTMLButtonElement>(null)
-  const {query,group = 'All'} = app.overlay!
+  const overlay = app.overlay!
+  const {query,group = 'All'} = overlay
+  const {agent} = app
+  const [disclose,explain] = useState(false)
+  const jobs = agent.overlays.filter(j => j.id === agent.overlayJob || pending(j) || j.status === 'interrupted')
   const term = query.trim()
-  const [selected,select] = useState(0)
+  const [selected,select] = useState(overlay.selected ?? 0)
   const [error,setError] = useState('')
   const [hint,setHint] = useState('')
-  const [cursor,page] = useState(0)
+  const [cursor,page] = useState(overlay.cursor ?? 0)
   const [response,update] = useState<{key:string, result:SearchResult}>()
   const key = JSON.stringify([term,group,cursor])
   const result = response?.key === key ? response.result : undefined
+  const mentions = useMentions(app,overlay,input,text => change(text))
 
   useLayoutEffect(() => {
     dialog.current!.showModal()
@@ -68,7 +69,11 @@ export function SearchSpace({app,ask,message,children}:Props) {
     app.changed()
   }
   function change(text:string,filter = group) {
-    app.overlay = {query:text,group:filter}
+    if (text !== query) {
+      explain(false)
+      if (!jobs.some(pending)) agent.overlayJob = undefined
+    }
+    Object.assign(overlay,{query:text,group:filter})
     page(0)
     select(0)
     update(undefined)
@@ -82,8 +87,8 @@ export function SearchSpace({app,ask,message,children}:Props) {
     group:'Commands',icon:SquareTerminal,title:'Ask Codex',meta:term ? 'One-time request' : 'Type a request',
     run:() => {
       if (!term) { input.current?.focus(); return }
-      if (ask) ask(term)
-      else setHint('Codex is disconnected. Your local results are available below.')
+      if (agent.state.connected) agent.send(overlay)
+      else explain(true)
     }
   }]
   function command(title:string,icon:LucideIcon,action:string, args:object={}) {
@@ -106,7 +111,14 @@ export function SearchSpace({app,ask,message,children}:Props) {
   command('Change history',History,'history')
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
   command(app.files ? 'Hide Files' : 'Show Files',PanelLeft,'files',{show:!app.files})
-  command(app.chat ? 'Hide Chat' : 'Show Chat',MessageSquare,'chat',{show:!app.chat})
+  command(app.chat ? 'Hide Chat' : 'Open chat',MessageSquare,'chat',{show:!app.chat})
+  if (['All','Commands'].includes(group) && 'install instructions'.includes(fold(term))) {
+    choices.push({title:'Install instructions',meta:'Add missing instructions and skills to .space',icon:BookOpen,
+      group:'Commands',run:() => {
+        close()
+        app.run(async () => { await app.mutate('installInstructions',{}) })
+      }})
+  }
   for (const kind of ['note','chat']) {
     for (const hit of result?.items ?? []) {
       if (hit.kind !== kind) continue
@@ -114,9 +126,9 @@ export function SearchSpace({app,ask,message,children}:Props) {
       choices.push({group:chat?'Chats':'Notes',title:hit.title,icon:chat?MessageSquare:FileText,hit,
         meta: chat ? 'Message' : hit.path.split('/').slice(0,-1).join('/'),
         run:newTab => {
-          if (chat) {
-            if (message) message(hit)
-            else setHint('Open Chat to follow this message when conversations are connected.')
+          if (hit.kind === 'chat') {
+            const hits = result!.items.filter(h => h.kind === 'chat')
+            agent.match({overlay:{...overlay,cursor,selected:choices.findIndex(c => c.hit === hit)},hits,index:hits.indexOf(hit)})
           } else {
             close()
             app.run(async () => {
@@ -141,21 +153,35 @@ export function SearchSpace({app,ask,message,children}:Props) {
     <div className="query"><Search/>
       <input ref={input} role="combobox" aria-label="Search Space" placeholder="Ask Codex, search or run a command…"
         aria-expanded="true" aria-controls="choices" aria-activedescendant={'choice-'+position}
-        autoComplete="off" spellCheck={false} value={query} onChange={e => change(e.target.value)}
+        autoComplete="off" spellCheck={false} value={query} onChange={e => mentions.change(e.target)}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing) return
+          if (e.nativeEvent.isComposing || mentions.key(e)) return
           if (['ArrowDown','ArrowUp'].includes(e.key)) {
             e.preventDefault()
             select((position + choices.length + (e.key === 'ArrowDown' ? 1 : -1)) % choices.length)
           }
           if (e.key === 'Enter') {e.preventDefault(); choose(position,e.metaKey || e.ctrlKey)}
         }}/>
-      {query && <button className="square" aria-label="Clear search" title="Clear search" onClick={() => change('')}><X/></button>}
+      {query && <button className="square" aria-label="Clear search" title="Clear search" onClick={() => {
+        mentions.clear()
+        delete overlay.mentions
+        change('')
+      }}><X/></button>}
       <button onClick={close} aria-label="Close search" title="Close search"><kbd>Esc</kbd></button>
     </div>
     <div className="search-scopes">{groups.map(name =>
       <button key={name} aria-pressed={name === group} onClick={() => change(query,name)}>{name}</button>)}</div>
-    {children}
+    {mentions.list}
+    <Quotation app={app} prompt={overlay}/>
+    {(disclose || jobs.length > 0) && <section className="one-off" aria-label="Codex request">
+      {!agent.state.connected && (disclose ? <>
+        <Explanation/>
+        <button className="primary" disabled={!app.link.connected || agent.busy || !term}
+          onClick={() => agent.send(overlay)}>Connect and ask</button>
+      </> : <Connect app={app}/>)}
+      {jobs.map(job => <Progress key={job.id} app={app} job={job}/>)}
+    </section>}
+    <AgentError app={app}/>
     {(hint || error || !app.link.connected) && <div className="banner" role="status">{error || hint || 'Disconnected'}</div>}
     {result && <Coverage app={app} coverage={result.coverage}/>}
     <div id="choices" role="listbox" aria-label="Results" className="scroll">

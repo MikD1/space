@@ -155,6 +155,9 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   const [menu, setMenu] = useState<Menu>()
   const [target, setTarget] = useState<string>()
   const drag = useRef<{entry: Entry, opened: Set<string>, timer?: ReturnType<typeof setTimeout>} | null>(null)
+  useEffect(() => {
+    if (app.folder) document.querySelector('.tree-item[aria-current="true"]')?.scrollIntoView({block:'nearest'})
+  },[app.folder])
   const folders = new Map<string, Entry[]>()
   for (const item of entries) {
     const dir = parent(item.path)
@@ -237,12 +240,13 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
               <button className="tree-item" title={path} aria-disabled={!dir && !note && !saved}
                 onClick={e => {
                   if (dir) {
+                    app.folder = path
                     if (open) app.expanded.delete(path)
                     else app.expanded.add(path)
                     app.changed()
                   } else if (note || saved) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
                 }}
-                aria-current={app.page?.path === path ? 'page' : undefined}
+                aria-current={app.folder ? app.folder === path || undefined : app.page?.path === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>
                 {dir ? <>{open ? <ChevronDown/> : <ChevronRight/>}<FolderIcon/></> :
                   note ? <FileText/> : saved ? <PanelsTopLeft/> : image ? <FileImage/> : <File/>}

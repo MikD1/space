@@ -26,6 +26,7 @@ export class Link {
   private state = {revision: 0} as WindowState
 
   changed = () => {}
+  agent = () => {}
   reconcile: (snapshot: Snapshot) => Promise<void> = async () => {}
   command: (message: Command) => Promise<void> = async () => {}
 
@@ -56,6 +57,7 @@ export class Link {
           this.changed()
         }
         if (message.type === 'refresh') void this.refresh()
+        if (message.type === 'agent') this.agent()
         if (message.type === 'command') void this.handle(message, socket)
       }
     } catch {

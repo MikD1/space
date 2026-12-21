@@ -1,0 +1,216 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { windowTest } from './browser.ts'
+import type { Context, AgentRequest } from '../shared/agent.ts'
+import type { Turn } from '../server/driver.ts'
+import type { WindowState } from '../shared/api.ts'
+import { writeTranscript } from '../shared/search.ts'
+
+test('Chat sends only explicit context, remembers drafts and follows Markdown citations', async t => {
+  const calls:Context[] = []
+  let connected = 0
+  const {page,button,file,tab,put,service} = await windowTest(t,{
+    'Plan.md':'# Plan\n\nConsider the train.','Guide.md':'# Guide\n\n## Rail\n\nThe night train.',
+    'A/Kyoto.md':'First city','B/Kyoto.md':'Second city'
+  },{timezoneId:'Asia/Tokyo',permissions:['clipboard-read','clipboard-write']},{
+    async connect() { connected++ },
+    async run({delta,prompt,call}) {
+      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      const state = await call({action:'inspect',args:{}}) as WindowState
+      await call({action:'command',args:{action:'open',revision:state.revision,args:{path:'Guide.md',newTab:true}}})
+      delta('Take the [train](Guide.md#Rail) from [[B/Kyoto]].')
+    }
+  })
+  const chat = page.getByRole('complementary',{name:'Chat'})
+  const input = chat.getByRole('textbox',{name:'Message Codex'})
+  await file('Plan').click()
+  await page.getByText('Consider the train.').evaluate(el => {
+    window.getSelection()!.setBaseAndExtent(el.firstChild!,9,el.firstChild!,18)
+  })
+  await button('Chat').click()
+  await chat.getByText('the train',{exact:true}).waitFor()
+  await chat.getByText(/model receives/).waitFor()
+  assert.equal(connected,0)
+  await button('Connect Codex').click()
+  await button('Pin current note').click()
+  await button('Edit Markdown').click()
+  await input.fill('Visit @Ky')
+  await chat.getByRole('option',{name:'B/Kyoto'}).click()
+  assert.equal(await input.inputValue(),'Visit @B/Kyoto ')
+  await input.press('Enter')
+  await chat.getByRole('link',{name:'train'}).waitFor()
+  assert.equal(connected,1)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].quote?.text,'the train')
+  assert.equal(calls[0].timezone,'Asia/Tokyo')
+  assert.equal(calls[0].pin,'Plan.md')
+  assert.deepEqual(calls[0].mentions,['B/Kyoto.md'])
+  await tab('Guide').waitFor()
+  assert.equal(await tab('Plan').getAttribute('aria-selected'),'true')
+  await button('Read note').waitFor()
+  await chat.locator('summary').click()
+  await chat.getByText('the train',{exact:true}).waitFor()
+  await input.fill('Unsaved words')
+  await button('New chat').click()
+  assert.equal(await input.inputValue(),'')
+  await button('Chat history').click()
+  await chat.getByRole('button',{name:'Visit @B/Kyoto'}).click()
+  assert.equal(await input.inputValue(),'Unsaved words')
+  await chat.getByRole('link',{name:'train'}).click()
+  await page.waitForFunction(() => window.getSelection()?.toString() === 'Rail')
+  await chat.getByRole('button',{name:'Copy message link'}).last().click()
+  await chat.getByRole('button',{name:'Copied'}).waitFor()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  assert.match(link,/^\[Chat message\]\(space:chat\/[a-z\d-]+\/[a-z\d-]+\)$/)
+  put('Decision.md',link)
+  service.workspace.poll()
+  await page.reload()
+  await file('Decision').click()
+  await page.getByRole('link',{name:'Chat message'}).click()
+  await chat.locator('[aria-current=true]').getByRole('link',{name:'Kyoto'}).waitFor()
+  await chat.getByRole('button',{name:'Plan'}).click()
+  await page.getByRole('heading',{name:'Plan'}).waitFor()
+  assert.equal(calls.length,1)
+})
+
+test('Message search and Results work without connecting, even in a narrow window', async t => {
+  const {page,button} = await windowTest(t,{
+    '.space/chats/draft.md':writeTranscript({id:'draft',title:'Trip plan',messages:[
+      {role:'user',id:'one',text:'Consider Kyoto?'},{role:'assistant',id:'two',text:'Kyoto by train.'}
+    ]})
+  },{viewport:{width:375,height:660}},{
+    async connect() { throw Error('CLI missing. Install Codex.') },
+    async run() { assert.fail() }
+  })
+  await button('Search Space').click()
+  await button('Chats').click()
+  const search = page.getByRole('combobox',{name:'Search Space'})
+  await search.fill('ky')
+  const rows = page.getByRole('group',{name:'Chats'}).getByRole('option')
+  await rows.last().click()
+  const chat = page.getByRole('complementary',{name:'Chat'})
+  const match = chat.locator('mark')
+  await match.waitFor()
+  assert.equal(await match.innerText(),'Ky')
+  assert.equal(await chat.evaluate(el => el.scrollWidth <= el.clientWidth),true)
+  await button('Next match').click()
+  await chat.getByText('1 of 2').waitFor()
+  await button('Results').click()
+  await rows.nth(1).waitFor()
+  assert.equal(await search.inputValue(),'ky')
+  assert.equal(await rows.nth(1).getAttribute('aria-selected'),'true')
+  assert.equal(await button('Chats').getAttribute('aria-pressed'),'true')
+  await search.press('Escape')
+  await button('Connect Codex').click()
+  await chat.getByText('CLI missing. Install Codex.').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Chat').waitFor()
+})
+
+test('Connect and ask, clarify across reload, stream above local results and undo an overlay action', async t => {
+  let starts = 0
+  const gate = Promise.withResolvers<void>()
+  const {page,file,button,root,service} = await windowTest(t,{'Inbox.md':'Local train'}, {},{
+    async connect() { starts++ },
+    async run({delta,call}) {
+      delta('Checking…')
+      const answer = await call({action:'ask',args:{question:'Which train?'}})
+      await gate.promise
+      await call({action:'save',args:{path:'Ticket.md',text:String(answer),base:'absent'},op:'ticket'})
+      delta(' Ticket ready.')
+    }
+  })
+  t.after(() => gate.resolve())
+  const requests:AgentRequest[] = []
+  page.on('request',req => {
+    if (req.url().endsWith('/api') && req.postDataJSON().action === 'agent') requests.push(req.postDataJSON().args)
+  })
+  await file('Inbox').click()
+  await page.getByText('Local train').evaluate(el =>
+    window.getSelection()!.setBaseAndExtent(el.firstChild!,0,el.firstChild!,5))
+  await button('Search Space').click()
+  await button('Remove quotation').click()
+  const input = page.getByRole('combobox',{name:'Search Space'})
+  await input.fill('train')
+  await page.getByRole('option',{name:/Inbox/}).waitFor()
+  await input.press('Enter')
+  const overlay = page.getByRole('dialog',{name:'Search Space'})
+  await overlay.getByText(/model receives/).waitFor()
+  assert.equal(starts,0)
+  await button('Connect and ask').click()
+  await overlay.getByText('Checking…').waitFor()
+  await overlay.getByText('Which train?').waitFor()
+  await page.getByRole('option',{name:/Inbox/}).waitFor()
+  const send = requests.find(r => r.action === 'send')
+  assert.ok(send && !send.conversation && !send.context.quote)
+  await page.reload()
+  await button('Search Space').getByTitle('Needs your input').waitFor()
+  await button('Search Space').click()
+  await overlay.getByRole('textbox',{name:'Your answer'}).fill('Night train')
+  await button('Answer').click()
+  gate.resolve()
+  await overlay.getByText(/Ticket ready/).waitFor()
+  await button('Close search').click()
+  await file('Ticket').waitFor()
+  assert.equal(starts,1)
+  assert.equal(existsSync(join(root,'.space/chats')),false)
+  assert.deepEqual((await service.index.execute('search',{query:'Ticket',scope:'chats'})).items,[])
+  const receipt = page.locator('.receipt')
+  await receipt.getByText('+ Night train').waitFor()
+  await receipt.getByRole('button',{name:'Undo'}).click()
+  await button('Delete').click()
+  await file('Ticket').waitFor({state:'detached'})
+  await receipt.getByRole('button',{name:'Redo'}).click()
+  await file('Ticket').waitFor()
+})
+
+test('The original conversation shows a hidden assignment, confirmation and group undo across reload', async t => {
+  const gate = Promise.withResolvers<void>()
+  const {page,button,file,read} = await windowTest(t,{'Old.md':'Old'}, {},{
+    async connect() {},
+    async run({call,delta,signal}:Turn) {
+      await Promise.race([gate.promise,new Promise(resolve => signal.addEventListener('abort',resolve))])
+      for (const name of ['One','Two','Three']) await call({
+        action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
+      })
+      const {rev} = await call({action:'read',args:{path:'Old.md'}}) as {rev:string}
+      await call({action:'delete',op:'old',args:{path:'Old.md',base:rev}})
+      delta('Removed the old copy.')
+    }
+  })
+  const chat = page.getByRole('complementary',{name:'Chat'})
+  await button('Chat').click()
+  await button('Connect Codex').click()
+  await chat.getByRole('textbox').fill('Organize')
+  await button('Send').click()
+  await button('Stop Codex').waitFor()
+  await button('Hide Chat').click()
+  gate.resolve()
+  await button('Chat').getByTitle('Needs your input').waitFor()
+  await button('Open in Chat').click()
+  await chat.getByText('Delete Old.md?').waitFor()
+  assert.equal(read('Old.md'),'Old')
+  await button('Delete').click()
+  await chat.getByText('Removed the old copy.').waitFor()
+  await chat.getByText('4 changes').waitFor()
+  const card = chat.getByRole('region',{name:'Codex changes'})
+  await card.getByRole('button',{name:'Undo',exact:true}).last().click()
+  await button('Delete').click()
+  await button('Undo all').click()
+  for (const name of ['Three','Two']) {
+    await page.getByText('Delete '+name+'.md?').waitFor()
+    await button('Delete').click()
+  }
+  await button('Redo 3').waitFor()
+  await page.reload()
+  await button('Chat').click()
+  await button('Chat history').click()
+  await button('Organize').click()
+  await button('Redo 3').click()
+  await button('Delete').click()
+  await file('Old').waitFor({state:'detached'})
+  await file('Two').waitFor()
+  assert.equal(await file('One').count(),0)
+})
