@@ -1,0 +1,44 @@
+# Workspace and files
+
+A workspace is one folder you own. It can hold [Markdown notes](notes.md), attachments and [saved views](views.md) side by side. Each workspace has its own settings, conversations and [change history](history.md).
+
+## First launch
+
+[Start Space](../../README.md#run-locally) with an existing writable folder in the Linux VM. Check backups and ignore rules first. Space uses or initializes Git in that folder and automatically commits eligible changes, including edits it observes from other apps.
+
+Open the forwarded address in your browser. Choose **New note** to start writing or **Open note** if notes already exist. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
+
+To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries committed conversations and file versions but omits local tabs. Codex credentials stay outside the workspace.
+
+## File browser
+
+**Files** lists folders first, then files, alphabetically within each group. Create a note or folder at the root from the header. Use **+** beside a folder for a note inside it.
+
+- Open a row’s menu with **…**, right-click or `Shift+F10`. **New folder** on a folder creates a subfolder.
+- Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
+- Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
+- Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice with the workspace.
+
+The hidden `.space` folder holds settings, local tabs, conversations, assignment and change records, view code and [workspace instructions and skills](skills.md). Use **Show .space folder** in the footer or **Search Space** to see accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
+
+## Deletion and recovery
+
+Every deletion needs your confirmation, even for an empty folder or when using **Undo** or **Redo**. Check which links will break. For a folder, expand **Contents** to see the files behind the counts.
+
+Choose **Undo** in the notification or [change history](history.md) to restore an item and its contents. If the name is taken, Space reports a conflict and preserves the existing files. Committed versions remain in Git history.
+
+## Tabs and navigation
+
+Notes, saved views, note links and task sources open in the active tab. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a new tab. **+** beside the tabs opens a note picker.
+
+Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab leaves an empty document area and keeps the files.
+
+Space saves tab order and selection in `.space/tabs.md` outside change history. Reloading restores notes, saved views, **Tasks** and **Change history** with current data. Space skips missing files and temporary views. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
+
+## Interface guidelines
+
+Space uses English controls and preserves your content’s language. Inter ships locally for Latin and Cyrillic text. The navigation row shows **Back**, **Forward**, the path and actions for the active document.
+
+Drag a panel divider or focus it and use the arrow keys to resize. Double-click to reset. At widths up to 989 px, **Files** starts closed and opens over the document. **Chat** opens over it up to 770 px and fills the window up to 510 px. Press `Esc` to close an overlaid panel.
+
+[Space overview](README.md) · [Window controls for Codex](../architecture/tools.md#window-controls)

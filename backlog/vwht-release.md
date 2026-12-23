@@ -3,7 +3,7 @@ status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-21
 ---
-# Verify the complete first release and fix regressions
+# Verify the complete release and fix regressions
 
 ## Summary
 
@@ -40,7 +40,7 @@ All five packaged journeys passed on one Ubuntu 26.04 arm64 VM with Node 26.13.0
 
 ## Spec
 
-**Prerequisites** — [tqap](tqap-codex.md) and its prerequisites integrated. Review their Outcomes, known limitations and the [v1 scope](../docs/architecture/design.md#first-version-scope-and-constraints). Fix omissions and regressions within that scope here. Keep later ideas outside the release.
+**Prerequisites** — [tqap](tqap-codex.md) and its prerequisites integrated. Review their Outcomes, known limitations and the [product scope](../docs/architecture/design.md#scope-and-constraints). Fix omissions and regressions within that scope here. Keep later ideas outside the release.
 
 **Five required journeys**
 

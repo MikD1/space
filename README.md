@@ -2,7 +2,7 @@
 
 Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Your folder holds the files and their Git history. Notes, search, tasks, views and undo work offline while the local service is running.
 
-**Space v1 is implemented.** The [release report](backlog/vwht-release.md#outcome) covers the five user journeys, recovery tests and signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
+The [release report](backlog/vwht-release.md#outcome) covers the five user journeys, recovery tests and signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
 
 ## How Codex works in Space
 
@@ -40,7 +40,7 @@ The default suite uses disposable data and simulated model responses. Run `npm r
 
 ## Docs
 
-- [Product](docs/product/README.md) describes the interface and workflows. The [interactive prototype](docs/product/mockup.html) uses simulated data.
-- [Architecture](docs/architecture/README.md) explains the running system and links to the [v1 design](docs/architecture/design.md).
+- [Product overview](docs/product/README.md) links to the guides for each workflow. The [interactive prototype](docs/product/mockup.html) uses simulated data.
+- [Architecture](docs/architecture/README.md) explains the running system and links to the [technical design](docs/architecture/design.md).
 - [View SDK](sdk/README.md) explains how to build interactive views over your notes.
-- [Backlog](backlog/) holds task outcomes. Use `bk ls` for open work or `bk ls --all` for the full list.
+- [Backlog](backlog/) holds open tasks and outcomes. Use `bk ls` for open work or `bk ls --all` for the full list.

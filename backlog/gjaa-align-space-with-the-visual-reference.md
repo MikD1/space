@@ -3,25 +3,25 @@ status: done
 priority: p2
 created: 2026-12-22
 ---
-# Align Space with the v1 visual reference
+# Align Space with the visual reference
 
 ## Summary
 
-Bring the shared screens in Space back in line with the [prototype](../docs/product/mockup.html). The [visual audit](gjaa-align-space-with-the-v1-visual-reference/README.md) lists 37 differences across Files, tabs, notes, Tasks, search, Chat, history and dialogs, with measurements and 16 screenshot pairs.
+Bring the shared screens in Space back in line with the [prototype](../docs/product/mockup.html). The [visual audit](gjaa-align-space-with-the-visual-reference/README.md) lists 37 differences across Files, tabs, notes, Tasks, search, Chat, history and dialogs, with measurements and 16 screenshot pairs.
 
 Start with the invisible **Apply date** button on desktop and the missing offline Inter font. Then correct the icons, colors, spacing and layouts. At phone width, the two example tabs should fit and the active document should remain easy to identify.
 
 ## Decisions
 
-- Use the prototype for visual details and the [v1 scope](../docs/architecture/design.md#first-version-scope-and-constraints) for behavior. Keep the extra grouping, editing, search, review and recovery controls available.
+- Use the prototype for visual details and the [product scope](../docs/architecture/design.md#scope-and-constraints) for behavior. Keep the extra grouping, editing, search, review and recovery controls available.
 - Preserve the prototype as a reference. Exclude its outer frame, reset controls, workspace switcher and split panes.
 
 ## Outcome
 
-Reviewed all 37 findings. The [updated visual audit](gjaa-align-space-with-the-v1-visual-reference/README.md#verification-after-the-fixes) shows the original build, the updated app and the prototype for 16 states, plus short desktop and tablet captures. The [product brief](../docs/product/README.md) describes the panel sizes, local note picker, previews, task count and date filter.
+Reviewed all 37 findings. The [updated visual audit](gjaa-align-space-with-the-visual-reference/README.md#verification-after-the-fixes) shows the original build, the updated app and the prototype for 16 states, plus short desktop and tablet captures. The [workspace](../docs/product/workspace.md), [note](../docs/product/notes.md) and [task](../docs/product/tasks.md) guides cover panel sizes, the note picker, previews, task count and date filter.
 
 - The calendar action remains visible after the pointer leaves a task. The app and isolated custom views include Inter for Latin and Cyrillic. Files, tabs, notes, Tasks, search, Chat, history and dialogs follow the shared visual reference.
-- V1 retains its grouping filter, full deletion impact, date editing, connection disclosure, history and recovery actions. The plus opens the existing local note picker. Search and assignment entry points are unchanged.
+- Space retains its grouping filter, full deletion impact, date editing, connection disclosure, history and recovery actions. The plus opens the existing local note picker. Search and assignment entry points are unchanged.
 - `bk check && npm test && npm run build` passed, with 156 tests and no skips. Independent review identified four issues. The reviewer confirmed the fixes for panel focus, ambiguous paths, the tab shortcut and clipped search hits.
 - Checked Chromium on Linux using disposable workspaces, touch emulation and a simulated agent. No live model call, other browser or physical touch device was tested. No follow-up tasks were needed.
 
@@ -31,7 +31,7 @@ Reviewed all 37 findings. The [updated visual audit](gjaa-align-space-with-the-v
 
 ## Spec
 
-Use the [findings and reproduction steps](gjaa-align-space-with-the-v1-visual-reference/README.md) as the checklist. Compare the same content and states after fonts load. Resolve each visual difference or record the v1 requirement that warrants a remaining difference. Treat data-dependent labels, ordering and capabilities as context. Keep the [product brief](../docs/product/README.md) current if visible behavior changes.
+Use the [findings and reproduction steps](gjaa-align-space-with-the-visual-reference/README.md) as the checklist. Compare the same content and states after fonts load. Resolve each visual difference or record the product requirement that warrants a remaining difference. Treat data-dependent labels, ordering and capabilities as context. Keep the [product brief](../docs/product/README.md) current if visible behavior changes.
 
 - Verify that Apply date stays visible and operable by mouse, keyboard and touch in both a note and Tasks, including after the pointer leaves the row.
 - Verify offline rendering of Latin and Cyrillic text on a machine without Inter installed. Match type metrics, icon geometry, component colors, spacing, focus and hover states.

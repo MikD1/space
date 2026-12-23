@@ -1,6 +1,6 @@
 # How Codex uses Space
 
-Space v1 gives two private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
+Space gives two private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
 
 | Tool | What it can do | Example |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ For a targeted edit, `patch` takes the current file revision as `base` and one A
 
 - Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. If the reply to a direct edit such as `save` is lost, repeat the request with the same ID and arguments. Space rejects changed arguments for a committed ID.
 - Set `requested` to true only for explicit requests. Other edits initially show their diff.
-- [Background work](../product/README.md#long-running-assignments) can continue without a browser. Questions and deletions wait for you. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
+- [Background work](../product/codex.md#long-running-assignments) can continue without a browser. Questions and deletions wait for you. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
 
 ## Working through a folder
 

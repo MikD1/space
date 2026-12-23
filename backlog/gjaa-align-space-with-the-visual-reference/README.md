@@ -1,12 +1,12 @@
 # Space visual audit
 
-[Task gjaa](../gjaa-align-space-with-the-v1-visual-reference.md) · [Prototype](../../docs/product/mockup.html) · [How to repeat the comparison](#how-to-repeat-the-comparison)
+[Task gjaa](../gjaa-align-space-with-the-visual-reference.md) · [Prototype](../../docs/product/mockup.html) · [How to repeat the comparison](#how-to-repeat-the-comparison)
 
 ## Verification after the fixes
 
 The desktop checkmark stays visible after the pointer leaves the task. Chromium drew both Latin and Cyrillic glyphs with bundled Inter. The two example tabs and their close buttons fit together on a 390 px phone.
 
-| Audit items | Verified in Space | V1 details retained |
+| Audit items | Verified in Space | Product details retained |
 | --- | --- | --- |
 | 1–2 | The anchored 254 px picker has a blue 36 × 32 submit button. Mouse, keyboard and emulated touch worked in notes and Tasks. | Cancel and Escape dismiss the dialog. |
 | 3–10 | The nested label begins at x = 76. The Files footer is 51 px high. The path emphasizes the current title. Focus outlines and divider hover use the reference colors. | History and the `.space` switch stay available. The plus opens the local note picker. |
@@ -51,7 +51,7 @@ To reproduce, click **Today** in a note or the Tasks list and move the pointer i
 | 9. Path and arrows | One gray path including `.md`, weight 400. Arrow buttons 30 px, disabled color `#969eb0`. | Muted folder, spaced separator and dark current title at weight 510. Buttons 28 px, disabled color `#b7bec9`. |
 | 10. Interaction states | Default focus outline sits 2 px inside controls. Panel divider uses a translucent 7 px strip on hover. | Default outline sits 3 px outside with local exceptions. The 1 px divider turns `#657fdb` with a 1 px outline. |
 
-The arrow glyphs (17 px), mode glyph (18 px), default stroke (1.75), desktop toolbar (54 px), navigation row (40 px) and tree row (33 px) already agree. Keep the v1 History shortcut and access to `.space`. Review the trailing plus as a placement difference. Adding a new tab workflow would be a separate product decision.
+The arrow glyphs (17 px), mode glyph (18 px), default stroke (1.75), desktop toolbar (54 px), navigation row (40 px) and tree row (33 px) already agree. Keep the History shortcut and access to `.space`. Review the trailing plus as a placement difference. Adding a new tab workflow would be a separate product decision.
 
 <details>
 <summary>Compare screenshots · Trip to Kyoto in reading mode</summary>
@@ -68,7 +68,7 @@ The arrow glyphs (17 px), mode glyph (18 px), default stroke (1.75), desktop too
 | --- | --- | --- |
 | 11. New note field | Inset text input with a blue focus outline. | File icon, field, check and cancel in a single rounded control with a light focus ring. |
 | 12. Note menu | 13 px text, 30 px rows, radius 9. Mostly bare labels. Move opens another list. | 14 px text, 39 px rows, radius 12. Leading glyphs, shortcut hints, inline destinations and a divided danger action. |
-| 13. Folder icon picker | Six columns of 17 px glyphs with Use default at the top. | Five columns of 19 px glyphs, a folder title, a selected state and a separate default row below. Keep the larger v1 icon set. |
+| 13. Folder icon picker | Six columns of 17 px glyphs with Use default at the top. | Five columns of 19 px glyphs, a folder title, a selected state and a separate default row below. Keep the larger icon set in Space. |
 | 14. Save view | Width 400, radius 12, 19 px heading with 28 px top margin. Plain summary below the fields and text-only Save. | Width 406, radius 15, 21 px heading and 22 px top inset. Tinted summary above fields, close icon and filled blue action. |
 | 15. Delete note | Width 540, radius 12, 17 px generic heading, bullet list and red text button. | Width 406, radius 15, 20 px heading naming the target, file icons in a shaded list, white text on `#bc3d35`. |
 
@@ -122,7 +122,7 @@ See [Files](../../client/files.tsx), [window styles](../../client/style.css), [t
 | 21. Task rows | 35.6 px for “Choose a faucet”. Section follows inline in 13 px gray. A Today chip repeats on each row. Postpone uses a clock and appears on hover or focus. | 62.75 px with a 12.5 px section on a second line. Today shows a persistent calendar-arrow action at right. Row hover fills with `#eff2f8`. |
 | 22. Undo notification | White, content-sized, 14 px path label and blue action, 20 px from the bottom. | Dark `#262e40`, 390 px wide, 13 px white result and `#c3d3ff` action, 18 px from the bottom. |
 
-The regular reading paragraph already matches at 16 px, 1.6 line height and `#464c59`. Both desktop columns use a 940 px maximum, 28 px top inset and 7% sides. Retain due-date editing and all [v1 filters](../../docs/product/README.md#built-in-tasks-view) when aligning [Tasks](../../client/tasks.tsx).
+The regular reading paragraph already matches at 16 px, 1.6 line height and `#464c59`. Both desktop columns use a 940 px maximum, 28 px top inset and 7% sides. Retain due-date editing and all [task filters](../../docs/product/tasks.md#built-in-tasks-view) when aligning [Tasks](../../client/tasks.tsx).
 
 <details>
 <summary>Compare screenshots · Today in Projects</summary>
@@ -256,4 +256,4 @@ See [Chat](../../client/chat.css) and [history](../../client/history.css). Prese
 4. Open Trip to Kyoto. Search Notes for “Kyoto”. Add Kyoto notes under both Personal and Projects for [links](../../docs/product/mockup.html#links) and [mentions](../../docs/product/mockup.html#mention). Compare [selection](../../docs/product/mockup.html#selection), [connection](../../docs/product/mockup.html#chat), [pinned conversation](../../docs/product/mockup.html#brainstorm), [chat history](../../docs/product/mockup.html#history) and [three moves plus two edits](../../docs/product/mockup.html#changes) using local sample data.
 5. Wait for `document.fonts.ready`. Check rendered fonts with Chromium’s `CSS.getPlatformFontsForNode`, computed styles and element bounds. Repeat at 1280 × 720, 900 × 768 and 390 × 844. The screenshots show mouse input. Touch emulation separately checked the date control and Chat width.
 
-The base palette matches, including ink, muted text, dividers, blue and selection wash. The color differences above occur where components use them. Ignore varying filenames, result order, history timestamps and demo-only content. The [v1 scope](../../docs/architecture/design.md#first-version-scope-and-constraints) takes precedence. Other browsers, installed font combinations, physical touch devices and a live Codex session were outside this check.
+The base palette matches, including ink, muted text, dividers, blue and selection wash. The color differences above occur where components use them. Ignore varying filenames, result order, history timestamps and demo-only content. The [product scope](../../docs/architecture/design.md#scope-and-constraints) takes precedence. Other browsers, installed font combinations, physical touch devices and a live Codex session were outside this check.

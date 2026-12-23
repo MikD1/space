@@ -1,0 +1,37 @@
+# Write and link notes
+
+Create a note in [Files](workspace.md#file-browser) to start with a blank Markdown editor. Existing notes open in reading mode. Use **Edit Markdown** and **Read note** to switch modes. Tabs showing the same note share its text and keep their own positions.
+
+In reading mode, follow links, select a passage for [Codex](codex.md) or change [tasks](tasks.md) and due dates directly. Code examples and raw HTML stay inert.
+
+## Save and resolve conflicts
+
+Space saves after a short pause, when you leave the editor and when you close the Space tab. Use **Save**, `Ctrl+S` or `Cmd+S` to save immediately. **Saved** means the service has acknowledged the change.
+
+If the connection drops, **Unsaved** text lives in the open browser. Reconnect and save before reloading or closing the browser to avoid losing the draft.
+
+If the file changed on disk, choose **Compare**. Copy any text you need from both versions before choosing **Discard draft** or **Save draft over disk**. The second option is available only if the file still exists. See [change history](history.md) to inspect earlier saved versions.
+
+## Filenames and headings
+
+Space keeps the first level-one heading and filename in sync if they previously matched. For example, renaming `Apartment.md` in **Files** updates `# Apartment`. Editing that heading renames the file when you leave the line or save. Independent headings and code blocks stay unchanged.
+
+Names must be nonempty and unique in the folder, ignoring case. A leading dot and the characters `\ / : * ? " < > |` are invalid. The `.view.md` suffix is reserved for saved views.
+
+While you edit a matching heading, autosave keeps the accepted heading and saves other changes. If the proposed name is invalid or taken, `Enter` and `Tab` keep you on the line. Press `Esc` or leave the line to restore just the heading.
+
+## Internal note links
+
+Type `[[` and part of a name. Check the folder and text preview, use the arrows to select a suggestion and press `Enter`. Space inserts the full path from the workspace root without `.md`.
+
+For example, `[[Projects/Apartment]]` appears as “Apartment” and opens `Projects/Apartment.md`. A bare `[[Apartment]]` points only to `Apartment.md` at the root. If that file is missing, the link stays unresolved.
+
+When you move or rename a file or folder in Space, verified links, image paths, saved view sources, tabs and chat citations follow the move. Unresolved links and original quotations stay as written. One **Undo** reverses the move, any synchronized heading change and the link repairs together.
+
+## Attachments and images
+
+Paste or drop an image into the editor to save a separate file beside the note. Drag an image from **Files** to reuse it. Space inserts a relative reference such as `![Whiteboard](board.jpg)`. Reading mode displays local PNG, JPEG, GIF, WebP, AVIF and BMP images.
+
+Keep a PDF beside the note it supports. **Files** lists PDFs without opening them. Ask Codex to read text from the original and cite the filename and page. Scans may need separate text recognition. Undoing the note edit leaves the PDF intact for follow-up questions.
+
+[Space overview](README.md) · [Workspace and files](workspace.md)

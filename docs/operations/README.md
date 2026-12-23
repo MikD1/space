@@ -6,7 +6,7 @@
 |---|---|---|
 | Browser prototype | Available offline | Open [mockup.html](../product/mockup.html) directly. Use `Reset demo` to restore the example. |
 | Personal Linux VM | Local service | See [setup](../../README.md#run-locally). |
-| Hosted or production environment | Outside the first release | No remote deployment, CI pipeline or managed backups are configured. |
+| Hosted or production environment | Not configured | No remote deployment, CI pipeline or managed backups are configured. |
 
 ## Deploy and verify
 
@@ -16,7 +16,7 @@ Run only one service per workspace. Use a trusted folder dedicated to your notes
 
 ## Configuration and secrets
 
-The following constraints apply to the [first release](../architecture/design.md#first-version-scope-and-constraints).
+Space runs with [one workspace per instance](../architecture/design.md#one-workspace-per-instance).
 
 - Select one existing writable folder accessible inside the VM. For development, use a disposable directory separate from the source checkout. A mistyped path must fail at startup.
 - Forward the service port to host loopback only. The browser uses that address for both the UI and the API. Keep the raw workspace outside the static asset directory.
@@ -88,6 +88,6 @@ In the VM run `SPACE_HOST_CDP=http://127.0.0.1:19222 npm run test:release`. This
 
 ### Fresh VM transfer
 
-After building in both installations, use `SPACE_COPY_EXPORT=/tmp/space-transfer-v1 node --test test/release-copy.test.ts` to generate a test workspace and manifest in a new directory. Transfer that whole directory, including hidden files and Git objects, to another path on the fresh VM. Use only a trusted fixture from this run. The manifest checks file integrity and carries no proof of origin.
+After building in both installations, use `SPACE_COPY_EXPORT=/tmp/space-transfer node --test test/release-copy.test.ts` to generate a test workspace and manifest in a new directory. Transfer that whole directory, including hidden files and Git objects, to another path on the fresh VM. Use only a trusted fixture from this run. The manifest checks file integrity and carries no proof of origin.
 
-Run `SPACE_COPY_IMPORT=/tmp/relocated-space-v1 node --test test/release-copy.test.ts` there with the actual absolute path. This stages new temporary copies for the folder and clone checks. Set `SPACE_HOST_CDP` as above to include the host browser. Keep all transfer and CDP variables unset for routine tests.
+Run `SPACE_COPY_IMPORT=/tmp/relocated-space node --test test/release-copy.test.ts` there with the actual absolute path. This stages new temporary copies for the folder and clone checks. Set `SPACE_HOST_CDP` as above to include the host browser. Keep all transfer and CDP variables unset for routine tests.

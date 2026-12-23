@@ -28,8 +28,8 @@ Rules:
 - Artifacts language: English
 - Main branch: main
 - Test command: `bk check && npm test && npm run build` from the repository root.
-- The [product brief](docs/product/README.md) and [technical design](docs/architecture/design.md) define v1. Keep their agreed requirements intact. The [scope](docs/architecture/design.md#first-version-scope-and-constraints) takes precedence over exploratory prototype behavior. Keep the prototype as a reference. Use the actual paths here in place of the generic skill filenames above.
-- Space v1 is implemented. The [release report](backlog/vwht-release.md#outcome) records the verified scope. Use the normal `af-work` workflow for new tasks, including independent review and developer approval before merging.
+- Keep the [product overview](docs/product/README.md) short. Describe current behavior in the linked feature guides and future work in the backlog. Preserve the agreed requirements in the guides and [technical design](docs/architecture/design.md). The [scope](docs/architecture/design.md#scope-and-constraints) takes precedence over exploratory prototype behavior. Keep the prototype as a reference. Use the actual paths here in place of the generic skill filenames above.
+- The [release report](backlog/vwht-release.md#outcome) records the verified scope. Use the normal `af-work` workflow for new tasks, including independent review and developer approval before merging.
 - Keep the [agent tools](docs/architecture/tools.md) and [agent skills](docs/product/skills.md) guides aligned with the actions and guidance Space actually gives Codex. The agent-flow skills above are for repository work.
 - Use disposable workspaces and deterministic substitutes for external services. An authenticated model call requires permission. Report live checks separately and identify unverified results explicitly.
 <!-- agent-flow:end -->

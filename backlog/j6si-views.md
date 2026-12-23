@@ -33,7 +33,7 @@ Added temporary and portable custom views, independent settings and shared sourc
 - Follow the [shared code rules](../docs/architecture/design.md#shared-code-and-independent-settings). Resolve a stable implementation ID under `.space/views/`, version the API and keep portable settings in `*.view.md`. Track affected variants on code changes. Undo shared changes together while preserving later settings and code still in use.
 - Implement the [isolated runtime](../docs/architecture/design.md#view-runtime-and-space-api) with a per-instance channel, opaque sandbox origin, restrictive resource policy and host-mediated local assets, reads, referenced attachments and subscriptions. Keep service access, credentials, mutation authority and confirmation UI outside view code. Revoke channels, pending calls and subscriptions on close or replacement.
 - Publish state, selection, filter and named action schemas for standard and custom controls. Bind one specific action and arguments to trusted input or a current assignment invocation. Reject forged, repeated, stale or passive writes, including attempts to start an assignment. Return the committed outcome or an error. Reconcile all affected tabs after edits, external changes or undo.
-- Ship the [local SDK](../docs/architecture/design.md#optional-space-ui-sdk-and-codex-skills), reference, theme, icons, accessible basic and workspace controls, authoring and review skills and two runnable examples outside the user's folder. Include a shared-controls [task overview](../docs/product/README.md#custom-task-overview) and a custom bookshelf. Support rendering without SDK components or a build server.
+- Ship the [local SDK](../docs/architecture/design.md#optional-space-ui-sdk-and-codex-skills), reference, theme, icons, accessible basic and workspace controls, authoring and review skills and two runnable examples outside the user's folder. Include a shared-controls [task overview](../docs/product/tasks.md#custom-task-overview) and a custom bookshelf. Support rendering without SDK components or a build server.
 
 **Acceptance**
 
@@ -53,7 +53,7 @@ Added temporary and portable custom views, independent settings and shared sourc
 
 ## Log
 
-[Version-specific trust prompts](../docs/architecture/design.md#ideas-for-later-improvements) are deferred. The agreed first release runs shared code on open under the same isolation rules regardless of origin.
+Space runs shared code on open under the same isolation rules regardless of origin. See the [trust prompt evaluation](j5ds-evaluate-trust-prompts-for-custom-views.md).
 
 - Included the final search worker cleanup from asds in this review because it arrived after integration. The extra commit affects title deduplication and ignored paths. Rerun search regressions with this branch.
 - Give the active tab a fresh opaque document and keep published filters and selection on the navigation entry. This revokes inactive bindings. Views must publish any state they want restored. A deleted active variant retains its running frame and last source until closed.

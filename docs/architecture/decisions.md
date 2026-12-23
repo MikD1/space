@@ -1,6 +1,6 @@
 # Decisions
 
-These decisions come from the [agreed first-release design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
+These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
 ## 2026-12-21: Serve one local workspace per instance
 
