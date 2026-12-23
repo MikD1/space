@@ -24,14 +24,16 @@ export const agentRequest = z.discriminatedUnion('action',[
 ])
 export type AgentRequest = z.infer<typeof agentRequest>
 export type Context = z.infer<typeof context>
+export const messagePhase = z.enum(['commentary','partial_answer','final_answer'])
 export type ChatMessage = {
   id:string,role:'user'|'assistant',text:string,assignment?:string,quote?:Context['quote']
+  phase?:z.infer<typeof messagePhase>,question?:true,startsGroup?:true
 }
 export type Chat = {id:string,title:string,pin?:string,messages:ChatMessage[]}
 export type ChatHeader = Omit<Chat,'messages'> & {preview?:string}
 export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
-  progress:string,partial:string,time:string,changes:string[],unsolicited:string[],
+  progress:string,partial:string,stream?:ChatMessage[],time:string,changes:string[],unsolicited:string[],
   processed?:{path:string,rev:string}[]
   question?:string,questionId?:string,deletion?:{token:string,targets:Entry[],references:string[]}
 }

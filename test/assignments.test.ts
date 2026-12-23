@@ -52,6 +52,87 @@ const send = (id:string, conversation?:string):Extract<AgentRequest,{action:'sen
   action:'send', id, conversation, context:{timezone:'Asia/Tokyo'}, text:'Request ' + id
 })
 
+test('ordered message IDs survive completion, clarification and a second stream',async t => {
+  const {restart,connect,driver,action,chat,job} = await fixture(t)
+  const workspace = await restart()
+  await connect()
+  const {id,attempt} = (await action(send('guide','chat'))).jobs[0]
+  const [turn] = driver.turns
+  const first = {id:'provider-first',phase:'commentary'} as const
+  const second = {id:'provider-second'}
+  const question = {id:'provider-question',phase:'commentary'} as const
+  turn.delta('Looking ',first)
+  turn.delta('Choose ',second)
+  turn.delta('for travel notes.',first)
+  const initial = (await job(id)).stream!
+  assert.deepEqual(initial.map(m => [m.text,m.phase]),[
+    ['Looking for travel notes.','commentary'],['Choose ',undefined]
+  ])
+  turn.completed!('I found no rankings.',{...second,phase:'commentary'})
+  turn.delta('Which folder?',question)
+  const stream = (await job(id)).stream!
+  assert.deepEqual(stream.slice(0,2).map(m => m.id),initial.map(m => m.id))
+  assert.equal(stream[1].phase,'commentary')
+  assert.equal(stream[1].text,'I found no rankings.')
+  assert.doesNotMatch(workspace.store.localJob(id)!.toString(),/provider-/)
+  const answer = turn.call({action:'ask',args:{question:'Which folder?'}})
+  const waiting = await job(id)
+  assert.equal(waiting.stream,undefined)
+  assert.equal((await action()).chats[0].preview,'Which folder?')
+  const saved = (await chat()).messages.slice(1)
+  assert.deepEqual(saved.map(m => m.id),stream.map(m => m.id))
+  assert.equal(saved[2].question,true)
+  assert.equal(saved[2].phase,undefined)
+  await action({action:'answer',id,attempt,questionId:waiting.questionId!,text:'Trips'})
+  assert.equal(await answer,'Trips')
+  turn.completed!('Changed after the question.',question)
+  turn.delta('Saving.',{id:'provider-third',phase:'commentary'})
+  turn.delta('Guide ready.',{id:'provider-last',phase:'final_answer'})
+  const final = (await job(id)).stream!
+  assert.deepEqual(final.map(m => m.text),['Saving.','Guide ready.'])
+  turn.finish()
+  await setImmediate()
+  assert.equal((await job(id)).stream,undefined)
+  assert.equal((await action()).chats[0].preview,'Guide ready.')
+  await restart()
+  const reopened = (await chat()).messages.slice(1)
+  assert.deepEqual(reopened.slice(0,3),saved)
+  assert.equal(reopened[3].text,'Trips')
+  assert.deepEqual(reopened.slice(4),final)
+})
+
+test('late completions correct a paused draft in place and preserve intervening edits',async t => {
+  const {root,restart,connect,driver,action,chat,job} = await fixture(t)
+  const {store} = await restart()
+  await connect()
+  const {id,attempt} = (await action(send('late','chat'))).jobs[0]
+  const [turn] = driver.turns
+  const item = {id:'draft',phase:'commentary'} as const
+  const alternative = {id:'alternative',phase:'commentary'} as const
+  turn.delta('Draft.',item)
+  turn.delta('Original.',alternative)
+  const reply = turn.call({action:'ask',args:{question:'Which city?'}})
+  const waiting = await job(id)
+  const before = (await chat()).messages
+  turn.completed!('Kyoto is an option.',{id:item.id,phase:'partial_answer'})
+  const corrected = (await chat()).messages
+  assert.deepEqual(corrected.map(m => m.id),before.map(m => m.id))
+  assert.deepEqual(corrected[1],{...before[1],text:'Kyoto is an option.',phase:'partial_answer'})
+  assert.equal((await job(id)).question,waiting.question)
+  const path = join(root,'.space/chats/chat.md')
+  writeFileSync(path,readFileSync(path,'utf8').replace('Original.','Edited.'))
+  const head = store.git(['rev-parse','HEAD']).toString()
+  turn.completed!('Replacement.',alternative)
+  assert.equal(store.git(['rev-parse','HEAD']).toString(),head)
+  assert.equal((await chat()).messages[2].text,'Edited.')
+  await action({action:'answer',id,attempt,questionId:waiting.questionId!,text:'Kyoto'})
+  assert.equal(await reply,'Kyoto')
+  turn.finish()
+  await setImmediate()
+  assert.deepEqual((await chat()).messages.slice(1).map(m => m.text),
+    ['Kyoto is an option.','Edited.','Which city?','Kyoto'])
+})
+
 test('inbox clarifications, five receipts and group undo survive a new window and restart', async t => {
   const {root,action,restart,connect,driver,chat,job} = await fixture(t)
   mkdirSync(join(root,'Inbox'))
@@ -165,7 +246,7 @@ test('overlapping chats have independent attempts, Stop rejects late calls and p
   await pending
   assert.ok(first.signal.aborted)
   assert.ok(!second.signal.aborted)
-  assert.equal((await job('second')).partial,'Other chat continues')
+  assert.deepEqual((await job('second')).stream?.map(m => m.text),['Other chat continues'])
   assert.throws(() => workspace.execute('confirm',{token:preview!.token},undefined,{window:'original'}),/unavailable/)
   await action({action:'retry',id,attempt},'replacement')
   const fresh = await job(id)
@@ -175,6 +256,7 @@ test('overlapping chats have independent attempts, Stop rejects late calls and p
   await assert.rejects(first.call(deletion),/active/)
   first.delta('stale')
   assert.equal((await job(id)).partial,'')
+  assert.equal((await job(id)).stream,undefined)
   const retry = driver.turns[2]
   const denied = assert.rejects(retry.call(deletion),/declined/)
   await setImmediate()
@@ -201,7 +283,10 @@ test('lost tool reply and an interrupted stream recover from disk without reappl
   const edit = {action:'save',op:'record',args:{path,base,text:'Introduction\nSingle workspace.\n'}}
   const {change} = await turn.call(edit) as {change:Row}
   turn.progress('Reporting')
-  turn.delta('Partial report')
+  turn.delta('Reviewing the edit.',{id:'update',phase:'commentary'})
+  turn.delta('Partial report',{id:'answer',phase:'partial_answer'})
+  const pending = (await job('decision')).stream!
+  assert.deepEqual(pending.map(m => m.phase),['commentary','partial_answer'])
   // Copy during the run, before the service gets a chance to close cleanly.
   const snapshot = mkdtempSync(join(tmpdir(),'space-job-crash-'))
   cpSync(root,snapshot,{recursive:true})
@@ -211,6 +296,7 @@ test('lost tool reply and an interrupted stream recover from disk without reappl
   assert.equal(status,'interrupted')
   assert.deepEqual(changes,[change.id])
   assert.equal((await chat()).messages.at(-1)?.text,'Partial report')
+  assert.deepEqual((await chat()).messages.slice(1),pending)
   const retry = {action:'retry',id,attempt} as const
   await assert.rejects(action(retry),/Connect/)
   recovered.execute('undo',{id:change.id},'manual',{window:'new'})
@@ -353,7 +439,7 @@ for (const point of ['before-ref','after-ref']) {
         partial:'',progress:'Working',changes:[],unsolicited:[]}
     }
     files.save(entry,{}, {id:'request',role:'user',text:'Question',assignment:'finish'},'Test')
-    entry.job.partial = 'Answer'
+    entry.job.stream = [{id:'reply',role:'assistant',assignment:'finish',phase:'final_answer',text:'Answer'}]
     files.checkpoint(entry)
     crash = true
     assert.throws(() => files.save(entry,{status:'done'}),/crash/)
@@ -365,6 +451,7 @@ for (const point of ['before-ref','after-ref']) {
     assert.equal(recovered.history.completions().length,published ? 1 : 0)
     assert.equal(recovered.store.localJob('finish'),null)
     assert.deepEqual((await chat()).messages.map(m => m.text),['Question','Answer'])
+    assert.deepEqual((await chat()).messages.at(-1),entry.job.stream[0])
     assert.equal(recovered.store.git(['status','--porcelain']).toString(),'')
   })
 }

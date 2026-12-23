@@ -37,11 +37,11 @@ erDiagram
 | Saved view | A `*.view.md` heading and implementation ID with task filters or custom JSON settings and optional source and folder fields |
 | Implementation | `.space/views/<id>/` contains `api.md`, `index.html`, `styles.css` and `view.js`. A shared update records affected variant paths. Code stays in the files and Git |
 | Transcript | A Markdown file under `.space/chats/` with stable conversation metadata and a title |
-| Message | Stable ID, author and quoted Markdown body under a message heading. The [codec](../../shared/search.ts) separates searchable text from metadata |
+| Message | Stable ID, author and quoted Markdown body. The [codec](../../shared/search.ts) keeps the assignment, quotation, optional assistant phase, question flag and activity group boundary separate from searchable text |
 | Assignment | Tracked `.space/assignments/<id>.json` holds unfinished work and any chat context for retry. On success the final commit removes this file and stores the result in its `completion` field |
 | Completion | Assignment and attempt IDs, optional conversation ID, time, status, request digest, processed inputs and the IDs of changes and unsolicited edits |
 | Attempt | One fresh ID and revocable in-memory binding per run. Git preserves earlier assignment versions |
-| Partial output | Local `.space/pending/job-<id>.json` holds the stream between turn boundaries and the working context of an incomplete one-off request |
+| Partial output | Local `.space/pending/job-<id>.json` holds ordered Chat messages between turn boundaries or the text and working context of an incomplete one-off request |
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
 | Change | The `change` field in a commit’s `Space-Change` JSON trailer holds the change and operation IDs, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |

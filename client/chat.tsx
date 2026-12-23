@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, FileText, History, Link2, MessageSquareText, PanelRight,
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, FileText, History, Link2, LoaderCircle, MessageSquareText, PanelRight,
   Pin, Plus, Search, SquareTerminal, X } from 'lucide-react'
 import type { Chat, ChatMessage, Job } from '../shared/agent.ts'
 import { localDate } from '../shared/markdown.ts'
@@ -98,10 +98,51 @@ function Message({app,message,selected}:Props & {message:ChatMessage,selected:bo
   </article>
 }
 
-function Assignment({app,job,last}:Props & {job:Job,last?:ChatMessage}) {
+const commentary = (m:ChatMessage) => m.role === 'assistant' && m.phase === 'commentary' && !m.question
+
+// The transcript and the live snapshot can briefly include the same message
+// when Codex pauses or finishes. Keep the saved copy in its original place.
+function messageGroups(saved:ChatMessage[],stream:ChatMessage[] = []) {
+  const ids = new Set(saved.map(m => m.id))
+  const live = stream.filter(m => !ids.has(m.id))
+  const groups:ChatMessage[][] = []
+  for (const message of [...saved,...live]) {
+    const previous = groups.at(-1)
+    if (previous && !message.startsGroup && commentary(message) && commentary(previous[0]) &&
+        message.assignment === previous[0].assignment)
+      previous.push(message)
+    else groups.push([message])
+  }
+  return groups
+}
+
+function Activity({app,updates,progress,answer}:Props & {updates:ChatMessage[],progress?:string,answer:boolean}) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  const live = !!progress
+  useLayoutEffect(() => {
+    if (!live) ref.current!.open = false
+  },[live])
+  return <>
+    <details className="activity" ref={ref}>
+      <summary>{live
+        ? <><LoaderCircle/><span role="status">{progress}</span><ChevronRight/></>
+        : <><ChevronRight/>Activity · {updates.length} {updates.length === 1 ? 'update' : 'updates'}</>}
+      </summary>
+      <div className="activity-items">
+        {updates.map(message => <Message key={message.id} app={app} message={message}
+          selected={app.agent.target?.message === message.id}/>)}
+      </div>
+    </details>
+    {live && <p className="activity-preview">{updates.at(-1)!.text}</p>}
+    {answer && <h2 className="answer-heading">Answer</h2>}
+  </>
+}
+
+function Assignment({app,job,last,statusShown}:Props & {job:Job,last?:ChatMessage,statusShown?:boolean}) {
   const rows = app.data.history.filter(r => r.assignment === job.id)
   return <div data-assignment={job.id}>
-    <Progress app={app} job={job} questionShown={last?.role === 'assistant' && last.text === job.question}/>
+    <Progress app={app} job={job} statusShown={statusShown}
+      questionShown={last?.role === 'assistant' && !commentary(last) && last.text === job.question}/>
     <Card app={app} job={job} rows={rows}/>
   </div>
 }
@@ -109,19 +150,24 @@ function Assignment({app,job,last}:Props & {job:Job,last?:ChatMessage}) {
 function Transcript({app}:Props) {
   const {agent} = app
   const {id,draft,target,current} = agent
-  const [chat,set] = useState<Chat>()
+  const [snapshot,set] = useState<{chat?:Chat,stream?:ChatMessage[]}>({})
+  const {chat} = snapshot
   const [error,fail] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const revealed = useRef<Agent['target']>(undefined)
   const jobs = agent.chats.filter(j => j.conversation === id)
-  const messages = chat?.messages ?? []
-  const last = new Map(messages.map(m => [m.assignment,m.id]))
+  const stream = jobs.find(j => j.stream)?.stream
+  const groups = messageGroups(chat?.messages ?? [],stream ?? snapshot.stream)
+  const last = new Map(groups.map(group => [group[0].assignment,group]))
   const assignments = new Map(jobs.map(j => [j.id,j]))
   useEffect(() => {
     if (!current || !app.link.connected) return
+    // Keep the last visible text when the job clears its stream until the
+    // saved transcript arrives, including across a pause for input.
+    if (stream) set(previous => ({chat:previous.chat,stream}))
     let live = true
     void agent.transcript(id).then(chat => {
-      if (live) { set(chat); fail('') }
+      if (live) { set({chat,stream}); fail('') }
     }).catch(e => { if (live) fail(e.message) })
     return () => { live = false }
   },[id,agent.state,app.link.connected])
@@ -134,6 +180,8 @@ function Transcript({app}:Props) {
           target.assignment && el.dataset.assignment === target.assignment)
       if (match) {
         revealed.current = target
+        const activity = match.closest<HTMLDetailsElement>('details.activity')
+        if (activity) activity.open = true
         const destination = match.querySelector('mark') ?? match
         destination.scrollIntoView({block:'center'})
         draft.scroll = area.scrollTop
@@ -143,6 +191,24 @@ function Transcript({app}:Props) {
     if (draft.scroll === undefined) area.scrollTop = area.scrollHeight
     else if (!revealed.current) area.scrollTop = draft.scroll
   },[chat,target,agent.state])
+  // Keep the assignment as a keyed sibling so appending a message preserves
+  // the focused answer field and the user's expanded change card.
+  const rows:ReactNode[] = []
+  groups.forEach((group,i) => {
+    const message = group[0], next = groups[i+1]?.[0]
+    const job = message.assignment && last.get(message.assignment) === group && assignments.get(message.assignment)
+    const live = !!job && job.status === 'running' && commentary(message) && job.stream?.at(-1)?.id === group.at(-1)!.id
+    if (commentary(message)) {
+      const answer = next?.role === 'assistant' && !next.question && !next.startsGroup &&
+        !commentary(next) && next.assignment === message.assignment
+      rows.push(<Activity key={message.id} app={app} updates={group} answer={answer}
+        progress={live ? job.progress || 'Working' : undefined}/>)
+    } else rows.push(<Message key={message.id} app={app} message={message} selected={target?.message === message.id}/>)
+    if (job) rows.push(<Assignment key={'job:'+job.id} app={app} job={job} last={group.at(-1)} statusShown={live}/>)
+  })
+  for (const job of jobs) {
+    if (!last.has(job.id)) rows.push(<Assignment key={'job:'+job.id} app={app} job={job}/>)
+  }
   return <div className="transcript scroll" ref={ref} onScroll={e => {
     const area = e.currentTarget
     draft.scroll = area.scrollTop + area.clientHeight >= area.scrollHeight - 4 ? undefined : area.scrollTop
@@ -150,20 +216,13 @@ function Transcript({app}:Props) {
     {error && <p role="alert">{error}</p>}
     {!current && target?.message && <p role="alert">Conversation unavailable.</p>}
     {current && !chat && !error && <p>Loading conversation…</p>}
-    {chat && target?.message && !messages.some(m => m.id === target.message) &&
+    {chat && target?.message && !groups.some(group => group.some(m => m.id === target.message)) &&
       <p role="alert">Message unavailable.</p>}
     {!current && !target?.message && <section className="intro">
       <h2>Start a conversation</h2>
       <p>Ask about your notes, organize a folder or capture a decision. Type @ to mention a note.</p>
     </section>}
-    {messages.map(message => {
-      const job = message.assignment && last.get(message.assignment) === message.id && assignments.get(message.assignment)
-      return <Fragment key={message.id}>
-        <Message app={app} message={message} selected={target?.message === message.id}/>
-        {job && <Assignment app={app} job={job} last={message}/>}
-      </Fragment>
-    })}
-    {jobs.filter(j => !last.has(j.id)).map(job => <Assignment key={job.id} app={app} job={job}/>)}
+    {rows}
   </div>
 }
 

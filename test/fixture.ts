@@ -5,6 +5,7 @@ import { Codex } from '../server/codex.ts'
 import type { AgentCall, Driver, Turn } from '../server/driver.ts'
 
 export type Step = {delta:string} | {wait:number} | {failure:string} |
+  {notify:string,params:Record<string,unknown>} |
   ((AgentCall | {script:string}) & {expect?:string,reply?:boolean})
 export const executable = fileURLToPath(new URL('./fixture-codex.mjs',import.meta.url))
 

@@ -20,9 +20,9 @@ The [completed request](mockup.html#done) keeps its updates, answer and changes 
 
 ## Keeping important messages visible
 
-- Activity contains progress comments that Codex shared with the user. Keep answer text and messages with an unknown purpose visible. Leave older conversations readable as saved.
+- Activity contains progress comments that Codex shared with the user. Keep answer text and messages with an unknown purpose visible.
 - Keep [questions](mockup.html#ask), user replies and confirmation requests outside activity. Group updates on either side of an exchange separately to preserve the order of the conversation. The sketch uses sample choices to demonstrate a reply.
 - On [interruption](mockup.html#stop), show the interruption, any partial answer, **Retry** and any completed changes. A progress update alone cannot stand in for an answer.
 - Opening a search match or message link inside activity reveals the target. Routine conversation previews should favor the answer.
 
-This draft covers the Chat panel. The [one-off search overlay](../../docs/product/search.md), editing permissions and undo rules stay as they are.
+This task covers the Chat panel. The [one-off search overlay](../../docs/product/search.md), editing permissions and undo rules stay as they are.

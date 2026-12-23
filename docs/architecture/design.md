@@ -532,7 +532,10 @@ This decision covers a personal installation in a local VM. Before offering a ho
 ### Messages and tools
 
 - On send, capture the active view, current filters, note references, explicit mentions and any attached quotation. Keep the original quote with the chat message. A pinned destination for decisions stays fixed as the user browses. Codex [retrieves additional context](#how-codex-finds-relevant-material) through the same workspace API.
-- Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Map streamed message text and tool progress to the Space UI. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
+- Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
+- For Chat, collect each `agentMessage` by item ID within the attempt. Apply deltas to that message and reconcile the completed text and phase once. Keep the same Space message ID from the local checkpoint through publication. Tool progress updates the status. Private reasoning and raw tool exchanges stay out of the transcript.
+- If an input request publishes a draft before its completed item arrives, update only the matching, unchanged draft. A clarification question stays visible even when the agent echoed its text in an update.
+- [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group after a confirmation or retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually.
 - Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
 - Each attempt includes the current [instructions and skills](../product/skills.md). Codex chooses the relevant guidance. The service enforces permissions independently.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, File, FileText, FolderClosed, MessageSquareText, Square, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, File, FileText, FolderClosed, LoaderCircle, MessageSquareText, Square, Undo2, X } from 'lucide-react'
 import type { Job } from '../shared/agent.ts'
 import type { Entry, Row } from '../shared/model.ts'
 import { pending } from './agent.ts'
@@ -49,7 +49,9 @@ export function DeletionPreview({targets,references}:{targets:Entry[],references
   </>
 }
 
-export function Progress({app,job,questionShown=false}:Props & {job:Job,questionShown?:boolean}) {
+export function Progress({app,job,questionShown=false,statusShown=false}:Props & {
+  job:Job,questionShown?:boolean,statusShown?:boolean
+}) {
   const {id,attempt,question,questionId,deletion,status,partial} = job
   const agent = app.agent
   const text = questionId && agent.answers.get(questionId) || ''
@@ -59,7 +61,10 @@ export function Progress({app,job,questionShown=false}:Props & {job:Job,question
   return <div className="progress">
     {partial && <Markdown text={partial} app={app}/>}
     {status !== 'done' && <>
-      <div role="status">{job.progress || status}</div>
+      {!statusShown && <div role="status">
+        {job.conversation && status === 'running' && <LoaderCircle/>}
+        {job.progress || status}
+      </div>}
       {status === 'waiting' && question && questionId && <form key={questionId} onSubmit={e => {
         e.preventDefault()
         if (text.trim()) void agent.run(async () => {

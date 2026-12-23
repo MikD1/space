@@ -4,6 +4,8 @@ A skill is a Markdown guide for a particular kind of work in your workspace. Ask
 
 For every new request or retry, Space sends Codex the current [base instructions](../../guidance/instructions.md) and the full text of every workspace skill. Keep secrets out of these files. The base instructions cover language, context, pinned notes and how to make edits. Codex chooses which skills fit your request.
 
+In [Chat](codex.md#follow-a-reply), Space also asks Codex to include links to saved work and important limitations in the answer so you can read it with the progress updates folded.
+
 ## What ships with Space
 
 | Skill | What it guides Codex to do | Example request |

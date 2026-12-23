@@ -2,14 +2,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { AgentRequest, AgentState, Chat, ChatMessage, Job } from '../shared/agent.ts'
 import type { Row } from '../shared/model.ts'
 import type { Hooks } from './hooks.ts'
-import type { AgentCall } from './driver.ts'
+import type { AgentCall, AgentItem } from './driver.ts'
 import { AssignmentFiles, type Assignment } from './assignment-files.ts'
 
 type Send = Extract<AgentRequest,{action:'send'}>
 type Response = Extract<AgentRequest,{action:'approve'|'answer'}>
 type Run = {
   entry:Assignment, window:string, controller:AbortController, revoke:()=>void,
-  pending?:PromiseWithResolvers<string|boolean>, timer?:NodeJS.Timeout
+  pending?:PromiseWithResolvers<string|boolean>, timer?:NodeJS.Timeout,
+  items:Map<string|undefined,ChatMessage>, startsGroup:boolean
 }
 const interrupted = 'Interrupted. Review the completed work before retrying.'
 const stale = 'This assignment attempt is no longer active.'
@@ -111,8 +112,7 @@ export class Assignments {
             throw Error('Only stopped, failed or interrupted assignments can be retried.')
           if (!entry.context || !(entry.job.conversation || entry.overlay?.length))
             throw Error('The original request is unavailable. Send a new request.')
-          const partial = entry.job.conversation ? entry.job.partial : ''
-          this.start(window,{...entry,job:{...entry.job,attempt:randomUUID(),partial}})
+          this.start(window,{...entry,job:{...entry.job,attempt:randomUUID(),partial:''}})
           break
         }
         const run = this.active.get(request.id)
@@ -150,7 +150,8 @@ export class Assignments {
     this.files.save(entry,{status:'running',progress:'Working'},first,title)
     this.entries.set(job.id,entry)
     const run:Run = {
-      entry,window,controller:new AbortController(),revoke:this.hooks.activate(job.id,job.attempt,window)
+      entry,window,items:new Map(),startsGroup:!first,
+      controller:new AbortController(),revoke:this.hooks.activate(job.id,job.attempt,window)
     }
     this.active.set(job.id,run)
     this.hooks.notify()
@@ -170,7 +171,7 @@ export class Assignments {
     }))
     return [
       this.hooks.instructions(),
-      chat ? 'Use the conversation for context. Work on this assignment only.' :
+      chat ? 'Use the conversation for context. Work on this assignment only. Space folds progress updates. Include links to saved work and important limitations in your answer.' :
         'This is a one-off overlay request. Keep the answer brief.',
       retry ? 'Resume the interrupted step. Check current revisions and completed operations before writing. Never repeat a completed operation, even if subsequently undone or kept.' : '',
       JSON.stringify({
@@ -188,8 +189,14 @@ export class Assignments {
       await this.hooks.driver.run({
         root:this.hooks.workspace.store.root,prompt:this.prompt(run.entry,changes,retry),
         signal:run.controller.signal,
-        delta:text => this.stream(run,text),
-        progress:progress => this.stream(run,'',progress),
+        delta:(text,item) => this.stream(run,text,item),
+        completed:run.entry.job.conversation ? (text,item) => this.stream(run,text,item,true) : undefined,
+        progress:(progress,phase) => {
+          if (!this.live(run) || run.pending) return
+          const {job} = run.entry
+          job.progress = job.conversation && phase === 'commentary' ? 'Working' : progress
+          this.schedule(run)
+        },
         call:request => this.invoke(run,request)
       })
       if (run.pending) throw Error('Codex ended while waiting for input.')
@@ -204,14 +211,53 @@ export class Assignments {
     }
   }
 
-  private stream(run:Run, text:string, progress?:string) {
+  private stream(run:Run, text:string, item?:AgentItem, completed=false) {
     if (!this.live(run)) return
     const {job} = run.entry
-    const first = text && !job.partial
-    job.partial += text
-    if (progress && !run.pending) job.progress = progress
-    // Save the first delta immediately. Coalesce bursts while streaming.
-    if (run.timer && !first) return
+    if (!job.conversation) {
+      const first = !job.partial
+      job.partial += text
+      this.schedule(run,first)
+      return
+    }
+
+    // Keep provider IDs private to the attempt. The public ID stays the same
+    // from the first chunk through the checkpoint and the saved transcript.
+    const current = run.items.get(item?.id)
+    if (completed) {
+      if (!current) return
+      run.items.delete(item?.id)
+      const phase = item?.phase ?? current.phase
+      if (!job.stream?.includes(current)) {
+        if (this.files.reconcile(job.conversation,current,text,phase)) this.hooks.notify()
+        return
+      }
+      if (!run.pending && job.stream.at(-1) === current && phase === 'commentary' && phase !== current.phase)
+        job.progress = 'Working'
+      current.text = text
+      if (phase) current.phase = phase
+      if (!text) job.stream = job.stream.filter(m => m !== current)
+    } else if (current) {
+      if (!job.stream?.includes(current)) return
+      current.text += text
+      if (item?.phase) current.phase = item.phase
+    } else {
+      if (!text) return
+      if (item) run.items.delete(undefined)
+      const output = message(job.id,'assistant',text)
+      if (run.startsGroup) output.startsGroup = true
+      run.startsGroup = false
+      if (item?.phase) output.phase = item.phase
+      run.items.set(item?.id,output)
+      job.stream ??= []
+      job.stream.push(output)
+    }
+    this.schedule(run,!current || completed)
+  }
+
+  private schedule(run:Run, immediate=false) {
+    // Checkpoint item boundaries immediately. Coalesce bursts of deltas.
+    if (run.timer && !immediate) return
     clearTimeout(run.timer)
     this.checkpoint(run)
     run.timer = setTimeout(() => {
@@ -261,7 +307,8 @@ export class Assignments {
     const {job} = run.entry
     this.refresh(job)
     this.files.save(run.entry,{...fields,questionId:fields.question ? randomUUID() : undefined,status:'waiting',progress:'Waiting for input'},
-      fields.question ? message(job.id,'assistant',fields.question) : undefined)
+      fields.question ? {...message(job.id,'assistant',fields.question),question:true} : undefined)
+    run.items.delete(undefined)
     run.pending = Promise.withResolvers<string|boolean>()
     this.checkpoint(run)
     return run.pending.promise
@@ -275,6 +322,8 @@ export class Assignments {
       throw Error('The pending request changed.')
     this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined,deletion:undefined},
       request.action === 'answer' ? message(job.id,'user',request.text) : undefined)
+    run.items.delete(undefined)
+    if (request.action === 'approve') run.startsGroup = true
     run.pending = undefined
     pending.resolve(request.action === 'answer' ? request.text : request.allow)
     this.hooks.notify()

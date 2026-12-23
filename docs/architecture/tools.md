@@ -30,7 +30,7 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Bulk work and document extraction | `enumerate`, `processed`, `document`, `batch` |
 | Live window | `inspect`, `command`, `invokeView` |
 
-Search and task queries report `coverage` and return `next` when more results are available. For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`.
+Search and task queries report `coverage` and return `next` when more results are available. For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
 
 ## Window controls
 

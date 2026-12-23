@@ -1,13 +1,45 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { start } from '../server/http.ts'
 import { rev } from '../server/store.ts'
 import type { AgentState } from '../shared/agent.ts'
 import { fixture } from './fixture.ts'
 import { windowTest } from './browser.ts'
+import { helpers } from './control.ts'
+
+test('App Server messages retain boundaries and phases from the stream through publication',async t => {
+  const root = mkdtempSync(join(tmpdir(),'space-messages-'))
+  const delta = (itemId:string,delta:string) => ({notify:'item/agentMessage/delta',params:{itemId,delta}})
+  const item = (event:'started'|'completed',id:string,text:string,phase?:string) =>
+    ({notify:'item/'+event,params:{item:{type:'agentMessage',id,text,phase}}})
+  const driver = fixture([
+    item('started','first','','commentary'),
+    delta('first','Checking '),delta('first','Trips.'),
+    item('completed','first','Checking Trips.','commentary'),
+    {notify:'item/completed',params:{item:{id:'internal',type:'reasoning',summary:['PRIVATE']}}},
+    item('started','second',''),delta('second','Draft'),
+    item('completed','second','Ranking unavailable.','commentary'),
+    item('completed','third','Ten cities.','partial_answer'),
+    item('completed','fourth','Unclassified text.'),
+    item('started','last','','final_answer'),delta('last','Guide '),delta('last','saved.'),
+    item('completed','last','Guide saved.','final_answer')
+  ])
+  const app = await start(root,0,driver)
+  t.after(async () => {await app.close(); rmSync(root,{recursive:true,force:true})})
+  const {send,job,chat,agent} = helpers(app,()=>'session')
+  await send('trip','cities')
+  await t.waitFor(async () => assert.equal((await job('trip')).status,'done'))
+  const {messages} = await chat('cities')
+  assert.deepEqual(messages.slice(1).map(m => [m.phase,m.text]),[
+    ['commentary','Checking Trips.'],['commentary','Ranking unavailable.'],
+    ['partial_answer','Ten cities.'],[undefined,'Unclassified text.'],['final_answer','Guide saved.']
+  ])
+  assert.equal((await agent({action:'status'})).chats[0].preview,'Guide saved.')
+})
 
 test('two entry points reach the isolated App Server fixture and private MCP, only Chat persists messages',async t => {
   const hidden = 'This question stays outside chat'

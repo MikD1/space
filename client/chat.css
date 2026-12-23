@@ -93,8 +93,27 @@
 :is(.progress,.message) .unresolved { color:var(--subtle); border-bottom:1px dotted }
 :is(.progress,.message) table { display:block; max-width:100%; overflow:auto }
 :is(.progress,.message) code { background:#e8ebf3; font-size:13px; padding:1px 3px; border-radius:4px }
+.activity, .activity-preview { color:#535f75; font-size:13px; margin:0 0 12px }
+.activity > summary { cursor:pointer; display:flex; align-items:center; gap:7px; color:var(--subtle);
+  min-height:30px; width:fit-content; margin-left:-3px; font-weight:520 }
+.activity > summary::-webkit-details-marker { display:none }
+.activity > summary:hover, .activity > summary:has([role=status]) { color:var(--blue) }
+.activity[open] > summary .lucide-chevron-right { transform:rotate(90deg) }
+.activity > summary svg, .chat .progress [role=status] svg { width:16px; height:16px }
+.activity-items, .activity-preview { border-left:2px solid #dae1f3; padding-left:13px; margin-left:5px }
+.activity-items { margin-top:6px; display:flow-root }
+.activity-preview { margin-top:-5px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.activity[open] + .activity-preview, .activity:not([open]) + .answer-heading { display:none }
+.answer-heading { display:flex; align-items:center; gap:12px; color:#303b59; font-size:13px; letter-spacing:0;
+  font-weight:620; margin:0 0 8px }
+.answer-heading::after { content:''; flex:auto; height:1px; background:#dce1ec }
 .progress:empty { display:none }
 .progress [role=status] { font-size:13px; margin-top:5px; color:var(--subtle); font-weight:550 }
+.chat .progress [role=status]:has(svg) { display:flex; align-items:center; gap:7px; font-weight:520; color:var(--blue) }
+@keyframes chat-progress { to { transform:rotate(1turn) } }
+@media (prefers-reduced-motion:no-preference) {
+  .chat .lucide-loader-circle { animation:chat-progress 2.2s linear infinite }
+}
 .progress .action { padding-left:0 }
 .progress .action svg { width:12px }
 .progress input { width:100%; background:white; border:1px solid #d5daea; border-radius:6px; margin:5px 0; padding:6px }

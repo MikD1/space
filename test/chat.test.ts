@@ -176,8 +176,10 @@ test('The original conversation shows a hidden assignment, confirmation and grou
         action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
       })
       const {rev} = await call({action:'read',args:{path:'Old.md'}}) as {rev:string}
+      delta('Checking the old copy.',{id:'check',phase:'commentary'})
       await call({action:'delete',op:'old',args:{path:'Old.md',base:rev}})
-      delta('Removed the old copy.')
+      delta('Checking the remaining notes.',{id:'verify',phase:'commentary'})
+      delta('Removed the old copy.',{id:'summary',phase:'final_answer'})
     }
   })
   const chat = page.getByRole('complementary',{name:'Chat'})
@@ -194,6 +196,7 @@ test('The original conversation shows a hidden assignment, confirmation and grou
   assert.equal(read('Old.md'),'Old')
   await button('Delete').click()
   await chat.getByText('Removed the old copy.').waitFor()
+  await chat.getByText('Activity · 1 update',{exact:true}).nth(1).waitFor()
   await chat.getByText('4 changes').waitFor()
   const card = chat.getByRole('region',{name:'Codex changes'})
   await card.getByRole('button',{name:'Undo',exact:true}).last().click()
@@ -208,6 +211,7 @@ test('The original conversation shows a hidden assignment, confirmation and grou
   await button('Chat').click()
   await button('Chat history').click()
   await button('Organize').click()
+  await chat.getByText('Activity · 1 update',{exact:true}).nth(1).waitFor()
   await button('Redo 3').click()
   await button('Delete').click()
   await file('Old').waitFor({state:'detached'})

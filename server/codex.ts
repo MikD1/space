@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
-import type { Driver, Turn } from './driver.ts'
+import { messagePhase } from '../shared/agent.ts'
+import type { AgentItem, Driver, Turn } from './driver.ts'
 import { appServer, Disconnected, isolation, login, type Options } from './codex-sandbox.ts'
 import { privateTools } from './mcp.ts'
 
@@ -45,7 +46,7 @@ export class Codex implements Driver {
       let timedOut = false
       let threadId:string|undefined, turnId:string|undefined
       let phase = '', id = 0
-      const seen = new Set<string>()
+      const items = new Map<string,{phase?:AgentItem['phase'],streamed?:boolean,done?:boolean}>()
       function send(message:object) {
         if (child.stdin.writable) child.stdin.write(JSON.stringify(message)+'\n')
       }
@@ -129,22 +130,38 @@ export class Codex implements Driver {
             throw new Disconnected(incompatible)
           if (!turnId || (params.turnId ?? params.turn?.id) !== turnId) continue
           switch (method) {
-            case 'item/agentMessage/delta':
-              if (typeof params.delta === 'string' && params.delta) {
+            case 'item/agentMessage/delta': {
+              const {itemId,delta} = params
+              const prior = items.get(itemId)
+              if (!prior?.done && typeof itemId === 'string' && typeof delta === 'string' && delta) {
                 turn.observed?.('stream')
-                seen.add(params.itemId)
-                turn.delta(params.delta)
+                if (!prior?.streamed) items.set(itemId,{phase:prior?.phase,streamed:true})
+                turn.delta(delta,{id:itemId,phase:prior?.phase})
               }
               break
+            }
             case 'item/started':
               if (params.item?.type === 'mcpToolCall')
                 turn.progress(params.item.tool === 'run_script' ? 'Reading files' : 'Working in Space')
-              if (params.item?.type === 'agentMessage') turn.progress('Writing a reply')
+              if (params.item?.type === 'agentMessage' && typeof params.item.id === 'string' && !items.has(params.item.id)) {
+                const phase = messagePhase.safeParse(params.item.phase).data
+                items.set(params.item.id,{phase})
+                turn.progress('Writing a reply',phase)
+              }
               break
-            case 'item/completed':
-              if (params.item?.type === 'agentMessage' && !seen.has(params.item.id) && typeof params.item.text === 'string')
-                turn.delta(params.item.text)
+            case 'item/completed': {
+              const item = params.item
+              if (item?.type !== 'agentMessage' || typeof item.id !== 'string' || typeof item.text !== 'string') break
+              // The completed item can supply a phase or correct the streamed text.
+              const prior = items.get(item.id)
+              if (prior?.done) break
+              items.set(item.id,{done:true})
+              const phase = messagePhase.safeParse(item.phase).data ?? prior?.phase
+              const output = {id:item.id,phase}
+              if (prior?.streamed) turn.completed?.(item.text,output)
+              else if (item.text) turn.delta(item.text,output)
               break
+            }
             case 'turn/completed':
               if (params.turn?.status === 'completed') return
               if (params.turn?.status === 'interrupted') throw new Failure(stopped)

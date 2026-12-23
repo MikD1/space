@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { context, type Chat, type ChatHeader, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
+import { context, messagePhase, type Chat, type ChatHeader, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
 import type { Edit } from '../shared/model.ts'
 import { readTranscript, writeTranscript } from '../shared/search.ts'
 import { completedAssignment, type CompletedAssignment } from './completion.ts'
@@ -10,7 +10,8 @@ import type { Workspace } from './workspace.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const message = z.looseObject({
-  id:key, role:z.enum(['user','assistant']), text:z.string(), assignment:key.optional(), quote:context.shape.quote
+  id:key, role:z.enum(['user','assistant']), text:z.string(), assignment:key.optional(), quote:context.shape.quote,
+  phase:messagePhase.optional(), question:z.literal(true).optional(), startsGroup:z.literal(true).optional()
 })
 const chat = z.looseObject({
   id:key, title:z.string(), pin:context.shape.pin, messages:z.array(message)
@@ -22,6 +23,10 @@ const record = completedAssignment.extend({
 const stream = z.object({
   ...completedAssignment.pick({hash:true,attempt:true,changes:true,unsolicited:true,processed:true}).shape,
   base:z.string(), partial:z.string(), progress:z.string(),
+  stream:z.array(z.strictObject({
+    id:key,role:z.literal('assistant'),assignment:key,text:z.string(),
+    phase:messagePhase.optional(),startsGroup:z.literal(true).optional()
+  })).optional(),
   context:context.optional(), overlay:z.array(message).optional()
 })
 export type Assignment = {
@@ -57,7 +62,8 @@ export class AssignmentFiles {
         let cached = this.headers.get(id)
         if (cached?.rev !== rev) {
           const {title,pin,messages} = this.chat(id)
-          const preview = messages.at(-1)?.text.slice(0,256).toWellFormed()
+          const last = messages.findLast(m => m.role === 'user' || m.phase !== 'commentary')
+          const preview = last?.text.slice(0,256).toWellFormed()
           cached = {rev,header:{id,title,pin,preview}}
           this.headers.set(id,cached)
         }
@@ -91,12 +97,26 @@ export class AssignmentFiles {
     this.commit([{path:chatPath(id),base,data:Buffer.from(writeTranscript(chat))}])
   }
 
+  // An MCP question can publish an item before App Server finishes it.
+  // Only amend the same message if its published draft remains intact.
+  reconcile(id:string, draft:ChatMessage, text:string, phase:ChatMessage['phase']) {
+    if (draft.text === text && draft.phase === phase) return false
+    const {chat,base} = this.read(id)
+    const saved = chat.messages.find(m => m.id === draft.id)
+    if (!saved || saved.role !== 'assistant' || saved.question || saved.assignment !== draft.assignment ||
+        saved.text !== draft.text || saved.phase !== draft.phase) return false
+    saved.text = text
+    saved.phase = phase
+    this.commit([{path:chatPath(id),base,data:Buffer.from(writeTranscript(chat))}])
+    return true
+  }
+
   // Never publish one-off exchanges, approval tokens, runtime errors or uncommitted deltas.
   private checkpointData(entry:Assignment) {
     const {job,base,hash,overlay} = entry
     const {attempt,changes,unsolicited,processed,progress,partial,question,deletion} = job
     return bytes({
-      hash,base,attempt,changes,unsolicited,processed,progress,partial,question,deletion,
+      hash,base,attempt,changes,unsolicited,processed,progress,partial,stream:job.stream,question,deletion,
       overlay,context:overlay ? entry.context : undefined
     })
   }
@@ -123,13 +143,15 @@ export class AssignmentFiles {
     let initial: InitialCheckpoint|undefined
     if (entry.base === 'absent' && this.workspace.store.localJob(id))
       throw Error('A local checkpoint already exists for this assignment.')
-    if (conversation && (next.partial || message)) {
+    if (conversation && (next.stream?.length || message)) {
       const {chat,base} = this.read(conversation,title)
       if (base === 'absent' && entry.context?.pin) chat.pin = this.pinTarget(entry.context.pin)
-      if (next.partial && (message?.role !== 'assistant' || message.text !== next.partial)) {
-        chat.messages.push({id:randomUUID(),role:'assistant',text:next.partial,assignment:id})
+      for (const output of next.stream ?? []) {
+        // A question echoed just before ask should be visible exactly once.
+        if (message?.question && output === next.stream?.at(-1) && output.text === message.text) message.id = output.id
+        else chat.messages.push(output)
       }
-      next.partial = ''
+      next.stream = undefined
       if (message) chat.messages.push(message)
       edits.push({path:chatPath(conversation),base,data:Buffer.from(writeTranscript(chat))})
     } else if (overlay && status !== 'done') {
@@ -184,8 +206,8 @@ export class AssignmentFiles {
         // A crash between publishing a transcript and clearing the local
         // stream cannot append the same partial reply twice.
         if (state.base === entry.base && state.attempt === job.attempt) {
-          const {changes,unsolicited,processed,partial,progress} = state
-          Object.assign(job,{changes,unsolicited,processed,partial,progress})
+          const {changes,unsolicited,processed,partial,progress,stream} = state
+          Object.assign(job,{changes,unsolicited,processed,partial,progress,stream})
         }
       }
     } catch { this.workspace.store.warning = 'Unreadable local stream for assignment ' + job.id }

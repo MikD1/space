@@ -56,6 +56,7 @@ async function run(steps) {
   }
   for (const step of steps) {
     if ('wait' in step) await wait(step.wait)
+    else if ('notify' in step) notify(step.notify,step.params)
     else if ('delta' in step) delta(step.delta)
     else if ('failure' in step) return finish('failed',{codexErrorInfo:step.failure,message:sensitive})
     else {
