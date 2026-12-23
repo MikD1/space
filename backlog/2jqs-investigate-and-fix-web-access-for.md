@@ -23,9 +23,11 @@ Restore terminal commands, Code Mode, image viewing and generation, and subagent
 
 Space explicitly disabled web search at launch. It now requests live results, shows search progress and asks for direct links. [Agent tools](../docs/architecture/tools.md#codex-capabilities) include an offline terminal, optional Code Mode, image viewing and generation, and read-only subagents. External searches can expose query text. The model receives images it views. Parallel work and image generation can use more account capacity.
 
-All 184 tests, the build, backlog check and LikeC4 validation passed. Independent review findings were addressed. Native CLI 0.177.1 with a local provider advertised live search, ran JavaScript, viewed an image and started a helper that ran a command but could not save a note. Simulated responses verified source links and reversible generated images in Chat and Search Space.
+**Signed-in checks.** On 2026-12-24, CLI 0.177.1 in disposable workspaces returned search results and opened a public page. The version and date in Chat matched the [Node.js release post](https://nodejs.org/en/blog/release/v26.15.1). Codex distinguished an unreachable `.invalid` address from disabled search. It read a note, streamed a reply, stopped and reconnected.
 
-**Unverified with a real account.** No authenticated calls were authorized. Public page access, answer accuracy, live explanations of failures and image generation remain unverified. The [optional web check](../docs/operations/README.md#release-checks) detects a search attempt and a release link.
+Chat also returned interactive terminal output, a Code Mode result, an accurate description of a test image and a marker read by a subagent. One generation produced a single upload and a 1254 × 1254 preview in Chromium.
+
+**Offline checks.** All 184 tests, the build, backlog check and LikeC4 validation passed. Independent review findings were addressed. A local provider verified that the helper could run a command but could not save a note. Simulated image results verified reopening Chat through history, deletion confirmation, undo and redo. The [optional web check](../docs/operations/README.md#release-checks) alone verifies only a search attempt and a release link.
 
 ---
 
@@ -52,3 +54,5 @@ Exercise the installed CLI 0.177.1 using an offline provider and disposable file
 - Enabling the native shell advertised commands in the login container but even pwd failed. Keep the private CLI free of a general shell and connect terminal tools to Space's separate analysis process.
 - Use the sibling host for Code Mode when installed. Keep private tools direct. Ephemeral threads cannot fork their history, so tell Codex to supply self-contained tasks with fork_turns set to none. Check thread identity in MCP metadata before any mutation.
 - Independent review reproduced a silent generation failure, a truncated GIF being saved and a failed search producing a completion event. Handle failures explicitly, check container structure and describe the web check as evidence of an attempt. Apply corrected final citations to one-off replies.
+- The signed-in image check verified the upload and browser preview. The initial reload check assumed Chat would reopen automatically. Replay with a simulated upload and reopen the conversation through Chat history to check persistence and reversal without using another generation.
+- Track the intermittent Files keyboard navigation failure separately in [diar](diar-keep-keyboard-focus-on-the-intended.md).

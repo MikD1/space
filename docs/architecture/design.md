@@ -542,7 +542,7 @@ This decision covers a personal installation in a local VM. Before offering a ho
 
 **Tool transport.** A private [stdio MCP server](https://developers.openai.com/codex/mcp/) forwards [tool calls](tools.md) over a VM-local Unix socket bound to one active attempt. The service checks each call and returns its actual result. Each attempt has its own connection. Space revokes access at completion, failure or Stop. It exposes no public MCP endpoint and leaves global Codex settings untouched.
 
-**Verification.** On the reference VM, Codex CLI 0.177.1 passed the [signed-in release check](../../backlog/vwht-release.md#outcome) for a private note read, streaming, interruption and reconnect. The [offline suite](../operations/README.md#release-checks) checks model-facing tools and policy with simulated responses. It cannot verify current public results or account eligibility for generation.
+**Verification.** On the reference VM, Codex CLI 0.177.1 passed the [signed-in release check](../../backlog/vwht-release.md#outcome) for a private note read, streaming, interruption and reconnect. [Signed-in tool checks](../../backlog/2jqs-investigate-and-fix-web-access-for.md#outcome) covered public search, terminal input, Code Mode, image viewing and generation, and delegated reading. The [offline suite](../operations/README.md#release-checks) checks isolation and tool policies. Search results and generation availability can vary by date and account.
 
 ## Background assignments
 
