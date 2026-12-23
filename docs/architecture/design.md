@@ -114,7 +114,7 @@ For example, when the user postpones “Choose a faucet”, the browser identifi
 
 ### Portable Markdown workspace
 
-The workspace folder is the source of truth. Space stores current user data and settings in readable `.md` files that the user can open in a plain text editor. Space treats Markdown as data. It never uses Markdown as a source of executable code, including code blocks in notes and conversations. Historical file contents live in [Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects). A previous note can be read through Space or Git. The same rules apply when the service later runs on a separate server.
+The workspace folder is the source of truth. Space stores current user data and settings in readable `.md` files that the user can open in a plain text editor. Space treats Markdown as data. It never uses Markdown as a source of executable code, including code blocks in notes and conversations. Historical file contents live in [Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects). A previous note can be read through Space or Git.
 
 | Material | Ownership and portability |
 | --- | --- |
@@ -280,7 +280,7 @@ Anyone with read access to a synchronized repository can read the committed mess
 
 ### Saving and recovery
 
-Serialize Space writes at the workspace level. The following is the proposed Git CLI implementation. Validate it on a disposable repository before enabling unattended writes.
+Space serializes writes within a workspace. The service uses the Git CLI and a local journal to [recover interrupted changes](../operations/README.md#monitoring-and-recovery).
 
 1. Check the current branch, tip, index and paths against the expected revisions. Stop on unresolved conflicts, staged edits to a target, an ignored file that would need tracking or an unexpected branch change. Preserve unrelated staged work. Report the affected paths. Never reset, stash, force-add ignored inputs or rewrite user history automatically.
 2. Use a temporary [Git index](https://git-scm.com/docs/git) based on the observed tip to prepare a candidate commit from the intended bytes and change record. Keep a local Markdown record in `.space/pending/` with the operation ID, change ID, branch, old and candidate commit IDs, and the state of each path before and after the operation. Represent absent paths and empty directories explicitly. Persist it before touching live files. Include directory operations in the permanent change record so undo can recreate an empty folder.
@@ -413,7 +413,7 @@ The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents 
 
 The [saved view](../product/views.md#saving-a-view) describes what to display. Its implementation determines how to render it and respond to input. A built-in view refers to an implementation shipped with Space. A custom view refers to a directory in the workspace by a stable identifier. Renaming a saved view or moving it to another folder preserves that reference.
 
-**Example file layout.** Both bookshelf variants refer to the same `bookshelf` implementation. The paths and field names illustrate the proposed naming convention.
+**Example file layout.** The two bookshelf variants share one [implementation](../../sdk/README.md#write-a-view). Its `api.md` declares the required view API with `- API: 1`.
 
 ```text
 Books/
@@ -421,6 +421,7 @@ Books/
     All Books.view.md
     Want to Read.view.md
 .space/views/bookshelf/
+    api.md
     index.html
     styles.css
     view.js
@@ -433,11 +434,10 @@ In a text editor, `Want to Read.view.md` reads as follows.
 
 - View: bookshelf
 - Source: Books/Reading List.md
-- Filter: Unread
-- Sort by: Title
+- Settings: {"filter":"Unread","sort":"Title"}
 ```
 
-The book list and reading status stay in the source note. `All Books.view.md` uses the same source with the filter set to `All`. Resolve the `bookshelf` identifier within `.space/views/` independently of the user's absolute workspace path. Keep the required API version with the implementation. Tabs and change records refer to the files without embedding source code. Exclude implementation files from note and task results.
+The book list and reading status stay in the source note. `All Books.view.md` uses the same source with the filter set to `All`. Resolve the `bookshelf` identifier within `.space/views/` independently of the user's absolute workspace path. Tabs and change records refer to the files without embedding source code. Exclude implementation files from note and task results.
 
 ### Shared code and independent settings
 

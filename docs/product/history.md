@@ -4,7 +4,7 @@ Open **Change history** from the toolbar or [Search Space](search.md). **All not
 
 ## Inspect a change
 
-Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, **Compare with current** compares the previous version with today's file, or the saved version for a new file. Binary files show their size.
+Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, **Compare with current** compares the previous version with the current file on disk, or the saved version for a new file. Binary files show their size.
 
 Space records changes automatically in the [workspace Git repository](../architecture/design.md#one-git-repository). It captures the versions it observes from other editors. Intermediate edits can be missed. Tab snapshots and automatic transcript saves stay out of this timeline. [Chat history](codex.md#chat-history) also travels in Git.
 

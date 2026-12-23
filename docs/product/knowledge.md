@@ -5,7 +5,7 @@ Start with materials you select. The built-in [skills](skills.md) guide Codex th
 ## First pass through existing materials
 
 1. Put selected notes, text files, exports or PDFs in the [workspace](workspace.md). Ordinary Markdown notes and tasks appear in search and task lists. A folder such as `.space/Sources/` keeps old notes out of those lists while leaving them available to Codex.
-2. In [Chat](codex.md), ask “Review the travel files in Sources. Show me a sample structure before writing. Leave the originals in place.” Agree on the rules using examples from your own files.
+2. In [Chat](codex.md), ask “Review the travel files in `.space/Sources/`. Show me a sample structure before writing. Leave the originals in place.” Agree on the rules using examples from your own files.
 3. Ask Codex to create linked notes. For example, a trip plan might link to `[[Places/Kyoto]]`. Check the [change card](history.md#applying-and-undoing-edits), the original files and any skipped items. After an interruption, a retry can check previously processed inputs against their current versions.
 4. Keep sources you want to consult again. You decide whether to [delete anything](workspace.md#deletion-and-recovery) after review. Deleting a file leaves committed copies in Git history.
 

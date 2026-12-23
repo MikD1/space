@@ -6,13 +6,13 @@ A workspace is one folder you own. It can hold [Markdown notes](notes.md), attac
 
 [Start Space](../../README.md#run-locally) with an existing writable folder in the Linux VM. Check backups and ignore rules first. Space uses or initializes Git in that folder and automatically commits eligible changes, including edits it observes from other apps.
 
-Open the forwarded address in your browser. Choose **New note** to start writing or **Open note** if notes already exist. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
+Open the forwarded address in your browser. Choose **New note**, enter a name in the tree and press `Enter` to start writing. Use **Open note** to pick an existing note. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
 
 To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries committed conversations and file versions but omits local tabs. Codex credentials stay outside the workspace.
 
 ## File browser
 
-**Files** lists folders first, then files, alphabetically within each group. Create a note or folder at the root from the header. Use **+** beside a folder for a note inside it.
+**Files** lists folders first, then files, alphabetically within each group. Create a note or folder at the root from the header. Hover over a row to reveal its controls. On devices without hover, they stay visible. Use **+** beside a folder to create a note inside it.
 
 - Open a row’s menu with **…**, right-click or `Shift+F10`. **New folder** on a folder creates a subfolder.
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
@@ -39,6 +39,6 @@ Space saves tab order and selection in `.space/tabs.md` outside change history. 
 
 Space uses English controls and preserves your content’s language. Inter ships locally for Latin and Cyrillic text. The navigation row shows **Back**, **Forward**, the path and actions for the active document.
 
-Drag a panel divider or focus it and use the arrow keys to resize. Double-click to reset. At widths up to 989 px, **Files** starts closed and opens over the document. **Chat** opens over it up to 770 px and fills the window up to 510 px. Press `Esc` to close an overlaid panel.
+Drag a panel divider or focus it and use the arrow keys to resize. Double-click to reset. At widths up to 989 px, **Files** starts closed and opens over the document. **Chat** opens over it up to 770 px and fills the window up to 510 px. Press `Esc` to close an overlaid panel and return focus to the active tab.
 
 [Space overview](README.md) · [Window controls for Codex](../architecture/tools.md#window-controls)
