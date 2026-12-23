@@ -103,7 +103,7 @@ function workspace(root:string, empty:string, fds:number[]) {
     for (const name of readdirSync(folder)) {
       const relative = join(path,name), from = join(folder,name), to = join('/workspace',relative)
       const entry = lstatSync(from)
-      if (path === '.space' && /^(pending|changes|chats|assignments|tabs\.md|settings\.md)$/i.test(name)) continue
+      if (path === '.space' && /^(pending|chats|assignments|(?:tabs|settings)\.json)$/i.test(name)) continue
       if (relative === '.space') {
         if (!entry.isDirectory()) throw Error()
         // Hide all service records, even ones created during a script.

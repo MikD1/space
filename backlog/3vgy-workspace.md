@@ -56,7 +56,7 @@ The [design](../docs/architecture/design.md#one-git-repository) proposes a Git i
 
 - Pinned Node 26.13.0 with native TypeScript stripping and bundled React. The exact version simplifies reproduction and requires updating the runtime with its dependencies.
 - Serial synchronous publication avoids interleaved writes. It can delay other requests during a large change. The worker task measures that cost.
-- Store operation metadata in pretty JSON in Markdown files with Git as the source of before and after bytes. First-parent history avoids duplicate rows on merge. An external merge is shown as a combined change.
+- Store operation metadata in a JSON trailer in the Git commit. The commit and its parent supply the saved and previous bytes. First-parent history avoids duplicate rows on merge. An external merge is shown as a combined change.
 - Use session-specific window references and rebind on a matching root after reconnect. A service restart invalidates outstanding window commands and confirmation tokens.
 - The initial check-ignore invocation rejected literal pathspecs. Restrict that option to Git commands that support it. Chromium confirmed creation, save, undo and restart with a conflicting disconnected draft.
 - Independent review found unsafe undo matching, nested Git roots, missed changes during an index lock and leftover implicit parents. Fixed all four with regressions. Reversal now verifies retained spans and removes implicitly created folders only while empty.

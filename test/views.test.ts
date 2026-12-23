@@ -116,7 +116,7 @@ test('invalid IDs and failed source storage create no variant. Images require a 
   assert.equal(image.mime,'image/png')
   assert.equal(image.base64,'AQI=')
   assert.throws(() => w.call('attachment',{path:'other.png',note:path}))
-  assert.throws(() => w.call('attachment',{path:'cover.png',note:'.space/settings.md'}))
+  assert.throws(() => w.call('attachment',{path:'cover.png',note:'.space/settings.json'}))
   assert.equal(w.app.history.rows().length,0)
 })
 

@@ -54,7 +54,8 @@ a named operation`" .-> Space.Web
 threads and turns`" .-> Space.Codex
   Space.Api -. "`starts confined analysis`" .-> Space.Scripts
   Space.Api -. "`[...]`" .-> Space.Files
-  Space.Api -. "`advances the current branch`" .-> Space.Git
+  Space.Api -. "`commits files and
+operation metadata`" .-> Space.Git
   Space.Codex -. "`requests private tools`" .-> Space.Api
   Space.Scripts -. "`reads user materials`" .-> Space.Files
   Space.Codex -. "`sends prompts and
@@ -98,7 +99,8 @@ answers and stops`" .-> SpaceApi.Jobs
   SpaceApi.Tools -. "`requests checked actions
 for the originating window`" .-> SpaceApi.Http
   SpaceApi.Jobs -. "`grants and revokes each attempt`" .-> SpaceApi.Tools
-  SpaceApi.Jobs -. "`reconciles completed operations`" .-> SpaceApi.History
+  SpaceApi.Jobs -. "`restores completed work
+and reconciles changes`" .-> SpaceApi.History
   SpaceApi.Jobs -. "`saves progress and conversations`" .-> SpaceApi.Store
   SpaceApi.Actions -. "`plans note and file edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations
@@ -107,13 +109,15 @@ and plans reversals`" .-> SpaceApi.History
   SpaceApi.Actions -. "`reads and commits changes`" .-> SpaceApi.Store
   SpaceApi.Documents -. "`verifies source files`" .-> SpaceApi.Store
   SpaceApi.History -. "`resolves links again on reversal`" .-> SpaceApi.Documents
-  SpaceApi.History -. "`reads versions`" .-> SpaceApi.Store
+  SpaceApi.History -. "`reads file versions
+and commit metadata`" .-> SpaceApi.Store
   SpaceApi.Jobs -. "`controls temporary
 threads and turns`" .-> SpaceCodex
   SpaceApi.Tools -. "`starts confined analysis`" .-> SpaceScripts
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks and replaces files`" .-> SpaceFiles
-  SpaceApi.Store -. "`advances the current branch`" .-> SpaceGit
+  SpaceApi.Store -. "`commits files and
+operation metadata`" .-> SpaceGit
   SpaceScripts -. "`reads user materials`" .-> SpaceFiles
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceWeb,SpaceCodex,SpaceScripts,SpaceFiles,SpaceGit primary
@@ -148,7 +152,8 @@ a named operation`" .-> LocalHost.Web
 threads and turns`" .-> LocalVm.Codex
   LocalVm.Api -. "`starts confined analysis`" .-> LocalVm.Scripts
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
-  LocalVm.Api -. "`advances the current branch`" .-> LocalVm.Git
+  LocalVm.Api -. "`commits files and
+operation metadata`" .-> LocalVm.Git
   LocalVm.Codex -. "`requests private tools`" .-> LocalVm.Api
   LocalVm.Scripts -. "`reads user materials`" .-> LocalVm.Files
   LocalHost.Web -. "`requests actions and

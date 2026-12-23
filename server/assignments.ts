@@ -32,7 +32,7 @@ function requestedChanges(request:AgentCall, result:unknown):string[] {
 export class Assignments {
   private hooks:Hooks
   private files:AssignmentFiles
-  private entries = new Map<string,Assignment>()
+  private entries:Map<string,Assignment>
   private active = new Map<string,Run>()
   private drivers = new Set<Promise<void>>()
   private connected = false
@@ -43,10 +43,12 @@ export class Assignments {
   constructor(hooks:Hooks) {
     this.hooks = hooks
     this.files = new AssignmentFiles(hooks.workspace)
+    this.entries = this.files.completed()
     for (const {path} of hooks.workspace.store.tree()) {
-      if (!/^\.space\/assignments\/[\w-]{1,160}\.md$/.test(path)) continue
+      if (!/^\.space\/assignments\/[\w-]{1,160}\.json$/.test(path)) continue
       try {
         const entry = this.files.load(path)
+        if (this.entries.has(entry.job.id)) throw Error('Assignment already completed')
         this.entries.set(entry.job.id,entry)
         if (['running','waiting'].includes(entry.job.status)) this.finish(entry,'interrupted',interrupted)
       } catch {

@@ -1,12 +1,13 @@
 import { diffChars, diffLines } from 'diff'
-import { z } from 'zod'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { allowed, planMove, within } from './files.ts'
 import { codeRoot, variants } from './views.ts'
-import { implementation, viewPath } from '../shared/views.ts'
+import { viewPath } from '../shared/views.ts'
 import { rev, type Store } from './store.ts'
+import { readRecord } from './change-record.ts'
+import type { CompletedAssignment } from './completion.ts'
 
 type Content = Edit['data']
 const equal = (a: Content, b: Content) => a === b || Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.equals(b)
@@ -121,15 +122,54 @@ function apply(from: Content, to: Content, live: Content) {
   return value === undefined ? undefined : Buffer.from(value)
 }
 
-const internal = /^\.space\/(?:changes|pending|assignments|chats|tabs\.md)(?:\/|$)/
-const key = z.string().min(1).max(160)
-const paths = z.array(z.string().min(1).max(4096))
-const recordSchema = z.looseObject({
-  id: key, op: key, hash: z.string(), action: key, time: z.string(), origin: z.string(),
-  paths, implementation:implementation.optional(), variants:paths.optional(), assignment: key.optional(), moves: z.array(z.object({from:z.string(), to:z.string()})).optional(),
-  dirsBefore: paths.optional(), dirsAfter: paths.optional(), inverse:key.optional(),
-  group:key.optional(), members:paths.optional(), kept:z.boolean().optional(), hidden:z.boolean().optional()
-})
+const internal = /^\.space\/(?:pending|assignments|chats|tabs\.json)(?:\/|$)/
+
+type Commit = {
+  commit: string, time: string, files: string[], removed: string[], root: boolean,
+  firstParent: boolean, record?: ReturnType<typeof readRecord>
+}
+
+// Traverse newly reachable commits, including assignments completed on merged
+// branches. Only the first-parent chain contributes changes and undo events.
+function commits(store: Store, head: string, stop: string): {log:Commit[], reset:boolean} {
+  let next = head
+  const result: Commit[] = []
+  let pageSize = 1024
+  for (let skip = 0;;) {
+    let log: string
+    try {
+      // Raw messages keep the codec independent of Git's configurable trailer keys and comment syntax.
+      log = store.git(['log', '--topo-order', '--diff-merges=first-parent', '--no-renames',
+        '--format=%x00%H %aI (%P) %B', '--no-color', '--no-show-signature', '--no-notes', '--root',
+        '--name-status', '-z', '--max-count=' + pageSize, '--skip=' + skip, head, ...(stop ? ['^' + stop] : [])]).toString()
+    } catch (e) {
+      // Large commits can exhaust the Git output buffer even on a short branch.
+      if ((e as NodeJS.ErrnoException).code !== 'ENOBUFS' || pageSize === 1) throw e
+      pageSize /= 2
+      continue
+    }
+    if (!log) break
+    const blocks = log.slice(1, -1).split('\0\0')
+    for (const block of blocks) {
+      const [header, ...changes] = block.replace('\0\n', '\0').split('\0')
+      const [,commit,time,parents,message] = /^(\S+) (\S+) \(([^)]*)\) (.*)$/s.exec(header)!
+      const firstParent = next === commit
+      if (firstParent) next = parents.split(' ')[0]
+      if (!parents && message === 'Space baseline\n') continue
+      const files = changes.filter((_,i) => i % 2 === 1)
+      const removed = files.filter((_,i) => changes[2*i] === 'D')
+      const record = parents.includes(' ') ? undefined : readRecord(message, files, removed)
+      if (firstParent || record?.completion)
+        result.push({commit,time,files,removed,root:!parents,firstParent,record})
+    }
+    if (blocks.length < pageSize) break
+    skip += blocks.length
+  }
+  // The cached tip may have been replaced or merged as a second parent.
+  if (stop && next !== stop) return commits(store, head, '')
+  return {log:result.reverse(), reset:!stop}
+}
+
 type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
 export class History {
   store: Store
@@ -138,36 +178,34 @@ export class History {
   private records = new Map<string, Row>()
   private operations = new Map<string, Row>()
   private deletions = new Map<string, Set<string>>()
-  private cache = new Map<string, Change>()
+  private completed = new Map<string, CompletedAssignment>()
   constructor(store: Store) { this.store = store }
+
+  private clear() {
+    this.roots.clear()
+    this.records.clear()
+    this.operations.clear()
+    this.deletions.clear()
+    this.completed.clear()
+    this.tip = ''
+  }
 
   private refresh() {
     let head: string
     try { head = this.store.git(['rev-parse', '--verify', 'HEAD']).toString().trim() }
-    catch { this.records.clear(); this.operations.clear(); this.tip = ''; return }
+    catch { this.clear(); return }
     if (head === this.tip) return
-    const log = this.store.git(['log', '--first-parent', '--diff-merges=first-parent', '--no-renames',
-      '--format=%x00%H %aI (%P) %s', '--name-status', '-z', head]).toString()
-    this.deletions.clear()
-    const rows = new Map<string, Row>(), ops = new Map<string, Row>()
-    for (const block of log.slice(1).split('\0\0').reverse()) {
-      const [header, ...changes] = block.replace('\0\n', '\0').split('\0')
-      const [commit, time, ...message] = header.replace(/\(.*?\) /, '').split(' ')
-      if (header.startsWith(commit + ' ' + time + ' () ')) this.roots.add(commit)
-      if (message.join(' ') === 'Space baseline') continue
-      const files = changes.filter((_,i) => i % 2 === 1)
-      const removed = files.filter((_,i) => changes[2*i] === 'D')
-      const record = files.find(p => /^\.space\/changes\/[\w-]+\.md$/.test(p))
-      let change = this.cache.get(commit)
-      if (!change && record && message.join(' ') === 'Space ' + record.slice(15, -3)) {
-        try {
-          const data = recordSchema.parse(JSON.parse(this.store.git(['cat-file', 'blob', commit + ':' + record]).toString()))
-          if (record === `.space/changes/${data.id}.md`) {
-            change = data as Change
-            this.cache.set(commit, change)
-          }
-        } catch { /* An external commit may remove a record. */ }
-      }
+    const {log,reset} = commits(this.store, head, this.tip)
+    if (reset) this.clear()
+    this.tip = ''
+    const rows = this.records, ops = this.operations
+    for (const {commit,time,files,removed,root,firstParent,record} of log) {
+      // A repeated message must not replace the identity of an earlier action.
+      let change: Change | undefined = record?.change
+      if (change && (rows.has(change.id) || ops.has(change.op))) change = undefined
+      if (change && record?.completion) this.completed.set(record.completion.id, record.completion)
+      if (!firstParent) continue
+      if (root) this.roots.add(commit)
       if (!change) {
         const paths = files.filter(path => path && !internal.test(path))
         if (!paths.length) continue
@@ -182,7 +220,6 @@ export class History {
             const text = this.store.git(['cat-file','blob',commit + ':' + p]).toString()
             return text.split(/\r?\n/).some(line => line.startsWith('- View: ') && ids.has(line.slice(8)))
           })
-          this.cache.set(commit,change)
         }
       }
       const row: Row = {...change, commit, state:'Applied'}
@@ -210,9 +247,12 @@ export class History {
       const target = row.inverse && rows.get(row.inverse)
       if (target) row.state = target.state
     }
-    this.records = rows
-    this.operations = ops
     this.tip = head
+  }
+
+  completions() {
+    this.refresh()
+    return [...this.completed.values()]
   }
 
   rows(includeAgentReversals = false) {

@@ -45,7 +45,7 @@ test('link and image repairs, icons, tab positions and empty folders follow a si
   w.commit('mkdir',{path:'Inbox/Empty'})
   w.commit('icon',{path:'Inbox',icon:'Palette'})
   const saved = w.tabs(['Inbox/Paint.md','history','Inbox/Paint.md'],2)
-  const backup = join(w.root,'.space','tabs.md')
+  const backup = join(w.root,'.space','tabs.json')
   const before = w.move('Inbox','Other/Colors')
   assert.equal(before.moves?.length,5)
   assert.equal(w.snapshot().history.length,3)
@@ -108,7 +108,7 @@ test('tab state restores surviving duplicates and next or previous position, wit
   rmSync(join(w.root,'C.md'))
   w.restart()
   assert.deepEqual(w.snapshot().tabs,{targets:['A.md'],active:0})
-  assert.throws(() => w.tabs(['.space/changes/x.md'],0))
+  assert.throws(() => w.tabs(['.space/chats/x.md'],0))
   w.tabs([], -1)
   w.restart()
   assert.deepEqual(w.snapshot().tabs,{targets:[],active:-1})
@@ -143,7 +143,7 @@ test('deletion preview identifies only verified outside sources, addresses occup
 
 test('protected destinations and hidden links inside a folder block all replacements', t => {
   const w = setup(t, {'A/X.md':'x','Index.md':'[[A/X]]','Taken/File.md':'x'})
-  for (const path of ['.space/changes','.space/pending','.git','taken','Index.md']) assert.throws(() => w.move('A',path))
+  for (const path of ['.space/assignments','.space/pending','.git','taken','Index.md']) assert.throws(() => w.move('A',path))
   symlinkSync(tmpdir(),join(w.root,'A','outside'))
   assert.throws(() => w.move('A','B'))
   assert.equal(w.read('B'),null)

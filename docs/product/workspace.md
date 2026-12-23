@@ -8,7 +8,7 @@ A workspace is one folder you own. It can hold [Markdown notes](notes.md), attac
 
 Open the forwarded address in your browser. Choose **New note**, enter a name in the tree and press `Enter` to start writing. Use **Open note** to pick an existing note. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
 
-To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries committed conversations and file versions but omits local tabs. Codex credentials stay outside the workspace.
+To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries folder icons, conversations, file versions and completed assignments. Each clone starts with its own empty tab list. Codex credentials stay outside the workspace.
 
 ## File browser
 
@@ -17,9 +17,22 @@ To switch workspaces, restart the service with a different path and reload the b
 - Open a row’s menu with **…**, right-click or `Shift+F10`. **New folder** on a folder creates a subfolder.
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
-- Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice with the workspace.
+- Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
 
-The hidden `.space` folder holds settings, local tabs, conversations, assignment and change records, view code and [workspace instructions and skills](skills.md). Use **Show .space folder** in the footer or **Search Space** to see accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
+## Inside the workspace folder
+
+Space keeps its files in `.space` at the root of your workspace.
+
+| Contents | What travels with a full Git clone |
+| --- | --- |
+| `instructions.md`, `skills/`, `chats/` | [Workspace instructions and skills](skills.md) and conversation transcripts in Markdown |
+| `settings.json`, `views/` | Folder icons and code for custom views |
+| `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |
+| `tabs.json`, `pending/` | These stay on this copy. They hold open tabs and recovery data. |
+
+Git keeps [change history](history.md) and completed assignments in the commits themselves. Saving a note or finishing a request leaves no separate history file in the folder.
+
+The `.space` folder is hidden by default. Use **Show .space folder** in the footer or **Search Space** to see accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
 
 ## Deletion and recovery
 
@@ -33,7 +46,7 @@ Notes, saved views, note links and task sources open in the active tab. Hold `Ct
 
 Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab leaves an empty document area and keeps the files.
 
-Space saves tab order and selection in `.space/tabs.md` outside change history. Reloading restores notes, saved views, **Tasks** and **Change history** with current data. Space skips missing files and temporary views. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
+Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores notes, saved views, **Tasks** and **Change history** with current data. Space skips missing files and temporary views. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
 
 ## Interface guidelines
 

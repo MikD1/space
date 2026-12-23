@@ -41,10 +41,10 @@ model {
     scripts = container 'Analysis process' 'Runs scripts with private scratch and no network' {
       technology 'bubblewrap, Bash'
     }
-    files = database 'Workspace' 'User files and local recovery state' {
-      technology 'Linux filesystem, Markdown'
+    files = database 'Workspace' 'User files, settings, unfinished work and local recovery state' {
+      technology 'Linux filesystem, Markdown, JSON'
     }
-    git = database 'Repository' 'Version history and portable change records' {
+    git = database 'Repository' 'File versions, change records and completed assignments' {
       technology 'Git'
     }
     web -> frame 'loads code and invalidates subscriptions' { technology 'MessageChannel' }
@@ -61,16 +61,16 @@ model {
     scripts -> files 'reads user materials'
     tools -> http 'requests checked actions for the originating window'
     jobs -> store 'saves progress and conversations'
-    jobs -> history 'reconciles completed operations'
+    jobs -> history 'restores completed work and reconciles changes'
     http -> actions 'dispatches requests'
     actions -> documents 'plans note and file edits'
     documents -> store 'verifies source files'
     history -> documents 'resolves links again on reversal'
     actions -> history 'finds operations and plans reversals'
     actions -> store 'reads and commits changes'
-    history -> store 'reads versions'
+    history -> store 'reads file versions and commit metadata'
     store -> files 'checks and replaces files'
-    store -> git 'advances the current branch' { technology 'Git CLI' }
+    store -> git 'commits files and operation metadata' { technology 'Git CLI' }
   }
   space.codex -> modelService 'sends prompts and relevant results' { technology 'HTTPS' }
   user -> web 'uses Space'

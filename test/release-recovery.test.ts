@@ -20,7 +20,7 @@ for (const phase of ['after-first','after-ref']) for (const edit of [false,true]
     put('Staged.md','even newer')
     const child = spawnSync(process.execPath,['test/crash-move.ts',root,phase],{timeout:10000})
     assert.equal(child.signal,'SIGKILL',child.stderr.toString())
-    const pending = '.space/pending/write.md'
+    const pending = '.space/pending/write.json'
     assert.ok(exists(pending))
     const published = phase === 'after-ref'
     const first = exists('B.md') ? 'B.md' : !exists('A.md') ? 'A.md' : 'Linked.md'

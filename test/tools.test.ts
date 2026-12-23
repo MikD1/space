@@ -25,8 +25,8 @@ test('tool discovery, substitutions, versioned patches and protected paths',asyn
   for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!['confirm','saveTabs'].includes(name),name)
   assert.ok(control.turn.prompt.includes('Use enumerate'))
   for (const forbidden of ['confirm','agent','saveTabs']) await assert.rejects(call(forbidden))
-  for (const target of ['.git/HEAD','.space/assignments/alpha.md','.space/chats/a.md',
-    '.space/pending/job-alpha.md','.space/changes/fake.md','.space/settings.md','../escape.md']) {
+  for (const target of ['.git/HEAD','.space/assignments/alpha.json','.space/chats/a.md',
+    '.space/pending/job-alpha.json','.space/tabs.json','.space/settings.json','../escape.md']) {
     await assert.rejects(call('read',{path:target}))
     await assert.rejects(call('patch',{base:'absent',patch:patch(target,'+unsafe\n','Add')},'bad'))
   }

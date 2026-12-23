@@ -189,7 +189,7 @@ test('release · Stop leaves only completed moves and rejects a late deletion ap
   await button(chat(fresh),'Retry').waitFor()
   assert.equal(await button(chat(fresh),'Delete').count(),0)
   assert.deepEqual(changes().map(row=>row.id),job.changes)
-  assert.equal(JSON.parse(app.read('.space/assignments/'+job.id+'.md')).status,'stopped')
+  assert.equal(JSON.parse(app.read('.space/assignments/'+job.id+'.json')).status,'stopped')
   check(names.slice(0,2),false)
 })
 

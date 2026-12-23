@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { context, type Chat, type ChatHeader, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
 import type { Edit } from '../shared/model.ts'
 import { readTranscript, writeTranscript } from '../shared/search.ts'
+import { completedAssignment, type CompletedAssignment } from './completion.ts'
 import { checkPath } from './files.ts'
-import { rev } from './store.ts'
+import { rev, type InitialCheckpoint } from './store.ts'
 import type { Workspace } from './workspace.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
@@ -14,25 +15,21 @@ const message = z.looseObject({
 const chat = z.looseObject({
   id:key, title:z.string(), pin:context.shape.pin, messages:z.array(message)
 })
-const effects = {
-  changes:z.array(key), unsolicited:z.array(key),
-  processed:z.array(z.object({path:z.string(),rev:z.string()})).optional()
-}
-const record = z.object({
-  id:key, attempt:key, conversation:key.optional(), time:z.string(), hash:z.string(),
-  status:z.enum(['running','waiting','done','interrupted','stopped','failed']),
-  context:context.optional(), ...effects
+const record = completedAssignment.extend({
+  status:z.enum(['running','waiting','interrupted','stopped','failed']),
+  context:context.optional()
 })
 const stream = z.object({
-  hash:z.string(), base:z.string(), attempt:key, partial:z.string(), progress:z.string(),
-  context:context.optional(), overlay:z.array(message).optional(), ...effects
+  ...completedAssignment.pick({hash:true,attempt:true,changes:true,unsolicited:true,processed:true}).shape,
+  base:z.string(), partial:z.string(), progress:z.string(),
+  context:context.optional(), overlay:z.array(message).optional()
 })
 export type Assignment = {
   job:Job, hash:string, base:string, context?:Context, overlay?:ChatMessage[]
 }
 const bytes = (data:unknown) => Buffer.from(JSON.stringify(data,null,2) + '\n')
 const chatPath = (id:string) => '.space/chats/' + key.parse(id) + '.md'
-const assignmentPath = (id:string) => '.space/assignments/' + key.parse(id) + '.md'
+const assignmentPath = (id:string) => '.space/assignments/' + key.parse(id) + '.json'
 
 export class AssignmentFiles {
   private workspace: Workspace
@@ -70,13 +67,13 @@ export class AssignmentFiles {
     return result
   }
 
-  private commit(edits:Edit[]) {
+  private commit(edits:Edit[], completion?:CompletedAssignment, initial?:InitialCheckpoint) {
     const paths = edits.map(edit => edit.path)
     const id = randomUUID()
     this.workspace.store.commit({
       id, op:id, hash:id, time:new Date().toISOString(), origin:'Space',
       action:'conversation', paths, hidden:true
-    },edits)
+    },edits,completion,initial)
     try { this.workspace.indexUpdate(paths) }
     catch { this.workspace.store.warning = 'Saved. Search will catch up when indexing resumes.' }
   }
@@ -95,18 +92,22 @@ export class AssignmentFiles {
   }
 
   // Never publish one-off exchanges, approval tokens, runtime errors or uncommitted deltas.
-  checkpoint(entry:Assignment) {
+  private checkpointData(entry:Assignment) {
     const {job,base,hash,overlay} = entry
     const {attempt,changes,unsolicited,processed,progress,partial,question,deletion} = job
-    this.workspace.store.localJob(job.id,bytes({
+    return bytes({
       hash,base,attempt,changes,unsolicited,processed,progress,partial,question,deletion,
       overlay,context:overlay ? entry.context : undefined
-    }))
+    })
+  }
+
+  checkpoint(entry:Assignment) {
+    this.workspace.store.localJob(entry.job.id,this.checkpointData(entry))
   }
 
   private clear(id:string) {
     try { this.workspace.store.localJob(id,null) }
-    catch { this.workspace.store.warning = 'Assignment saved. Local stream cleanup is pending.' }
+    catch { this.workspace.store.warning ||= 'Assignment saved. Local stream cleanup is pending.' }
   }
 
   // Commit a turn boundary and any transcript edits together. Always append to
@@ -114,12 +115,14 @@ export class AssignmentFiles {
   save(entry:Assignment, update:Partial<Job>, message?:ChatMessage, title?:string) {
     const next = {...entry.job, ...update}
     const {id,attempt,conversation,time,status,changes,unsolicited,processed} = next
-    const metadata = bytes({
-      id,attempt,conversation,time,status,changes,unsolicited,processed,hash:entry.hash,
-      context:conversation && status !== 'done' ? entry.context : undefined
-    })
+    const fields = {id,attempt,conversation,time,changes,unsolicited,processed,hash:entry.hash}
+    const completion:CompletedAssignment|undefined = status === 'done' ? {...fields,status} : undefined
+    const metadata = completion ? null : bytes({...fields,status,context:conversation ? entry.context : undefined})
     const edits: Edit[] = [{path:assignmentPath(id),base:entry.base,data:metadata}]
     let overlay = entry.overlay
+    let initial: InitialCheckpoint|undefined
+    if (entry.base === 'absent' && this.workspace.store.localJob(id))
+      throw Error('A local checkpoint already exists for this assignment.')
     if (conversation && (next.partial || message)) {
       const {chat,base} = this.read(conversation,title)
       if (base === 'absent' && entry.context?.pin) chat.pin = this.pinTarget(entry.context.pin)
@@ -132,14 +135,34 @@ export class AssignmentFiles {
     } else if (overlay && status !== 'done') {
       if (message) overlay = [...overlay,message]
       // The local prompt must exist before publishing the assignment.
-      this.checkpoint({...entry,job:next,overlay,base:rev(metadata)})
+      const data = this.checkpointData({...entry,job:next,overlay,base:rev(metadata)})
+      if (entry.base === 'absent') initial = {id,data}
+      else this.workspace.store.localJob(id,data)
     }
-    this.commit(edits)
+    this.commit(edits,completion,initial)
     entry.base = rev(metadata)
     Object.assign(entry.job,next)
     entry.overlay = overlay
     if (status === 'done') entry.context = entry.overlay = undefined
     if (status === 'done' || conversation && status !== 'running' && status !== 'waiting') this.clear(id)
+  }
+
+  completed() {
+    const entries = new Map<string,Assignment>()
+    for (const {hash,...saved} of this.workspace.history.completions()) {
+      const job:Job = {...saved,partial:'',progress:'Completed'}
+      entries.set(job.id,{job,hash,base:'absent'})
+    }
+    // A crash after publication may leave a local checkpoint. Check only
+    // outstanding streams, regardless of how many requests have completed.
+    const {store} = this.workspace
+    if (entries.size) {
+      try {
+        for (const id of store.localJobIds())
+          if (entries.has(id) && store.read(assignmentPath(id)) === null) this.clear(id)
+      } catch { store.warning ||= 'Could not check for leftover assignment streams.' }
+    }
+    return entries
   }
 
   load(path:string): Assignment {
@@ -152,10 +175,6 @@ export class AssignmentFiles {
     try {
       const local = this.workspace.store.localJob(job.id)
       if (!local) return entry
-      if (job.status === 'done') {
-        this.clear(job.id)
-        return entry
-      }
       const state = stream.parse(JSON.parse(local.toString()))
       if (state.hash === hash) {
         if (!job.conversation) {

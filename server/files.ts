@@ -6,8 +6,8 @@ import type { Entry, Edit, Move } from '../shared/model.ts'
 import { parseMarkdown, destination, patch, firstHeading } from '../shared/markdown.ts'
 import { rev, type Store } from './store.ts'
 
-export const settings = '.space/settings.md'
-const servicePath = /^\.space(?:$|\/(?:pending|changes|chats|assignments|tabs\.md|settings\.md)(?:\/|$))/
+export const settings = '.space/settings.json'
+const servicePath = /^\.space(?:$|\/(?:pending|chats|assignments|(?:tabs|settings)\.json)(?:\/|$))/i
 const isNote = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
 const stem = (path: string) => basename(path).replace(/\.md$/i, '')
 export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')

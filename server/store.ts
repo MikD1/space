@@ -7,15 +7,22 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { Change, Edit, Entry } from '../shared/model.ts'
+import { changeMessage } from './change-record.ts'
+import type { CompletedAssignment } from './completion.ts'
 
-const pending = '.space/pending/write.md'
+const pending = '.space/pending/write.json'
 const absent = 'absent'
 const directory = 'dir'
-const excludes = ['/.space/pending/', '/.space/tabs.md']
-const privateFile = /^\.space\/(pending|changes|tabs\.md)(\/|$)/
+const tabs = '.space/tabs.json'
+const excludes = ['/.space/pending/', '/' + tabs]
+const privateFile = /^\.space\/(pending|tabs\.json)(\/|$)/
 type State = string // "absent", "dir" or the Git mode and blob id
 type Row = { path: string, before: State, after: State }
-type Journal = { op: string, id: string, branch: string, old: string, candidate: string, rows: Row[] }
+export type InitialCheckpoint = { id: string, data: Buffer }
+type Journal = {
+  op: string, id: string, branch: string, old: string, candidate: string, rows: Row[]
+  checkpoint?: { id: string, rev: string }
+}
 type Listing = Map<string, State>
 
 const stat = (p: string) => lstatSync(p, { throwIfNoEntry: false })
@@ -37,8 +44,8 @@ function check(condition: unknown, why: string): asserts condition {
 function ordinary(path: string) {
   const lower = path.toLowerCase()
   check(!(lower.startsWith('.space/') && !path.startsWith('.space/'))
-    && !(/^\.space\/(chats|assignments|settings\.md)(\/|$)/.test(lower) &&
-      !/^\.space\/(chats|assignments|settings\.md)(\/|$)/.test(path))
+    && !(/^\.space\/(chats|assignments|settings\.json)(\/|$)/.test(lower) &&
+      !/^\.space\/(chats|assignments|settings\.json)(\/|$)/.test(path))
     && !privateFile.test(lower), 'Protected workspace record')
 }
 
@@ -64,7 +71,7 @@ export class Store {
     check(root?.trim(), 'Supply an existing workspace path')
     this.root = realpathSync(resolve(root))
     check(stat(this.root)?.isDirectory(), 'Not a workspace directory: ' + root)
-    check(!/\/(?:\.git|\.space\/(?:changes|pending))(?:\/|$)/i.test(this.root), 'Protected workspace root: ' + root)
+    check(!/\/(?:\.git|\.space\/pending)(?:\/|$)/i.test(this.root), 'Protected workspace root: ' + root)
     check(!(stat(join(this.root, 'HEAD')) && stat(join(this.root, 'objects')) && stat(join(this.root, 'refs'))),
       'Cannot use a bare repository as a workspace: ' + root)
     this.fault = fault
@@ -104,6 +111,7 @@ export class Store {
     if (index) env.GIT_INDEX_FILE = index
     const result = spawnSync('git', [
       '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
+      '-c', 'i18n.commitEncoding=UTF-8', '-c', 'i18n.logOutputEncoding=UTF-8',
       '-c', 'core.splitIndex=false', '-c', 'commit.gpgSign=false', ...args,
     ], { cwd: this.root, env, input: input ?? '', maxBuffer: 256 * 1024 * 1024 })
     if (result.error) throw result.error
@@ -118,7 +126,7 @@ export class Store {
 
   private initialize() {
     // Refuse to repurpose a versioned file as local recovery storage.
-    check(!this.git(['ls-files', '-z', '--', '.space/pending', '.space/tabs.md']).length,
+    check(!this.git(['ls-files', '-z', '--', '.space/pending', tabs]).length,
       'Local tabs or recovery data already tracked in Git. Resolve before writing.')
     const info = join(this.root, '.git/info')
     if (!stat(info)) mkdirSync(info)
@@ -129,7 +137,7 @@ export class Store {
     const lines = existing ? readFileSync(exclude, 'utf8').split(/\r?\n/) : []
     const missing = excludes.filter(line => !lines.includes(line))
     if (missing.length) writeFileSync(exclude, '\n' + missing.join('\n') + '\n', { flag: 'a', flush: true })
-    for (const dir of ['.space', '.space/pending', '.space/changes']) {
+    for (const dir of ['.space', '.space/pending']) {
       const file = this.file(dir)
       if (!stat(file)) mkdirSync(file)
       check(stat(file)?.isDirectory(), 'Expected directory at ' + dir)
@@ -173,20 +181,40 @@ export class Store {
   }
 
   localTabs(data?: Buffer): Buffer | null {
-    const path = '.space/tabs.md'
     if (data) {
       this.checkBranch()
-      this.replace(path, data)
+      this.replace(tabs, data)
       return data
     }
-    const content = this.contents(path)
+    const content = this.contents(tabs)
     check(content !== directory, 'Invalid tab state')
     return content
   }
 
-  localJob(id:string,data?:Buffer|null):Buffer|null {
+  localJobIds() {
+    return readdirSync(this.file('.space/pending')).flatMap(name => {
+      const match = /^job-([A-Za-z0-9_-]{1,160})\.json$/.exec(name)
+      return match ? [match[1]] : []
+    })
+  }
+
+  private localJobPath(id:string) {
     check(/^[A-Za-z0-9_-]{1,160}$/.test(id),'Invalid local job ID')
-    const path = '.space/pending/job-' + id + '.md'
+    return '.space/pending/job-' + id + '.json'
+  }
+
+  // The local prompt belongs only to a newly created assignment. Recovery
+  // checks that link against both Git trees before removing a checkpoint.
+  private checkpointPath({checkpoint,rows}:Journal) {
+    if (!checkpoint) return
+    const path = '.space/assignments/' + checkpoint.id + '.json'
+    check(typeof checkpoint.id === 'string' && /^[a-f0-9]{64}$/.test(checkpoint.rev) &&
+      rows.some(r => r.path === path && r.before === absent && blob(r.after)), 'Invalid assignment checkpoint')
+    return this.localJobPath(checkpoint.id)
+  }
+
+  localJob(id:string,data?:Buffer|null):Buffer|null {
+    const path = this.localJobPath(id)
     if (data !== undefined) {
       this.checkBranch()
       if (data === null) {
@@ -380,10 +408,8 @@ export class Store {
     return !!changed.length || previous !== this.tip || warning !== this.warning
   }
 
-  commit(change: Change, edits: Edit[]): string {
+  commit(change: Change, edits: Edit[], completion?: CompletedAssignment, initial?: InitialCheckpoint): string {
     this.checkBranch()
-    check(/^[\w-]+$/.test(change.id), 'Invalid change ID')
-    const record = '.space/changes/' + change.id + '.md'
     const old = this.treeAt(this.tip)
     const items = new Map<string, Edit>()
     for (const edit of edits) {
@@ -399,11 +425,10 @@ export class Store {
         else if (!stat(this.file(parent))) items.set(parent, { path: parent, base: absent, data: directory })
       }
     }
-    const paths = [...items.keys(), record]
+    const paths = [...items.keys()]
     this.safeIndex(paths, old)
     const ignored = this.exclusions(paths.filter(path => !old.has(path)))
     for (const reason of ignored.values()) throw new Error(reason)
-    check(!old.has(record) && this.state(record) === absent, 'Change already exists: ' + record)
     const rows: Row[] = []
     for (const { path, base, data } of items.values()) {
       const current = this.contents(path)
@@ -428,8 +453,8 @@ export class Store {
     for (const row of rows) {
       check((parent.get(row.path) ?? absent) === tracked(row.before), 'Cannot record original: ' + row.path)
     }
-    rows.push({ path: record, before: absent, after: '100644 ' + this.writeBlob(json(change)) })
-    const hash = this.publish('Space ' + change.id, rows, parent, change)
+    const removed = rows.filter(r => blob(r.before) && r.after === absent).map(r => r.path)
+    const hash = this.publish(changeMessage(change, completion, removed), rows, parent, change, initial)
     this.warning = ''
     return hash
   }
@@ -458,7 +483,8 @@ export class Store {
       check(expected.size === built.size && [...expected].every(([path, value]) => built.get(path) === value),
         'Git target collides with existing content')
       const tree = this.run(['write-tree'], '', index).toString().trim()
-      return this.text(['commit-tree', tree, ...(this.tip ? ['-p', this.tip] : []), '-m', title])
+      // Large moves can exceed the platform's argument length limit.
+      return this.run(['commit-tree', tree, ...(this.tip ? ['-p', this.tip] : [])], title + '\n').toString().trim()
     } finally { if (stat(index)) unlinkSync(index) }
   }
 
@@ -492,13 +518,15 @@ export class Store {
     flushDir(dirname(this.file(pending)))
   }
 
-  private publish(title: string, rows: Row[], old: Listing, change?: Change) {
+  private publish(title: string, rows: Row[], old: Listing, change?: Change, initial?: InitialCheckpoint) {
     const paths = rows.map(r => r.path)
     const candidate = this.candidate(title, rows, old)
     const journal: Journal = {
       id: change?.id ?? title, op: change?.op ?? title, branch: this.branch,
       old: this.tip, candidate, rows,
+      checkpoint: initial && {id:initial.id,rev:rev(initial.data)}
     }
+    const checkpoint = this.checkpointPath(journal)
     // Create parents first. Remove empty directories after their children.
     const rank = (r: Row) => r.after === directory ? r.path.length : r.before === directory ? -r.path.length + 100000 : 50000
     rows.sort((a, b) => rank(a) - rank(b))
@@ -506,6 +534,7 @@ export class Store {
     this.safeIndex(paths, old)
     for (const row of rows) check(this.state(row.path) === row.before, 'External edit at ' + row.path)
     check(!stat(this.file(pending)), 'Unresolved pending write')
+    if (checkpoint) check(!stat(this.file(checkpoint)), 'A local checkpoint already exists for this assignment.')
     this.replace(pending, json(journal))
     let fault = false
     const notify = (point: string) => {
@@ -516,6 +545,11 @@ export class Store {
       }
     }
     try {
+      if (initial && checkpoint) {
+        const file = this.file(checkpoint)
+        writeFileSync(file,initial.data,{flag:'wx',mode:0o600,flush:true})
+        flushDir(dirname(file))
+      }
       let count = 0
       for (const row of rows) {
         if (row.before === row.after) continue
@@ -527,6 +561,7 @@ export class Store {
       this.checkBranch()
       this.safeIndex(paths, old)
       for (const row of rows) check(this.state(row.path) === row.after, 'External edit at ' + row.path)
+      if (checkpoint) check(rev(this.contents(checkpoint)) === journal.checkpoint!.rev, 'External edit at ' + checkpoint)
       this.run(['update-ref', '--no-deref', this.branch, candidate, this.tip || this.zero])
       this.tip = candidate
       notify('after-ref')
@@ -601,12 +636,13 @@ export class Store {
     const after = this.treeAt(candidate)
     for (const row of rows) {
       this.file(row.path)
-      check((!privateFile.test(row.path) || row.path === '.space/changes/' + journal.id + '.md')
+      check(!privateFile.test(row.path.toLowerCase())
         && [row.before, row.after].every(s => s === absent || s === directory || /^100(644|755) [a-f0-9]{40,64}$/.test(s))
         && (after.get(row.path) ?? absent) === tracked(row.after)
         && (row.before === row.after || (before.get(row.path) ?? absent) === tracked(row.before)),
       'Invalid recovery path: ' + row.path)
     }
+    const checkpoint = this.checkpointPath(journal)
     if (published) this.reconcile(journal)
     const conflicts: string[] = []
     for (const row of published ? rows : [...rows].reverse()) {
@@ -621,6 +657,13 @@ export class Store {
       } catch { conflicts.push(row.path) }
     }
     check(!conflicts.length, 'Recovery conflict at ' + conflicts.join(', ') + '. Preserved outside changes and ' + pending)
+    if (!published && checkpoint) {
+      const current = this.contents(checkpoint)
+      if (current !== null) {
+        check(rev(current) === journal.checkpoint!.rev, 'Recovery conflict at ' + checkpoint)
+        this.install(checkpoint, absent)
+      }
+    }
     this.clear()
     this.tip = actual
   }

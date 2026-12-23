@@ -87,13 +87,13 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
 
 test('script descendants read permitted materials, keep private scratch and cannot write originals', async t => {
   const {root,home} = disposable(t)
-  for (const path of ['.space/changes','.space/pending','.space/chats','.space/assignments',
+  for (const path of ['.space/pending','.space/chats','.space/assignments',
     '.space/raw','Nested/.git','.git']) {
     mkdirSync(join(root,path),{recursive:true})
     writeFileSync(join(root,path,'data'),path)
   }
   writeFileSync(join(root,'Note.md'),'original')
-  for (const path of ['.space/tabs.md','.space/settings.md']) writeFileSync(join(root,path),'secret')
+  for (const path of ['.space/tabs.json','.space/settings.json']) writeFileSync(join(root,path),'secret')
   writeFileSync(join(home,'auth.json'),'sensitive')
   symlinkSync(join(home,'auth.json'),join(root,'external'))
   symlinkSync('.space/pending/data',join(root,'internal'))
@@ -105,7 +105,7 @@ test('script descendants read permitted materials, keep private scratch and cann
     'test "$(cat .space/raw/data)" = .space/raw',
     'test -f /sdk/README.md',
     'test -z "${OPENAI_API_KEY:-}${CODEX_HOME:-}${SSH_AUTH_SOCK:-}"',
-    'for file in .git/data Nested/.git/data .space/{pending,assignments,changes,chats}/data .space/{tabs,settings}.md external internal /home/codex/auth.json /runtime/space.sock /etc/passwd; do test ! -r "$file"; done',
+    'for file in .git/data Nested/.git/data .space/{pending,assignments,chats}/data .space/{tabs,settings}.json external internal /home/codex/auth.json /runtime/space.sock /etc/passwd; do test ! -r "$file"; done',
     'test ! -s hardlink',
     'if bash -c "echo hacked > Note.md" 2>/dev/null; then exit 1; fi',
     'if touch .space/new 2>/dev/null; then exit 1; fi',

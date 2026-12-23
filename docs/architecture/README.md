@@ -1,6 +1,6 @@
 # Space architecture
 
-One Node.js service runs in a Linux VM and serves one workspace. The browser connects over a forwarded loopback port. Files and Git history stay in the workspace. Closing the browser leaves the service and its accepted assignments running.
+One Node.js service runs in a Linux VM and serves one workspace. The browser connects over a forwarded loopback port. The workspace holds Markdown documents and JSON state. Git commits carry file versions, change details and completed assignments. Closing the browser leaves the service and its accepted assignments running.
 
 [System diagrams](c4/README.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [Technical design](design.md)
 

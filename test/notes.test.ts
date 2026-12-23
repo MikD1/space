@@ -6,6 +6,7 @@ import { windowTest } from './browser.ts'
 
 test('navigation and tab restoration keep separate histories without edits', async t => {
   const {page,button,tab,file,service,root} = await windowTest(t,{'Trip.md':'# Trip\n\n[[Books]]','Books.md':'# Books'})
+  const head = service.workspace.store.git(['rev-parse','HEAD'])
   await file('Trip').click()
   await button('Edit Markdown').waitFor()
   await file('Books').click()
@@ -27,8 +28,9 @@ test('navigation and tab restoration keep separate histories without edits', asy
   await button('New note').waitFor()
   await page.reload()
   await button('New note').waitFor()
-  assert.ok(existsSync(join(root,'.space/tabs.md')))
+  assert.ok(existsSync(join(root,'.space/tabs.json')))
   assert.equal(service.workspace.history.rows().length,0)
+  assert.deepEqual(service.workspace.store.git(['rev-parse','HEAD']),head)
   assert.equal(service.workspace.store.git(['status','--porcelain']).length,0)
 })
 

@@ -8,7 +8,7 @@ This design describes how [Space](../product/README.md) works. Start with the [a
 
 Each running instance of Space serves one workspace. The user selects an ordinary folder accessible to the Linux VM at startup. The folder can be empty or already contain materials. The user can read and edit Markdown, follow links, manage attachments and tasks, save views and search without an account, internet access or an agent. The host browser needs a working connection to the VM over the forwarded local port. The interface uses English. User content keeps its original language.
 
-The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for previous versions. User data and settings stay readable as Markdown. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes and views open in a [single row of tabs](#tabs-and-navigation).
+The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for history. Notes, saved views, transcripts and agent guidance use Markdown. Workspace settings, local navigation and recovery state use JSON. Git commits describe operations and completed assignments. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes and views open in a [single row of tabs](#tabs-and-navigation).
 
 ### Scenarios that drive the design
 
@@ -114,22 +114,25 @@ For example, when the user postpones “Choose a faucet”, the browser identifi
 
 ### Portable Markdown workspace
 
-The workspace folder is the source of truth. Space stores current user data and settings in readable `.md` files that the user can open in a plain text editor. Space treats Markdown as data. It never uses Markdown as a source of executable code, including code blocks in notes and conversations. Historical file contents live in [Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects). A previous note can be read through Space or Git.
+The workspace folder is the source of truth. Space uses ordinary text files for user documents and structured state. Keep paths relative and the workspace usable offline. Space treats Markdown as data. It never uses Markdown as a source of executable code, including code blocks in notes and conversations. Historical file contents live in [Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects). A previous note can be read through Space or Git.
 
 | Material | Ownership and portability |
 | --- | --- |
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. It records the view name, implementation ID, data sources, filters, grouping and other settings. |
 | [Custom view code](#view-files) | Variants of a custom view share one directory of HTML, CSS and JavaScript files under `.space/views/` by default. Track them in the same workspace Git repository. The Space installation supplies the built-in views and SDK. |
-| Workspace settings, instructions and skills | Markdown files under `.space` travel with the workspace. References within the workspace must survive a different absolute path on another machine. |
-| [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.md` on the VM. The file is local to this workspace copy. |
+| Workspace settings | Track the folder icon map in `.space/settings.json`. A folder move updates its settings and links in the same commit. |
+| Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
+| [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
 | Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
-| Change records | Track assignment state, change metadata and the membership of the last group undo in Markdown under `.space`. Keep chat messages and historical note contents out of current notes and task results. |
+| [Assignments](#background-assignments) | Track `.space/assignments/<id>.json` while a request is in progress or available for retry. Store its completion in the final commit. |
+| Change records | Each committed Space edit has a JSON record in its Git commit. It carries the operation identity, affected paths and details needed for individual and grouped undo. |
+| Local recovery | Exclude `.space/pending/` from Git. Keep the write journal and partial assignment output here until resolved. |
 | File versions | One `.git` at the workspace root holds the version history. Space and the user share the same branch history. Git internals are excluded from the workspace tree, content search and agent tools. |
 | Inputs and attachments | Preserve original files in place during analysis. After review the user chooses which files to delete. [Retained documents and images](#documents-and-images) stay in their original formats in ordinary workspace folders. |
 | [Search and task indexes](#search-at-the-expected-scale) | A SQLite database in the service's memory is rebuilt from workspace files on every service start. No index file enters the workspace or Git. Losing the index must never lose a task, conversation, version, link target or undo action. |
 
-Users may configure a private remote and synchronize the branch themselves. Space makes local commits. Remote configuration, pulls and pushes remain under user control. Work without a network or remote must be possible.
+Users may configure a private remote and synchronize the branch themselves. Space makes local commits. Preserve the commit messages and full history to retain undo and assignment results. Remote configuration, pulls and pushes remain under user control. Work without a network or remote must be possible.
 
 **Portability check.** With pending writes complete and the service stopped, copy the folder including `.space` and `.git` to a different path in a fresh VM. Open it from a fresh browser without the previous machine's caches. Verify tab order and selection, note links, a saved task view, a conversation with citations, a previous file version and selective undo. In a separate full clone, verify that a user can search old messages, follow a citation and inspect an existing change card before signing in to Codex. Local-only files require a folder copy.
 
@@ -272,9 +275,9 @@ Anyone with read access to a synchronized repository can read the committed mess
 ### Version boundaries
 
 - Resolve the selected directory itself. Never attach Space to a repository in an ancestor directory. Preserve the existing branch and history. A new repository gets an initial baseline of eligible files. For an existing repository, record uncommitted starting versions of affected files separately before a Space mutation. Treat pre-existing content as outside the agent's assignment.
-- Respect the user's existing Git exclusions. Check them before creating tracked service records. If a required path such as `.space/changes/` is excluded, name the conflicting rule and withhold operations that depend on it. Reading and searching remain available. Exclude local recovery data and tab state before the initial baseline.
+- Respect the user's existing Git exclusions. If a required path such as `.space/assignments/` is excluded, name the conflicting rule and withhold operations that depend on it. Reading and searching remain available. Exclude `.space/pending/` and `.space/tabs.json` before the initial baseline.
 - Each independently undoable Space action creates one commit. A move, synchronized heading and all link repairs that belong to it share a commit. Group consecutive typing into saved revisions. Serialize edits received by the service and check the base revision again when each writer reaches the front of the queue.
-- Save a Markdown change record under `.space/changes/` with a stable change ID, origin, optional assignment ID, operation, affected paths and any semantic details needed for reversal. Include the change ID in the commit message. Resolve the old and new content from the parent and the commit itself. The record never needs to contain the ID of its own commit.
+- Give each action commit a short subject and a `Space-Change` [Git trailer](https://git-scm.com/docs/pretty-formats). The single-line JSON object contains `version` (1), `change` and an optional `completion`. Record the stable change ID, operation ID and argument digest, origin, affected paths, assignment and details needed for reversal. Read file contents from the commit and its first parent. Empty folder operations and a reversal marked `Kept` can leave the Git tree unchanged.
 - The [inbox example](../product/mockup.html#changes) yields five content-change commits for three separate moves and two independent edits. The assignment ID groups them into one card and one expandable entry in `Change history`. An unrelated user edit between the moves remains a separate entry.
 - Derive the visible timeline from content changes and their records. Exclude bookkeeping files from the displayed file count. Automatic chat persistence and tab navigation never create visible change entries. Preserve observed changes from other editors, including committed changes pulled by the user, without committing the same version twice.
 
@@ -283,7 +286,7 @@ Anyone with read access to a synchronized repository can read the committed mess
 Space serializes writes within a workspace. The service uses the Git CLI and a local journal to [recover interrupted changes](../operations/README.md#monitoring-and-recovery).
 
 1. Check the current branch, tip, index and paths against the expected revisions. Stop on unresolved conflicts, staged edits to a target, an ignored file that would need tracking or an unexpected branch change. Preserve unrelated staged work. Report the affected paths. Never reset, stash, force-add ignored inputs or rewrite user history automatically.
-2. Use a temporary [Git index](https://git-scm.com/docs/git) based on the observed tip to prepare a candidate commit from the intended bytes and change record. Keep a local Markdown record in `.space/pending/` with the operation ID, change ID, branch, old and candidate commit IDs, and the state of each path before and after the operation. Represent absent paths and empty directories explicitly. Persist it before touching live files. Include directory operations in the permanent change record so undo can recreate an empty folder.
+2. Use a temporary [Git index](https://git-scm.com/docs/git) based on the observed tip to prepare a candidate commit from the intended bytes and change record. Write a local JSON journal at `.space/pending/write.json` with the operation ID, change ID, branch, old and candidate commit IDs, and the state of each path before and after the operation. Represent absent paths and empty directories explicitly. Persist it before touching live files. Include directory operations in the permanent change record so undo can recreate an empty folder.
 3. Recheck the affected paths, use temporary files and atomic replacements per path, then verify the resulting contents. Advance the branch with [git update-ref](https://git-scm.com/docs/git-update-ref) conditional on its previous tip. Reconcile only the affected entries in the normal index if they still match their expected state. Preserve any intervening staging. Publish success after the commit is reachable and the change card can be reconstructed.
 4. Recover pending writes before indexing, classifying external edits or serving new mutations. For a reachable candidate, reconcile the index and rebuild the result without applying the operation twice. For an unpublished candidate with an unchanged branch, restore the previous version only for paths still matching Space's intended writes. Preserve intervening changes. If either state is unclear, surface a conflict and keep the recovery record. Resume affected mutations after reconciliation.
 
@@ -310,7 +313,7 @@ On reload or restart, reopen the last ordered list of restorable Space tabs and 
 
 The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
 
-**Tab storage.** Space keeps `.space/tabs.md` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone starts with an empty document area.
+**Tab storage.** Space keeps `.space/tabs.json` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone starts with an empty document area.
 
 **Check.** Open a note, `Tasks` and a saved bookshelf in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the empty document area. Closing every tab and reloading must also leave it empty.
 
@@ -530,7 +533,7 @@ This decision covers a personal installation in a local VM. Before offering a ho
 
 - On send, capture the active view, current filters, note references, explicit mentions and any attached quotation. Keep the original quote with the chat message. A pinned destination for decisions stays fixed as the user browses. Codex [retrieves additional context](#how-codex-finds-relevant-material) through the same workspace API.
 - Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Map streamed message text and tool progress to the Space UI. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
-- Use temporary Codex threads. Space can reconstruct context from its own Markdown after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
+- Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
 - Each attempt includes the current [instructions and skills](../product/skills.md). Codex chooses the relevant guidance. The service enforces permissions independently.
 
 **Tool transport.** A private [stdio MCP server](https://developers.openai.com/codex/mcp/) forwards [tool calls](tools.md) over a VM-local Unix socket bound to one active attempt. The service checks each call and returns its actual result. Each attempt has its own connection. Space revokes access at completion, failure or Stop. It exposes no public MCP endpoint and leaves global Codex settings untouched.
@@ -540,6 +543,12 @@ This decision covers a personal installation in a local VM. Before offering a ho
 ## Background assignments
 
 The service owns each accepted assignment for its lifetime. Hiding Chat, switching tabs, closing the browser or losing the forwarded connection leaves the assignment running in the VM. The [background demo](../product/mockup.html#background) illustrates the hidden chat. The service extends that behavior across browser sessions.
+
+### Assignment storage
+
+Keep each unfinished assignment in `.space/assignments/<id>.json`. A running, waiting, stopped, failed or interrupted request retains its identity and progress. Chat requests also keep the context needed for retry. Checkpoint partial output in local `.space/pending/job-<id>.json`. One-off prompts and replies stay local to this copy. For an initial one-off send, record the checkpoint ID and content digest in the local write journal before creating the checkpoint. A rollback clears only the matching unpublished checkpoint. A published assignment keeps its prompt for retry.
+
+On success, record the [completion](data-model.md) in the same commit that removes the unfinished file and saves any final chat message. Clear the local checkpoint once publication succeeds. After recovery, combine completed assignments from Git with unfinished files. Match repeated sends against the original request digest and derive the state of each edit from history. A completed request can have no edits and no conversation.
 
 ### Organizing the inbox
 

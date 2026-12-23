@@ -139,8 +139,9 @@ test('record paths, aliases and symlinks are inaccessible through text and binar
   const root = folder(t)
   const app = new Workspace(root)
   symlinkSync(tmpdir(),join(root,'link'))
-  for (const path of ['.git/HEAD','.space/changes/x.md','.space/pending/write.md','.space/chats/x.md',
-    '.space/assignments/x.md','.space/tabs.md','.space/../x.md','/x.md','./x.md','link/x.md']) {
+  for (const name of ['settings.json','tabs.json']) writeFileSync(join(root,'.space',name),'{}')
+  for (const path of ['.git/HEAD','.space/settings.json','.space/pending/write.json','.space/chats/x.md',
+    '.space/assignments/x.json','.space/tabs.json','.space/SETTINGS.JSON','.space/../x.md','/x.md','./x.md','link/x.md']) {
     for (const [action,args] of Object.entries({
       save:{path,base:'absent',text:'x'}, resource:{path,base:'absent'}, read:{path}
     })) assert.throws(() => app.execute(action,args,'test',{window:'me'}))

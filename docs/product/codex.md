@@ -28,7 +28,7 @@ A one-off request leaves no conversation in **Chats**. Changes still appear in a
 
 ## Long-running assignments
 
-Each request starts an assignment. A clarification belongs to that same assignment. You can work in a different conversation while one is busy. Drafts and scroll positions stay with their conversations during the browser session.
+Each request starts an assignment. A clarification belongs to that same assignment. Space keeps [unfinished work](workspace.md#inside-the-workspace-folder) in the workspace and records completion in Git so the results survive a restart. You can work in a different conversation while one is busy. Drafts and scroll positions stay with their conversations during the browser session.
 
 - Hiding Chat or closing the browser lets accepted file work continue while the VM and service run. Window commands need the original browser and, for Chat, the original conversation visible.
 - The **Chat** and **Search Space** indicators show progress or a need for input. A question or deletion waits for you. Only you can confirm deletion.

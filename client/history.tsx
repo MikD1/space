@@ -83,7 +83,7 @@ function Details({app,row}:{app:SpaceWindow,row:Row}) {
   },[row.id])
   if (error) return <p role="alert">{error}</p>
   if (!files) return <p>Loading…</p>
-  return files.map((file,i) => file.path === '.space/settings.md' && files.length > 1 ? null :
+  return files.map((file,i) => file.path === '.space/settings.json' && files.length > 1 ? null :
     <FileVersion app={app} file={file} key={file.path} current={row.currentPaths?.[i] ?? file.path}/>)
 }
 

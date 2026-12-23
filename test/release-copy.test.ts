@@ -13,7 +13,7 @@ import { releaseTest } from './release.ts'
 
 const git = (root:string,...args:string[]) => execFileSync('git',['-C',root,'-c','core.hooksPath=/dev/null',
   '-c','core.fsmonitor=false','-c','protocol.allow=never','-c','protocol.file.allow=always',...args],{encoding:'utf8'}).trim()
-const tabs = '.space/tabs.md'
+const tabs = '.space/tabs.json'
 const plan = 'Plan.md'
 const before = '# Plan\n\nMeeting place pending.\n\nSee [[Guide]].\n'
 const saved = before.replace('Meeting place pending.', 'Meet in the courtyard.')
@@ -197,7 +197,9 @@ test(output !== undefined ? 'Export a generated Space workspace for a separate p
   const head = git(root,'rev-parse','HEAD')
   const history = git(root,'rev-list','HEAD')
   const files = [plan,list,image,'Venue.pdf','Guide.md','Club/Calendar.md','Shelf.view.md','Events.view.md',
-    '.space/settings.md',transcript,...['api.md','index.html','styles.css','view.js'].map(name => '.space/views/bookshelf/'+name)]
+    '.space/settings.json',transcript,...['api.md','index.html','styles.css','view.js'].map(name => '.space/views/bookshelf/'+name)]
+  assert.deepEqual(JSON.parse(read('.space/settings.json')),{icons:{Club:'Heart'}})
+  assert.deepEqual(git(root,'ls-files','.space').split('\n'),files.filter(path => path.startsWith('.space/')).sort())
   const original = files.map(path => readFileSync(join(root,path)))
   assert.match(read('Shelf.view.md'),/Books\/Reading List.md[\s\S]*Unread/)
   assert.match(read('Events.view.md'),/Club\/[\s\S]*Any date[\s\S]*Heading/)

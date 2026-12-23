@@ -2,6 +2,14 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-23: Store operation details and completion in Git commits
+
+Each [Space edit](design.md#version-boundaries) carries a versioned JSON trailer in the commit that records its effects. Finishing an assignment also removes its working file in that commit. Working files scale with unfinished requests. A full clone carries the history and operation IDs needed to recover results. Reconstructing them requires reading the log. Rewriting or squashing commits can lose the metadata.
+
+## 2026-12-23: Separate shared settings from local tabs
+
+Use [JSON files](data-model.md) for machine-readable state. Commit folder icons with the workspace and keep tab positions and recovery files local to each copy. Navigation creates no commits. Restoring tabs on another machine requires a folder copy.
+
 ## 2026-12-21: Serve one local workspace per instance
 
 The user works in a host browser while files, Git and Codex live in a Linux VM. A [single service and forwarded port](design.md#running-space) give all actions the same workspace boundary and let accepted work survive a closed browser. Saving requires a connection to the VM. Changing roots requires a service restart.

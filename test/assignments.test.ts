@@ -1,13 +1,17 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import type { AgentRequest, AgentState, Chat } from '../shared/agent.ts'
 import type { Row } from '../shared/model.ts'
 import type { Driver, Turn } from '../server/driver.ts'
+import { AssignmentFiles, type Assignment } from '../server/assignment-files.ts'
 import { start } from '../server/http.ts'
+import { Store } from '../server/store.ts'
+import { Workspace } from '../server/workspace.ts'
 
 class Runtime implements Driver {
   turns: (Turn & {finish:()=>void, fail:(error:Error)=>void})[] = []
@@ -65,6 +69,8 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   driver.error = undefined
   await connect()
   const {attempt} = (await action(request)).jobs[0]
+  const record = '.space/assignments/inbox.json'
+  assert.equal(JSON.parse(workspace.store.git(['show','HEAD:'+record]).toString()).status,'running')
   await action(request,'replacement')
   assert.equal(driver.turns.length,1)
   await assert.rejects(action({...request,text:'changed'}),/different/)
@@ -82,6 +88,8 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   assert.equal((await chat()).messages.at(-1)?.text,waiting.question)
   await action({action:'answer',id:'inbox',attempt,questionId:waiting.questionId!,text:'Keep one list'},'replacement')
   assert.equal(await answer,'Keep one list')
+  const input = {path:paths[0],rev:workspace.store.revision(paths[0])}
+  await turn.call({action:'processed',args:input})
   const items = paths.map((path,i) => {
     const base = workspace.store.revision(path)
     return {action:i<3 ? 'move' : 'save',op:'step'+i,requested:i!==4,
@@ -96,6 +104,9 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   turn.finish()
   await setImmediate()
   assert.equal((await job('inbox')).status,'done')
+  assert.equal(workspace.store.read(record),null)
+  assert.deepEqual(workspace.store.git(['diff','--name-status','HEAD^','HEAD']).toString().trim().split('\n'),
+    ['D\t'+record,'M\t.space/chats/chat.md'])
   const saved = await chat()
   assert.deepEqual(saved.messages.map(m => m.text),[
     request.text,'I can merge the lists.','One list or two?','Keep one list','Complete.'
@@ -113,6 +124,12 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   const reopened = await restart()
   assert.deepEqual(await chat(),undone)
   assert.deepEqual((await job('inbox')).changes,ids)
+  assert.deepEqual((await job('inbox')).unsolicited,[ids[4]])
+  assert.equal((await job('inbox')).attempt,attempt)
+  assert.deepEqual((await job('inbox')).processed,[input])
+  await action(request)
+  await assert.rejects(action({...request,text:'changed'}),/different/)
+  assert.equal(driver.turns.length,1)
   assert.deepEqual(reopened.history.members('inbox',true),ids.slice(1))
   reopened.execute('redoGroup',{assignment:'inbox'},'redo',{window:'new'})
   assert.equal(reopened.history.findOp('inbox:step0')?.state,'Undone')
@@ -215,11 +232,75 @@ test('lost tool reply and an interrupted stream recover from disk without reappl
   assert.equal((await chat()).messages.filter(m => m.text === 'Partial report').length,1)
 })
 
+test('a rejected send removes only its own unpublished one-off prompt',async t => {
+  const {root,restart,action,connect,driver} = await fixture(t)
+  writeFileSync(join(root,'.gitignore'),'/.space/assignments/\n')
+  const {store} = await restart()
+  await connect()
+  const request = send('private')
+  await assert.rejects(action(request),/ignored by/)
+  assert.equal(store.localJob(request.id),null)
+  assert.deepEqual((await action()).jobs,[])
+  const existing = Buffer.from('Keep this checkpoint')
+  store.localJob(request.id,existing)
+  await assert.rejects(action(request),/checkpoint already exists/)
+  await assert.rejects(action({...request,conversation:'chat'}),/checkpoint already exists/)
+  assert.deepEqual(store.localJob(request.id),existing)
+  assert.equal(driver.turns.length,0)
+  assert.doesNotMatch(store.git(['log','-p','--all']).toString(),/Request private/)
+})
+
+function interruptedSend(root:string, point:string) {
+  const store = new Store(root,phase => { if (phase === point) throw Error('crash') })
+  const files = new AssignmentFiles(new Workspace(store))
+  const entry:Assignment = {
+    base:'absent',hash:'fixture',context:{timezone:'UTC'},overlay:[],
+    job:{id:'send',attempt:'first',status:'running',time:new Date().toISOString(),
+      partial:'',progress:'Working',changes:[],unsolicited:[]}
+  }
+  const message = {id:'request',role:'user' as const,text:'Local question',assignment:'send'}
+  assert.throws(() => files.save(entry,{},message),/crash/)
+  assert.match(store.localJob('send')!.toString(),/Local question/)
+  assert.doesNotMatch(readFileSync(join(root,'.space/pending/write.json'),'utf8'),/Local question/)
+}
+
+test('an unpublished one-off send rolls back its checkpoint and can be sent again',async t => {
+  const {root,restart,action,connect,driver} = await fixture(t)
+  interruptedSend(root,'before-ref')
+  const recovered = await restart()
+  assert.equal(recovered.store.localJob('send'),null)
+  assert.deepEqual((await action()).jobs,[])
+  await connect()
+  await action(send('send'))
+  assert.match(driver.turns[0].prompt,/Request send/)
+  assert.doesNotMatch(driver.turns[0].prompt,/Local question/)
+})
+
+test('rolling back a one-off send preserves an intervening checkpoint',async t => {
+  const {root} = await fixture(t)
+  interruptedSend(root,'before-ref')
+  writeFileSync(join(root,'.space/pending/job-send.json'),'Outside checkpoint')
+  const recovered = new Store(root)
+  assert.equal(recovered.localJob('send')!.toString(),'Outside checkpoint')
+  assert.match(recovered.warning,/Recovery conflict/)
+})
+
+test('a published one-off send retains its checkpoint for journal recovery',async t => {
+  const {root,restart,action,connect,driver,job} = await fixture(t)
+  interruptedSend(root,'after-ref')
+  const recovered = await restart()
+  assert.equal((await job('send')).status,'interrupted')
+  await connect()
+  await action({action:'retry',id:'send',attempt:'first'})
+  assert.match(driver.turns[0].prompt,/Local question/)
+  assert.doesNotMatch(recovered.store.git(['log','-p','--all']).toString(),/Local question/)
+})
+
 test('overlay input survives disconnect and interrupted Retry without appearing in Git or Chats', async t => {
-  const {restart,action,connect,driver,job} = await fixture(t)
+  const {root,restart,action,connect,driver,job} = await fixture(t)
   await restart()
   await connect()
-  const request = {...send('overlay'),text:'Private prompt'}
+  const request = {...send('overlay'),text:'Private prompt',context:{timezone:'UTC',selection:'Private context'}}
   await action(request)
   const first = driver.turns[0]
   const question = first.call({action:'ask',args:{question:'Private question'}})
@@ -246,7 +327,47 @@ test('overlay input survives disconnect and interrupted Retry without appearing 
   assert.equal(reopened.history.rows().length,0)
   assert.equal(reopened.store.localJob(id),null)
   assert.doesNotMatch(reopened.store.git(['log','-p','--all']).toString(),/Private /)
+  assert.equal(reopened.store.git(['ls-files','.space']).toString(),'')
+  const copy = mkdtempSync(join(tmpdir(),'space-finished-'))
+  t.after(() => rmSync(copy,{recursive:true,force:true}))
+  execFileSync('git',['clone','-q','--no-local',root,copy])
+  await restart(copy)
+  const restored = await job(id)
+  assert.equal(restored.status,'done')
+  assert.equal(restored.attempt,state.jobs[0].attempt)
+  assert.equal(restored.partial,'')
+  assert.deepEqual((await action(request)).chats,[])
+  await assert.rejects(action({...request,text:'different'}),/different/)
+  assert.equal(driver.turns.length,2)
 })
+
+for (const point of ['before-ref','after-ref']) {
+  test('a crash '+point+' keeps the final reply and completion consistent',async t => {
+    const {root,restart,job,chat} = await fixture(t)
+    let crash = false
+    const store = new Store(root,phase => { if (crash && phase === point) throw Error('crash') })
+    const files = new AssignmentFiles(new Workspace(store))
+    const entry:Assignment = {
+      base:'absent',hash:'fixture',context:{timezone:'UTC'},
+      job:{id:'finish',attempt:'first',conversation:'chat',status:'running',time:new Date().toISOString(),
+        partial:'',progress:'Working',changes:[],unsolicited:[]}
+    }
+    files.save(entry,{}, {id:'request',role:'user',text:'Question',assignment:'finish'},'Test')
+    entry.job.partial = 'Answer'
+    files.checkpoint(entry)
+    crash = true
+    assert.throws(() => files.save(entry,{status:'done'}),/crash/)
+    assert.ok(store.localJob('finish'))
+    const recovered = await restart()
+    const published = point === 'after-ref'
+    assert.equal((await job('finish')).status,published ? 'done' : 'interrupted')
+    assert.equal(recovered.store.read('.space/assignments/finish.json') === null,published)
+    assert.equal(recovered.history.completions().length,published ? 1 : 0)
+    assert.equal(recovered.store.localJob('finish'),null)
+    assert.deepEqual((await chat()).messages.map(m => m.text),['Question','Answer'])
+    assert.equal(recovered.store.git(['status','--porcelain']).toString(),'')
+  })
+}
 
 test('a damaged local stream cannot hide committed receipts or the original transcript', async t => {
   const {root,restart,action,connect,driver,chat,job} = await fixture(t)
@@ -260,7 +381,7 @@ test('a damaged local stream cannot hide committed receipts or the original tran
   const copy = mkdtempSync(join(tmpdir(),'space-damaged-'))
   cpSync(root,copy,{recursive:true})
   t.after(() => rmSync(copy,{recursive:true,force:true}))
-  writeFileSync(join(copy,'.space/pending/job-recover.md'),'{')
+  writeFileSync(join(copy,'.space/pending/job-recover.json'),'{')
   await restart(copy)
   const recovered = await job('recover')
   assert.equal(recovered.status,'interrupted')

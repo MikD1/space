@@ -135,3 +135,103 @@ test('undo cannot relocate a replacement after a confirmed deletion', async t =>
   assert.equal(String(app.store.read('Ref.md')),'[[New]]')
   assert.equal(app.store.read('Old.md'),null)
 })
+
+test('merged requests retain completion while the timeline follows the first parent', t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-merge-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  const git = (...args:string[]) => execFileSync('git', ['-C',root,'-c','user.name=Tester',
+    '-c','user.email=t@example.org','-c','commit.gpgSign=false',...args]).toString().trim()
+  const main = new Store(root)
+  const branch = git('branch','--show-current')
+  const history = new History(main)
+  assert.deepEqual(history.completions(),[])
+  git('switch','-qc','other')
+  const other = new Store(root)
+  const filename = '.space/assignments/task.json'
+  const completion = {
+    id:'task', time:'2026-12-23', attempt:'first', hash:'hash', status:'done' as const,
+    changes:[], unsolicited:[]
+  }
+  const record = {id:'start',op:'start',hash:'hash',action:'conversation',origin:'Space',time:'2026-12-23',
+    paths:[filename],hidden:true}
+  other.commit(record,[{path:filename,base:'absent',data:Buffer.from('{}')}])
+  other.commit({...record,id:'finish',op:'finish'},[{path:filename,base:other.revision(filename),data:null}],completion)
+  other.commit({...record,id:'edit',op:'edit',origin:'You',hidden:false,action:'save',paths:['A.md']},
+    [{path:'A.md',base:'absent',data:Buffer.from('Draft')}])
+  git('switch','-q',branch)
+  git('merge','-q','--no-ff','-m','Merge other','other')
+  for (const reader of [history, new History(new Store(root))]) {
+    assert.deepEqual(reader.completions(),[completion])
+    assert.equal(reader.findOp('edit'),undefined)
+    assert.deepEqual(reader.rows().map(row => [row.action,row.paths]), [['external',['A.md']]])
+  }
+  git('switch','-q','--detach','HEAD^')
+  assert.deepEqual(history.completions(),[])
+  assert.deepEqual(history.rows(),[])
+})
+
+test('malformed, duplicated and unrelated trailers leave external edits visible', t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-trailer-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  const store = new Store(root), history = new History(store)
+  const record = {id:'save-id',op:'save-op',hash:'hash',action:'save',origin:'You',time:'2026-12-23',paths:['A.md']}
+  store.commit(record,[{path:'A.md',base:'absent',data:Buffer.from('Draft')}])
+  const message = store.git(['log','-1','--format=%B']).toString()
+  const trailer = message.split('Space-Change: ')[1].trim()
+  for (const [index,body] of ['{','{"version":2}',trailer + '\nSpace-Change: ' + trailer,trailer,trailer].entries()) {
+    const path = index === 4 ? 'A.md' : index + '.md'
+    writeFileSync(join(root,path),'External')
+    execFileSync('git',['-C',root,'add',path])
+    execFileSync('git',['-C',root,'-c','user.name=Tester','-c','user.email=t@example.org',
+      'commit','-qm','Space: Save note','-m','Space-Change: ' + body])
+    assert.equal(history.rows()[0].action,'external')
+    assert.deepEqual(history.rows()[0].paths,[path])
+  }
+  assert.equal(history.findOp('save-op')?.id,record.id)
+  assert.equal(history.rows().length,6)
+})
+
+test('reusing a Space message or just its operation ID preserves the first undo target', t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-identities-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  const filename = 'A.md'
+  writeFileSync(join(root,filename),'Draft\n')
+  const store = new Store(root)
+  const record = {id:'change-id',op:'operation-id',hash:'hash',action:'save',origin:'You',time:'2026-12-23',paths:[filename]}
+  const commit = store.commit(record,[{path:filename,base:store.revision(filename),data:Buffer.from('Draft\nAdded\n')}])
+  const message = store.git(['log','-1','--format=%B']).toString()
+  const history = new History(store)
+  assert.equal(history.findOp(record.op)?.commit,commit)
+  for (const [i,args] of [['-C','HEAD'],['-m',message.replace('change-id','other-id')],
+    ['-m',message.replace('operation-id','other-op')]].entries()) {
+    writeFileSync(join(root,filename),'Draft\nAdded\nOther edit ' + i + '\n')
+    execFileSync('git',['-C',root,'-c','user.name=Tester','-c','user.email=t@example.org','commit','-qa',...args])
+    assert.equal(history.rows()[0].action,'external')
+  }
+  for (const reader of [history,new History(new Store(root))]) {
+    assert.equal(reader.rows().length,4)
+    assert.equal(reader.findOp(record.op)?.commit,commit)
+    assert.equal(reader.findOp('other-op'),undefined)
+    assert.equal(reader.inverse(record.id,false).edits[0].data?.toString(),'Draft\nOther edit 2\n')
+  }
+})
+
+test('smaller Git log pages preserve boundaries between adjacent same-tree operations', t => {
+  const root = mkdtempSync(join(tmpdir(), 'space-pages-'))
+  t.after(() => rmSync(root, {force:true, recursive:true}))
+  const store = new Store(root)
+  for (const folder of ['a','b','c','d']) {
+    store.commit({id:folder,op:folder,hash:folder,action:'mkdir',origin:'You',time:'2026-12-23',paths:[folder]},
+      [{path:folder,base:'absent',data:'dir'}])
+  }
+  const git = store.git.bind(store)
+  store.git = args => {
+    const count = args.find(arg => arg.startsWith('--max-count='))
+    if (count && Number(count.split('=')[1]) > 2)
+      throw Object.assign(Error('Git output too large'), {code:'ENOBUFS'})
+    return git(args)
+  }
+  const history = new History(store)
+  assert.deepEqual(history.rows().map(r => r.id), ['d','c','b','a'])
+  assert.deepEqual(history.inverse('b',false).edits, [{path:'b',base:'dir',data:null}])
+})
