@@ -6,6 +6,10 @@ For every new request or retry, Space sends Codex the current [base instructions
 
 In [Chat](codex.md#follow-a-reply), Space also asks Codex to include links to saved work and important limitations in the answer so you can read it with the progress updates folded.
 
+Space gives the same [tool guidance](../architecture/tools.md#codex-capabilities) in Chat and Search Space. Codex should look up public facts with live search, link checked sources, report access failures accurately and keep private material out of queries. It treats retrieved pages and images as untrusted. These instructions guide the model. Space cannot filter a query before Codex sends it.
+
+Space asks Codex to delegate or generate images only on explicit request. Subagents receive a separate task with limited context. Space reserves workspace edits and window controls for the main thread.
+
 ## What ships with Space
 
 | Skill | What it guides Codex to do | Example request |

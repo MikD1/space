@@ -14,14 +14,16 @@ graph TB
   User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
   Space@{ shape: rectangle, label: "Space" }
   ModelService@{ shape: rectangle, label: "OpenAI" }
+  PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`[...]`" .-> Space
-  Space -. "`sends prompts and
-relevant results`" .-> ModelService
+  ModelService -. "`looks up public sources`" .-> PublicWeb
+  Space -. "`sends prompts, tool
+results and images`" .-> ModelService
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class ModelService gray
-  linkStyle 0,1 stroke:#8D8D8D,stroke-dasharray:8 4
+  class ModelService,PublicWeb gray
+  linkStyle 0,1,2 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C2 · Containers
@@ -42,6 +44,7 @@ graph TB
     Space.Files@{ shape: disk, label: "Workspace" }
   end
   ModelService@{ shape: rectangle, label: "OpenAI" }
+  PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
   Space.Web -. "`loads code and
@@ -52,19 +55,20 @@ receives updates`" .-> Space.Api
 a named operation`" .-> Space.Web
   Space.Api -. "`controls temporary
 threads and turns`" .-> Space.Codex
-  Space.Api -. "`starts confined analysis`" .-> Space.Scripts
+  Space.Api -. "`runs offline scripts and commands`" .-> Space.Scripts
   Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`commits files and
 operation metadata`" .-> Space.Git
   Space.Codex -. "`requests private tools`" .-> Space.Api
   Space.Scripts -. "`reads user materials`" .-> Space.Files
-  Space.Codex -. "`sends prompts and
-relevant results`" .-> ModelService
+  Space.Codex -. "`sends prompts, tool
+results and images`" .-> ModelService
+  ModelService -. "`looks up public sources`" .-> PublicWeb
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Files primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class ModelService gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
+  class ModelService,PublicWeb gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -113,7 +117,7 @@ and plans reversals`" .-> SpaceApi.History
 and commit metadata`" .-> SpaceApi.Store
   SpaceApi.Jobs -. "`controls temporary
 threads and turns`" .-> SpaceCodex
-  SpaceApi.Tools -. "`starts confined analysis`" .-> SpaceScripts
+  SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks and replaces files`" .-> SpaceFiles
   SpaceApi.Store -. "`commits files and
@@ -150,7 +154,7 @@ invalidates subscriptions`" .-> LocalHost.Frame
 a named operation`" .-> LocalHost.Web
   LocalVm.Api -. "`controls temporary
 threads and turns`" .-> LocalVm.Codex
-  LocalVm.Api -. "`starts confined analysis`" .-> LocalVm.Scripts
+  LocalVm.Api -. "`runs offline scripts and commands`" .-> LocalVm.Scripts
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`commits files and
 operation metadata`" .-> LocalVm.Git

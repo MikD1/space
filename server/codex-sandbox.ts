@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, realpathSync, readdirSync } from 'node:fs'
 import type { Readable } from 'node:stream'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export class Disconnected extends Error { override name = 'Disconnected' }
@@ -38,10 +38,12 @@ function discover() {
 }
 
 const disabled = [
-  'shell_tool','unified_exec','view_image','code_mode','plugins','hooks','apps','multi_agent',
-  'browser_use','computer_use','image_generation','workspace_dependencies','shell_snapshot',
+  'shell_tool','unified_exec','plugins','hooks','apps',
+  'browser_use','computer_use','workspace_dependencies','shell_snapshot',
   'skill_mcp_dependency_install'
 ]
+const enabled = ['view_image','image_generation','multi_agent','multi_agent_v2']
+export const privateNames = ['space','run_script','exec_command','write_stdin','prepare_image']
 const inside = (parent:string, path:string) => path === parent || path.startsWith(parent + '/')
 
 // The networked runtime has no workspace, shell, user config, browser
@@ -58,6 +60,14 @@ export function appServer(root:string, socket:string, options:Options) {
     const folder = realpathSync(root)
     if (folder === '/' || inside(folder,'/tmp') || inside(folder,home) || inside(home,folder) ||
         inside(folder,realpathSync(binary)) || inside(folder,homedir())) throw Error()
+    // Code Mode runs in a sibling executable from the same CLI installation.
+    // A standalone CLI can still use the direct tools without this optional host.
+    const host = join(dirname(binary),'codex-code-mode-host')
+    const hasHost = lstatSync(host,{throwIfNoEntry:false})?.isFile()
+    if (hasHost) {
+      if (inside(folder,realpathSync(host))) throw Error()
+      accessSync(host,constants.X_OK)
+    }
     const file = lstatSync(auth,{throwIfNoEntry:false})
     if (file && (offline?.provider || !file.isFile() || file.nlink !== 1 || inside(folder,realpathSync(auth)))) throw Error()
     const args = [
@@ -65,23 +75,27 @@ export function appServer(root:string, socket:string, options:Options) {
       '--ro-bind','/etc/ssl/certs/ca-certificates.crt','/etc/ssl/certs/ca-certificates.crt',
       '--ro-bind','/etc/resolv.conf','/etc/resolv.conf',
       '--ro-bind',binary,'/runtime/codex','--ro-bind',bridge,'/runtime/mcp.mjs',
+      ...(hasHost ? ['--ro-bind',host,'/runtime/codex-code-mode-host'] : []),
       '--ro-bind',socket,'/runtime/space.sock',
       '--tmpfs','/home','--dir','/home/codex',
       ...(file ? ['--ro-bind',auth,'/home/codex/auth.json'] : []),
       '--setenv','HOME','/home','--setenv','CODEX_HOME','/home/codex','--setenv','PATH','/runtime',
       '--dir','/space','--chdir','/space',
+      '--ro-bind',join(dirname(socket),'images'),'/space/images',
       ...(offline?.provider ? ['--ro-bind',offline.provider,'/runtime/provider.mjs'] : []),
       '--remount-ro','/','--',
       ...(offline?.provider ? ['/runtime/node','/runtime/provider.mjs'] : []),
       '/runtime/codex','app-server','--stdio','--strict-config',
       ...disabled.flatMap(key => ['--disable',key]),
+      ...enabled.flatMap(key => ['--enable',key]),
+      ...['code_mode','code_mode_only'].flatMap(key => [hasHost ? '--enable' : '--disable',key]),
+      '-c','agents.max_threads=3','-c','agents.max_depth=1',
       '-c','forced_login_method="chatgpt"','-c','cli_auth_credentials_store="file"',
-      '-c','web_search="disabled"','-c','projects."/space".trust_level="trusted"',
-      // Delegate only these two private entry points to the Space service.
-      // It verifies the attempt, isolates scripts and requires user confirmation for deletion.
+      '-c','web_search="live"','-c','projects."/space".trust_level="trusted"',
+      // Keep these direct so each call reaches the attempt and confirmation checks.
       '-c','mcp_servers.space={command="/runtime/node",args=["/runtime/mcp.mjs"],tool_timeout_sec=3600,'+
-        'required=true,omit_tools_from=["deferred","code_mode"],enabled_tools=["space","run_script"],'+
-        'tools={space={approval_mode="approve"},run_script={approval_mode="approve"}}}'
+        'required=true,omit_tools_from=["deferred","code_mode"],enabled_tools='+JSON.stringify(privateNames)+
+        ',tools={'+privateNames.map(name=>name+'={approval_mode="approve"}').join(',')+'}}'
     ]
     return spawn(offline?.bwrap ?? '/usr/bin/bwrap',args,{env:{},stdio:['pipe','pipe','ignore']})
   } catch { throw new Disconnected(isolation) }
@@ -133,7 +147,9 @@ function workspace(root:string, empty:string, fds:number[]) {
 
 // Model-supplied commands use a separate PID, mount and network namespace.
 // No login, host home, service socket or inherited host environment is present.
-export async function script(root:string, dir:string, script:string, signal:AbortSignal, options:Options) {
+const limits = isolation + ' Scripts are limited to 30 seconds and 512 KiB of output.'
+
+export function bash(root:string, dir:string, signal:AbortSignal, options:Options, command?:string) {
   const fds:number[] = []
   try {
     const args = [
@@ -141,34 +157,77 @@ export async function script(root:string, dir:string, script:string, signal:Abor
       '--ro-bind-try','/usr/share/poppler','/usr/share/poppler',
       '--ro-bind',sdk,'/sdk', ...workspace(root,join(dir,'empty'),fds),
       '--bind',join(dir,'scratch'),'/scratch','--setenv','HOME','/scratch',
-      '--setenv','PATH','/runtime:/usr/bin','--chdir','/workspace','--remount-ro','/',
+      '--setenv','PATH','/runtime:/usr/bin','--chdir','/workspace',
+      // Keep the command out of host process arguments and leave stdin for the terminal.
+      ...(command === undefined ? [] : ['--file',String(fds.length+3),'/runtime/command']),
+      '--remount-ro','/',
       '--','/usr/bin/prlimit','--cpu=30','--nofile=1024','--nproc=1024','--fsize=268435456','--',
-      '/bin/bash','--noprofile','--norc','-s'
+      '/bin/bash','--noprofile','--norc',command === undefined ? '-s' : '/runtime/command'
     ]
-    return await new Promise<{code:number,stdout:string,stderr:string}>((resolve,reject) => {
-      const child = spawn(options.offline?.bwrap ?? '/usr/bin/bwrap',args,{
-        env:{},signal,timeout:30_000,killSignal:'SIGKILL',stdio:['pipe','pipe','pipe',...fds]
-      })
-      let failed = false
-      const capture = (stream:Readable) => {
-        const parts:Buffer[] = []
-        let length = 0
-        stream.on('data',(part:Buffer) => {
-          length += part.length
-          if (length > 512*1024) { failed = true; child.kill('SIGKILL') }
-          else parts.push(part)
-        })
-        return () => Buffer.concat(parts).toString()
-      }
-      const stdout = capture(child.stdout!), stderr = capture(child.stderr!)
-      child.on('error',() => { failed = true })
-      child.on('close',code => {
-        if (failed || code === null || stderr().startsWith('bwrap:')) reject(Error())
-        else resolve({code,stdout:stdout(),stderr:stderr()})
-      })
-      child.stdin!.on('error',() => {})
-      child.stdin!.end(script)
+    const child = spawn(options.offline?.bwrap ?? '/usr/bin/bwrap',args,{
+      env:{},detached:true,
+      stdio:['pipe','pipe','pipe',...fds,...(command === undefined ? [] : ['pipe' as const])]
     })
-  } catch { throw new Disconnected(isolation + ' Scripts are limited to 30 seconds and 512 KiB of output.') }
+    let failed = false, code:number|null = null
+    // Stop can arrive while bubblewrap is still setting up its death signal.
+    // Terminate the dedicated process group, including any startup helper.
+    const stop = () => {
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+      failed = true
+      try { process.kill(-child.pid,'SIGKILL') } catch { child.kill('SIGKILL') }
+    }
+    const timer = setTimeout(stop,30_000)
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort',stop,{once:true})
+    // Draining a running terminal never resets the byte limit. Keep incomplete
+    // UTF-8 characters and any partial bubblewrap diagnostic until resolved.
+    const capture = (stream:Readable, diagnostic=false) => {
+      const decoder = new TextDecoder('utf-8',{ignoreBOM:true})
+      let text = '', length = 0
+      stream.on('data',(part:Buffer) => {
+        length += part.length
+        if (length > 512*1024) { failed = true; stop() }
+        else text += decoder.decode(part,{stream:true})
+      })
+      stream.on('end',() => { text += decoder.decode() })
+      return () => {
+        if (diagnostic && text.startsWith('bwrap:')) throw new Disconnected(limits)
+        if (diagnostic && code === null && 'bwrap:'.startsWith(text)) return ''
+        const output = text
+        text = ''
+        return output
+      }
+    }
+    const stdout = capture(child.stdout!), stderr = capture(child.stderr!,true)
+    if (command !== undefined) {
+      const source = child.stdio[fds.length+3] as NonNullable<typeof child.stdin>
+      source.on('error',() => { failed = true })
+      source.end(command)
+    }
+    child.stdin!.on('error',() => {})
+    const done = new Promise<void>(resolve => {
+      child.on('error',() => { failed = true })
+      child.on('close',status => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort',stop)
+        code = status
+        if (code === null) failed = true
+        resolve()
+      })
+    })
+    return {stdin:child.stdin!,stop,done,read() {
+      if (failed) throw new Disconnected(limits)
+      return {code,stdout:stdout(),stderr:stderr()}
+    }}
+  } catch { throw new Disconnected(limits) }
   finally { for (const fd of fds) closeSync(fd) }
+}
+
+export async function script(root:string, dir:string, script:string, signal:AbortSignal, options:Options) {
+  const task = bash(root,dir,signal,options)
+  task.stdin.end(script)
+  await task.done
+  const {code,stdout,stderr} = task.read()
+  if (code === null) throw new Disconnected(limits)
+  return {code,stdout,stderr}
 }

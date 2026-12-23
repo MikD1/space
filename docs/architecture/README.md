@@ -10,7 +10,7 @@ Suppose you ask, “Record our decision in the trip plan.”
 
 1. Space captures the conversation, pinned destination, active view and any quote you sent. It starts a temporary Codex thread for this attempt.
 2. The [workspace instructions and skills](../product/skills.md) guide the work. The `decisions` skill tells Codex to check the destination and preserve the reasons for the choice.
-3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. For larger inputs, `run_script` can analyze files in a separate sandbox with read-only workspace access and no network.
+3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. Codex can look up public sources through the model service.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
 Only the user can approve deletion. **Stop** revokes the attempt's tools and pending approvals. **Retry** checks what already succeeded. Data work can continue without an open window. Window commands need the originating browser and its current state.
@@ -23,7 +23,7 @@ Only the user can approve deletion. **Stop** revokes the attempt's tools and pen
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links. Operation IDs prevent a lost reply from causing a duplicate write. |
 | Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. It reports incomplete coverage while indexing. Task edits target the original Markdown line. |
 | Custom views | Each active view runs in an isolated frame. It publishes named actions. The host checks the user input or agent request against the current view before acting. |
-| Codex integration | Runs the local CLI with the user's ChatGPT login. Space keeps conversations, questions and change records. Each attempt gets its own private tool connection. |
+| Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images through the normal upload action and owns change records. |
 
 ## Further reading
 

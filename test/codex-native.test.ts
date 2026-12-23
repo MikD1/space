@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { appServer } from '../server/codex-sandbox.ts'
 import { privateTools } from '../server/mcp.ts'
+import { rev } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
 
 // Direct mcpServer/tool/call bypasses the approval checks on model calls.
-test('native CLI executes both private tools in an offline model turn', {timeout:15_000}, async t => {
-  if (!process.env.PATH?.split(':').some(dir => existsSync(join(dir,'codex')))) {
+for (const mode of ['Code Mode','standalone CLI']) test(
+  'offline native turn with live search configured, private tools and a subagent using '+mode,
+  {timeout:15_000}, async t => {
+  const cli = process.env.PATH?.split(':').map(dir => join(dir,'codex')).find(file => existsSync(file))
+  if (!cli) {
     t.skip('Native Codex CLI unavailable')
+    return
+  }
+  if (mode==='Code Mode' && !existsSync(join(dirname(realpathSync(cli)),'codex-code-mode-host'))) {
+    t.skip('Code Mode host unavailable')
     return
   }
   const dir = mkdtempSync('/tmp/space-native-')
@@ -21,9 +29,14 @@ test('native CLI executes both private tools in an offline model turn', {timeout
   mkdirSync(root)
   mkdirSync(home)
   writeFileSync(join(root,'Signal.md'),marker)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64')
+  writeFileSync(join(root,'Pixel.png'),png)
   const workspace = new Workspace(root)
   const provider = fileURLToPath(new URL('./fixture-responses.mjs',import.meta.url))
-  const options = {offline:{home,provider}}
+  // A standalone installation can have the CLI without the sibling Code Mode host.
+  const executable = mode==='standalone CLI' ? join(dir,'codex') : undefined
+  if (executable) symlinkSync(realpathSync(cli),executable)
+  const options = {offline:{home,provider,executable}}
   const tools = await privateTools(root,options)
   t.after(() => tools.close())
   const signedIn = join(dir,'signed-in')
@@ -54,33 +67,74 @@ test('native CLI executes both private tools in an offline model turn', {timeout
   await request('initialize',{clientInfo:{name:'space',version:'1.0.0'}})
   child.stdin.write('{"method":"initialized","params":{}}\n')
   assert.equal((await request('account/read',{refreshToken:false})).account,null)
-  const {thread} = await request('thread/start',{
+  const {thread,sandbox,approvalPolicy} = await request('thread/start',{
     cwd:'/space',ephemeral:true,sandbox:'read-only',approvalPolicy:'never',approvalsReviewer:'user'
   })
+  assert.deepEqual(sandbox,{type:'readOnly',networkAccess:false})
+  assert.equal(approvalPolicy,'never')
   const threadId = thread.id
   await request('mcpServerStatus/list',{threadId,serverName:'space'})
-  const prompt = 'Read Signal.md through Space and the isolated script.'
+  const prompt = JSON.stringify({text:'Read Signal.md and delegate pwd.',image:{path:'Pixel.png',base:rev(png)}})
   tools.activate({
     root,prompt,signal:t.signal,progress:()=>{},delta:()=>{},
-    call:async ({action,args}) => {
-      assert.equal(action,'read')
-      return workspace.execute(action,args,undefined,{window:'fixture'})
+    call:async ({action,args,op}) => {
+      assert.ok(action==='read' || action==='resource' || action==='save')
+      return workspace.execute(action,args,op,{window:'fixture'})
     }
-  })
+  },threadId)
   await request('turn/start',{threadId,input:[{type:'text',text:prompt}]})
   const results = new Map<string,unknown>()
+  const reports = new Map<string,unknown>()
+  let probe:string|undefined, searched = false, viewed:string|undefined
+  let childDenied = false
   for (;;) {
     const {method,params} = await next()
     if (method==='turn/completed') {
       assert.equal(params.turn.status,'completed')
-      break
+      if (params.threadId===threadId) break
+      continue
     }
-    if (method!=='item/completed' || params.item.type!=='mcpToolCall') continue
-    const {server,tool,status,result} = params.item
+    if (method!=='item/completed') continue
+    const {item} = params
+    if (item.type==='subAgentActivity' && item.kind==='started') probe = item.agentThreadId
+    if (item.type==='agentMessage') reports.set(params.threadId,JSON.parse(item.text))
+    if (item.type==='webSearch' && item.action?.type==='search') searched = true
+    if (item.type==='imageView') viewed = item.path
+    if (item.type!=='mcpToolCall') continue
+    const {server,tool,status,result} = item
     assert.equal(server,'space')
+    if (params.threadId===probe && tool==='space') {
+      assert.equal(item.arguments.action,'save')
+      assert.equal(status,'failed')
+      childDenied = true
+      continue
+    }
+    assert.equal(params.threadId,tool==='exec_command' ? probe : threadId)
     assert.equal(status,'completed',tool)
     results.set(tool,JSON.parse(result.content[0].text))
   }
   assert.partialDeepStrictEqual(results.get('space'),{text:marker})
   assert.deepEqual(results.get('run_script'),{code:0,stdout:marker,stderr:''})
+  assert.deepEqual(results.get('exec_command'),{code:0,stdout:'/workspace\n',stderr:''})
+  assert.equal(searched,true)
+  assert.ok(probe && probe!==threadId)
+  const policy = {live:true,directShell:false,readOnly:true,never:true}
+  const helper = reports.get(probe) as {save:unknown}
+  assert.partialDeepStrictEqual(helper,{...policy,spawn:false})
+  assert.equal(childDenied,true)
+  assert.match(JSON.stringify(helper.save),/main thread/i)
+  assert.equal(workspace.store.read('Forbidden.md'),null)
+  const parent = reports.get(threadId) as {view:{type:string,text?:string,image_url?:string}[]}
+  assert.partialDeepStrictEqual(parent,{...policy,spawn:true})
+  assert.equal(viewed,'/space/images/'+rev(png)+'.png')
+  assert.deepEqual(results.get('prepare_image'),{path:viewed})
+  assert.ok(parent.view.some(c => c.type==='input_image' && c.image_url==='data:image/png;base64,'+png.toString('base64')))
+  if (mode==='Code Mode') {
+    const calculation = parent.view.find(c => c.text?.startsWith('['))?.text
+    assert.ok(calculation)
+    const [answer,processType,fetchType,nested] = JSON.parse(calculation)
+    assert.deepEqual([answer,processType,fetchType],[42,'undefined','undefined'])
+    assert.ok(nested.includes('view_image'))
+    assert.ok(!nested.includes('exec_command') && !nested.includes('write_stdin'))
+  }
 })

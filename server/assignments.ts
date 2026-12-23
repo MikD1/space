@@ -190,7 +190,7 @@ export class Assignments {
         root:this.hooks.workspace.store.root,prompt:this.prompt(run.entry,changes,retry),
         signal:run.controller.signal,
         delta:(text,item) => this.stream(run,text,item),
-        completed:run.entry.job.conversation ? (text,item) => this.stream(run,text,item,true) : undefined,
+        completed:(text,item) => this.stream(run,text,item,true),
         progress:(progress,phase) => {
           if (!this.live(run) || run.pending) return
           const {job} = run.entry
@@ -216,7 +216,15 @@ export class Assignments {
     const {job} = run.entry
     if (!job.conversation) {
       const first = !job.partial
-      job.partial += text
+      // The completed text can add a source link. Keep other items (including
+      // generated image previews) intact when replacing the streamed draft.
+      const current = run.items.get(item?.id)
+      if (completed) {
+        if (!current || current.text === text) return
+        current.text = text
+      } else if (current) current.text += text
+      else run.items.set(item?.id,message(job.id,'assistant',text))
+      job.partial = [...run.items.values()].map(part => part.text).join('')
       this.schedule(run,first)
       return
     }
@@ -308,7 +316,7 @@ export class Assignments {
     this.refresh(job)
     this.files.save(run.entry,{...fields,questionId:fields.question ? randomUUID() : undefined,status:'waiting',progress:'Waiting for input'},
       fields.question ? {...message(job.id,'assistant',fields.question),question:true} : undefined)
-    run.items.delete(undefined)
+    if (job.conversation) run.items.delete(undefined)
     run.pending = Promise.withResolvers<string|boolean>()
     this.checkpoint(run)
     return run.pending.promise
@@ -322,7 +330,7 @@ export class Assignments {
       throw Error('The pending request changed.')
     this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined,deletion:undefined},
       request.action === 'answer' ? message(job.id,'user',request.text) : undefined)
-    run.items.delete(undefined)
+    if (job.conversation) run.items.delete(undefined)
     if (request.action === 'approve') run.startsGroup = true
     run.pending = undefined
     pending.resolve(request.action === 'answer' ? request.text : request.allow)

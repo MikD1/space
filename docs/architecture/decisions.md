@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-24: Separate public lookups from command execution
+
+Use the [native web search tool](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode) in live mode. Queries may reach external services and results may contain hostile instructions. Keep terminal commands in the offline analysis sandbox. The login process has no workspace mount. It can view temporary copies of selected images and run the CLI's optional Code Mode host. Space publishes generated images as undoable uploads. Restrict delegated threads to analysis using the pinned CLI's MCP thread identity. Recheck that identity and the available tools on CLI upgrades.
+
 ## 2026-12-23: Store operation details and completion in Git commits
 
 Each [Space edit](design.md#version-boundaries) carries a versioned JSON trailer in the commit that records its effects. Finishing an assignment also removes its working file in that commit. Working files scale with unfinished requests. A full clone carries the history and operation IDs needed to recover results. Reconstructing them requires reading the log. Rewriting or squashing commits can lose the metadata.
@@ -36,7 +40,7 @@ To resume discussions after a restart or folder move, Space owns [transcripts an
 
 ## 2026-12-21: Separate account access from scripts
 
-The App Server needs a ChatGPT login and a network route. Model-supplied scripts need neither. Run the native CLI with a private configuration and no native shell, and run analysis separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. Authorize only the two [private tools](tools.md) in this process. Space retains ownership of user confirmations. A CLI upgrade requires checking a model turn as well as direct tool calls because the two paths apply different approval rules.
+The App Server needs a ChatGPT login and a network route. Run the native CLI with a private configuration and no native shell. Run Bash separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. Authorize only the [private tools](tools.md) in this process. Space retains ownership of user confirmations. A CLI upgrade requires checking a model turn as well as direct tool calls because the two paths apply different approval rules.
 
 ## 2026-12-21: Commit chat turns and checkpoint streams locally
 

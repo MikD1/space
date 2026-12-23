@@ -3,13 +3,57 @@ import { createServer } from 'node:http'
 import { buffer } from 'node:stream/consumers'
 import { zstdDecompressSync } from 'node:zlib'
 
-// Run in the CLI's private network namespace. The first response requests
-// both advertised tools. The next response ends the turn.
+// Run in the CLI's private network namespace. Parent and child requests
+// can arrive in either order. Advance each from its own tool results.
 if (process.execPath!=='/runtime/node' || process.argv[2]!=='/runtime/codex') throw Error('Expected the offline CLI sandbox')
-const calls = [
-  ['space',{action:'read',argsJson:JSON.stringify({path:'Signal.md'})}],
-  ['run_script',{script:'test ! -w /workspace && cat /workspace/Signal.md'}]
-]
+
+function respond({input,tools},emit) {
+  const child = input.some(i => i.type==='agent_message' && i.recipient==='/root/probe')
+  const output = id => input.find(i => i.call_id===id && i.type.endsWith('_output'))?.output
+  const has = (namespace,name) => tools.find(t => t.name===namespace)?.tools.some(t => t.name===name) ?? false
+  function call(namespace,name,args,id=name) {
+    const available = namespace ? has(namespace,name) : tools.some(t => t.name===name)
+    if (available) emit({type:'function_call',name,namespace,id:'fc_'+id,call_id:id,arguments:JSON.stringify(args)})
+  }
+  const live = tools.some(t => t.type==='web_search' && t.external_web_access===true && !t.indexed_web_access)
+  const spawn = has('collaboration','spawn_agent')
+  const directShell = tools.some(t => ['exec_command','write_stdin','shell','shell_command'].includes(t.name))
+  const policy = input.filter(i => i.role==='developer').flatMap(i => i.content.map(c => c.text)).join('\n')
+  const report = {
+    live,spawn,directShell,readOnly:policy.includes('read-only'),never:policy.includes('Approval policy is currently never')
+  }
+  if (child) {
+    if (!output('exec_command') && has('mcp__space','exec_command'))
+      return call('mcp__space','exec_command',{cmd:'pwd',yield_time_ms:5000})
+    if (!output('child-save'))
+      return call('mcp__space','space',{action:'save',op:'child-save',requested:true,
+        argsJson:JSON.stringify({path:'Forbidden.md',base:'absent',text:'From the helper'})},'child-save')
+    report.save = output('child-save')
+  } else if (!output('space') && has('mcp__space','space')) {
+    // The local provider simulates the server-side result only when requested.
+    if (live) emit({type:'web_search_call',id:'ws_1',status:'completed',action:{type:'search',query:'test'}})
+    call('mcp__space','space',{action:'read',argsJson:JSON.stringify({path:'Signal.md'})})
+    call('mcp__space','run_script',{script:'test ! -w /workspace && cat /workspace/Signal.md'})
+    const user = input.findLast(i => i.role==='user')
+    call('mcp__space','prepare_image',JSON.parse(user.content[0].text).image)
+    return
+  } else if (!output('code') && !output('view_image')) {
+    const prepared = output('prepare_image')?.find(c => c.text?.startsWith('{'))?.text
+    if (!prepared) return
+    if (tools.some(t => t.name==='exec'))
+      return emit({type:'custom_tool_call',name:'exec',id:'ctc_1',call_id:'code',
+        input:'text([6 * 7, typeof process, typeof fetch, ALL_TOOLS.map(t => t.name)]);image(await tools.view_image('+prepared+'))'})
+    return call(undefined,'view_image',JSON.parse(prepared))
+  } else if (spawn && !output('spawn_agent')) {
+    return call('collaboration','spawn_agent',{task_name:'probe',message:'Check the terminal directory.',fork_turns:'none'})
+  } else if (spawn && !output('wait_agent') && !input.some(i => i.type==='agent_message')) {
+    return call('collaboration','wait_agent',{timeout_ms:10000})
+  }
+  if (!child) report.view = output('code') ?? output('view_image')
+  emit({type:'message',role:'assistant',id:child?'msg_probe':'msg_parent',phase:'final_answer',status:'completed',
+    content:[{type:'output_text',text:JSON.stringify(report)}]})
+}
+
 let round = 0
 const server = createServer(async (req,res) => {
   if (req.method !== 'POST' || req.url !== '/v1/responses') return res.writeHead(404).end()
@@ -19,18 +63,12 @@ const server = createServer(async (req,res) => {
   res.writeHead(200,{'Content-Type':'text/event-stream'})
   const send = event => res.write('data: '+JSON.stringify(event)+'\n\n')
   send({type:'response.created',response})
-  if (round === 1) {
-    const namespace = input.tools.find(tool => tool.name==='mcp__space')
-    for (const [name,args] of calls) {
-      if (!namespace?.tools.some(tool => tool.name===name)) continue
-      const item = {type:'function_call',name,namespace:namespace.name,id:'fc_'+name,
-        call_id:'call_'+name,arguments:JSON.stringify(args)}
-      const output_index = response.output.length
-      send({type:'response.output_item.added',output_index,item})
-      send({type:'response.output_item.done',output_index,item})
-      response.output.push(item)
-    }
-  }
+  respond(input,item => {
+    const output_index = response.output.length
+    send({type:'response.output_item.added',output_index,item})
+    send({type:'response.output_item.done',output_index,item})
+    response.output.push(item)
+  })
   send({type:'response.completed',response})
   res.end()
 })

@@ -11,7 +11,8 @@ import { notePath, type SpaceWindow } from './window.ts'
 type Props = {app:SpaceWindow}
 export function Explanation() {
   return <p className="disclosure">Codex can read your workspace and edit it through Space.
-    The model receives your prompt and relevant tool results. You can review and undo edits.</p>
+    The model receives your prompt, relevant tool results and images it views. Searches can send queries
+    to the public web. Subagents can read the workspace. You can review and undo edits.</p>
 }
 
 export function Connect({app}:Props) {
@@ -59,7 +60,7 @@ export function Progress({app,job,questionShown=false,statusShown=false}:Props &
   const approve = (allow:boolean) => agent.run(() =>
     agent.request({action:'approve',id,attempt,token:deletion!.token,allow}))
   return <div className="progress">
-    {partial && <Markdown text={partial} app={app}/>}
+    {partial && <Markdown text={partial} app={app} showImages/>}
     {status !== 'done' && <>
       {!statusShown && <div role="status">
         {job.conversation && status === 'running' && <LoaderCircle/>}

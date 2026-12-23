@@ -92,7 +92,7 @@ function Message({app,message,selected}:Props & {message:ChatMessage,selected:bo
       <summary title={quote.path}>{title(quote.path)}</summary>
       <blockquote>{quote.text}</blockquote>
     </details>}
-    <Markdown app={app} text={text} hit={hit}/>
+    <Markdown app={app} text={text} hit={hit} showImages={role === 'assistant'}/>
     {fallback && <input readOnly aria-label="Message link" value={fallback} onFocus={e => e.currentTarget.select()}/>}
     <Icon icon={copied ? Check : Link2} label={copied ? 'Copied' : 'Copy message link'} click={copy}/>
   </article>

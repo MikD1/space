@@ -156,14 +156,44 @@ test('abort interrupts a streaming turn and closes its socket before late calls'
   t.after(() => tools.close())
   const socket = connect(tools.path)
   await once(socket,'connect')
-  tools.activate(capture(root).turn)
+  tools.activate(capture(root).turn,'main')
   const closed = once(socket,'close')
   tools.revoke()
   await closed
   assert.ok(!existsSync(tools.path))
 })
 
-test('native CLI can start an offline signed-out thread and use both tools without a model turn',
+test('only CLI metadata for the active main thread authorizes Space edits or user interaction',async t => {
+  const {root,home} = disposable(t)
+  const tools = await privateTools(root,{offline:{home}})
+  t.after(() => tools.close())
+  const {turn,calls} = capture(root)
+  tools.activate(turn,'main')
+  const socket = connect(tools.path)
+  const replies = createInterface({input:socket})[Symbol.asyncIterator]()
+  let id = 0
+  async function invoke(threadId:string|undefined,action:string,extra={}) {
+    const params = {
+      name:'space',_meta:threadId ? {threadId} : undefined,
+      arguments:{action,argsJson:'{}',...extra}
+    }
+    socket.write(JSON.stringify({id:++id,method:'tools/call',params})+'\n')
+    return JSON.parse((await replies.next()).value!).result
+  }
+  for (const thread of ['child',undefined]) {
+    for (const action of ['save','upload','delete','batch','ask','pin','command','invokeView','processed']) {
+      const reply = await invoke(thread,action)
+      assert.equal(reply.isError,true)
+      assert.match(reply.content[0].text,/main thread/)
+    }
+    assert.equal((await invoke(thread,'save',{_meta:{threadId:'main'}})).isError,true)
+  }
+  assert.equal((await invoke('child','read')).isError,undefined)
+  assert.equal((await invoke('main','save')).isError,undefined)
+  assert.deepEqual(calls.map(call => call.action),['read','save'])
+})
+
+test('native CLI can start a signed-out thread, list private tools and run commands offline',
   {timeout:15_000}, async t => {
     if (!process.env.PATH?.split(':').some(dir => existsSync(join(dir,'codex')))) {
       t.skip('Native Codex CLI unavailable')
@@ -199,16 +229,21 @@ test('native CLI can start an offline signed-out thread and use both tools witho
     assert.deepEqual(thread.sandbox,{type:'readOnly',networkAccess:false})
     const threadId = thread.thread.id
     const list = await request('mcpServerStatus/list',{threadId,serverName:'space'})
-    assert.deepEqual(Object.keys(list.data[0].tools).sort(),['run_script','space'])
+    assert.deepEqual(Object.keys(list.data[0].tools).sort(),['exec_command','prepare_image','run_script','space','write_stdin'])
     const invoke = async (tool:string,args:object) => request('mcpServer/tool/call',
       {threadId,server:'space',tool,arguments:args})
     const args = {action:'actions',argsJson:'{}'}
     assert.equal((await invoke('space',args)).isError,true)
     const {turn,calls} = capture(root)
-    tools.activate(turn)
+    tools.activate(turn,threadId)
     const response = await invoke('space',args)
     assert.deepEqual(JSON.parse(response.content[0].text),{prompt:'hello'})
     assert.deepEqual(calls,[{action:'actions',args:{}}])
     const result = await invoke('run_script',{script:'pwd'})
     assert.equal(JSON.parse(result.content[0].text).stdout,'/workspace\n')
+    const command = await invoke('exec_command',{cmd:'read -r word && echo "$word"',yield_time_ms:0})
+    const {session_id} = JSON.parse(command.content[0].text)
+    assert.ok(session_id)
+    const input = await invoke('write_stdin',{session_id,chars:'Hello\n',eof:true})
+    assert.deepEqual(JSON.parse(input.content[0].text),{code:0,stdout:'Hello\n',stderr:''})
   })

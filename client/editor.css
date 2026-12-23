@@ -22,7 +22,7 @@
 .note h2 { font-size: 23px }
 .note p { color: #464c59 }
 .note p + p, .note p + ul, .note p + ol { margin-top: .75em }
-.note img { max-width: 100%; height: auto; border-radius: 9px; vertical-align: middle }
+.note img, .message img, .progress img { max-width: 100%; height: auto; border-radius: 9px; vertical-align: middle }
 .note p:has(> img:only-child) { margin-bottom: calc(var(--section) - 3px) }
 .note ::selection { color: inherit; background: #d7e1ff }
 .note a { color: var(--blue); font-weight: 500; text-decoration: underline 1px #a3afe1; text-underline-offset: .2em; border-radius: 3px }

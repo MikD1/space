@@ -4,7 +4,15 @@ import { existsSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.ts'
-import { smoke } from './live.ts'
+import { smoke, webLookup } from './live.ts'
+
+test('a web lookup needs both a search attempt in this turn and a release link',async()=>{
+  const event = {notify:'item/completed',params:{item:{type:'webSearch',id:'s'}}}
+  const answer = {delta:'Release [post](https://nodejs.org/en/blog/release/v26.13.0)'}
+  await webLookup(fixture([event,answer]))
+  await assert.rejects(webLookup(fixture([{...event,params:{...event.params,threadId:'other'}},answer])),/No web search attempt/)
+  await assert.rejects(webLookup(fixture([event,{delta:'[Source](https://nodejs.org.example.invalid)'}])),/Expected a release link/)
+})
 
 test('the live entry point refuses an inexact opt-in before connecting',()=>{
   const file = fileURLToPath(new URL('./live.ts',import.meta.url))

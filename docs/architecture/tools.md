@@ -1,15 +1,26 @@
 # How Codex uses Space
 
-Space gives two private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
+Space gives five private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
 
 | Tool | What it can do | Example |
 | --- | --- | --- |
 | `space` | Read files and conversations, request edits and control the window where you asked. | Postpone a task in Markdown and open its source line. |
 | `run_script` | Analyze read-only files in an isolated environment. | Count messages in a large export before creating notes. |
+| `exec_command` | Start an offline Bash command with an input pipe. | Run a Python filter that reads lines. |
+| `write_stdin` | Send text, close the pipe or poll a running command. | Send a keyword and read matching rows. |
+| `prepare_image` | Make a temporary read-only copy of one image at its current revision. | Inspect a diagram with Codex's `view_image`. |
 
 Only `space` can apply an agent edit. You can review it in **Change history** and undo it. **Only you can confirm deletion**, including a deletion requested through a patch or undo. Codex cannot approve its own requests, save tab snapshots or start assignments.
 
-[Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
+[Codex capabilities](#codex-capabilities) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
+
+## Codex capabilities
+
+- **Web search** uses [live mode](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode). The CLI can send queries outside Space. A search updates progress. The answer can include direct source links. Space does not add raw search events to the transcript.
+- **Code Mode** runs JavaScript in the CLI's optional host. The five Space tools stay directly callable through MCP. The native shell stays off in the process with the login.
+- **Image viewing** starts with `prepare_image` and the file's `path` and `base` revision. Pass the returned path to `view_image`. The CLI sees only selected copies under `/space/images`. Space accepts PNG, JPEG, GIF and WebP up to 20 MiB each and 64 MiB total per attempt.
+- **Image generation** depends on the model and account. Space takes inline bytes from a completed generation in the main turn and uses `upload` to create a `Generated-<hash>` image at the workspace root. The reply embeds that file. Space ignores private CLI paths. An unsupported or missing result produces a warning.
+- **Subagents** run one level deep with up to three helpers. The main thread supplies the task without the full conversation. Space checks the CLI's MCP thread identity. Delegated and unidentified calls can read workspace data, prepare images and use offline commands. They cannot change workspace data, run batches, ask the user or control the window. All threads in an attempt share its scratch area and terminal sessions. Stop revokes them together.
 
 ## Space actions
 
@@ -103,6 +114,8 @@ For a targeted edit, `patch` takes the current file revision as `base` and one A
 
 ## Isolation
 
-Space starts a private Model Context Protocol (MCP) connection for each attempt. A local bridge forwards calls over a Unix socket. The CLI allows these two tools without extra prompts. Space checks each request. There is no public endpoint or change to global Codex settings.
+Space starts a private Model Context Protocol (MCP) connection for each attempt. A local bridge forwards calls over a Unix socket. The CLI allows the five private tools without extra prompts. Space checks each request. There is no public endpoint or change to global Codex settings.
 
-`run_script` takes Bash code in `script`. Python, Node and ripgrep can read `/workspace` and the [view SDK](../../sdk/README.md) in `/sdk`. Scripts can share temporary files in `/scratch` during one attempt. Scripts have no network, Codex login, Git internals or service records. [Limits](../operations/README.md#codex-in-the-vm) are 30 seconds, 512 KiB per output stream and 256 MiB per file.
+`run_script` takes Bash code in `script`. For interactive input, start `exec_command` with `cmd`. Pass a returned `session_id` to `write_stdin` with optional `chars` and `eof`. Both calls accept `yield_time_ms` and return new output. A numeric exit code ends the session. Up to four sessions can be pending. Pipes support line input. Full-screen terminal programs need a pseudo-terminal, which Space does not provide.
+
+Python, Node and ripgrep can read `/workspace` and the [view SDK](../../sdk/README.md) in `/sdk`. Commands share temporary files in `/scratch` during one attempt. They have no network, Codex login, Git internals or service records. [Limits](../operations/README.md#codex-in-the-vm) are 30 seconds, 512 KiB per output stream and 256 MiB per file.

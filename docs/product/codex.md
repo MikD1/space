@@ -8,6 +8,14 @@ Use **Chat** for a conversation you can resume. Use [Search Space](search.md) fo
 
 Codex can read materials across the current workspace, including selected sources under `.space`. There are no per-note or per-folder access controls. Use separate workspaces for material you want to keep apart. Space protects Git internals, recovery records and account credentials.
 
+## Search the web, analyze files and work with images
+
+Ask “Check the latest Node.js release online and link the official announcement.” Space shows **Searching the web** during a lookup. Follow the source in the answer to check it. Queries may reach external services. Avoid including private details. Typing in **Search Space** alone stays local.
+
+Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Images it views go to the model. Ask for subagents to check several sources in parallel. They can read across the workspace. Only the main agent can request edits. Parallel work and image generation can consume more of your account allowance.
+
+When your account supports it, ask “Generate a cover for my travel journal.” Space saves a generated image in the workspace root and displays it in the answer. Use **Change history** to undo the upload. Deleting the file requires confirmation. The original remains in Git history.
+
 ## Context at send time
 
 - Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. Ask “Which of these books would suit a trip to Kyoto?” with the shelf filtered to unread books.

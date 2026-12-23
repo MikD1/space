@@ -397,14 +397,14 @@ Codex reads workspace materials through [private tools](tools.md). Only `space` 
 
 | Kind of work | How Space handles it |
 | --- | --- |
-| Search and analysis | The `run_script` sandbox can search read-only files and process exports. Each attempt has a writable temporary directory outside the workspace. |
+| Search and analysis | Scripts and terminal commands can search read-only files and process exports offline. Each attempt has a writable temporary directory outside the workspace. Public lookups use Codex web search. |
 | Text edits to Markdown or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
 | Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. All entry points share deletion confirmation and history rules, including a deletion expressed in a patch. |
 | Bulk work | A script can prepare files and a list of requested changes in the temporary directory. One API call can submit the batch. Space validates each operation and reports what actually succeeded. A single submission can produce several individually reversible changes in one card. |
 
 Protect the live folder from direct writes by Codex and its child processes. A tool description alone cannot enforce this boundary. Users can still edit the originals in another editor or synchronize them with Git. Space records detected external edits independently.
 
-**Linux isolation.** Space uses [bubblewrap](https://manpages.debian.org/trixie/bubblewrap/bwrap.1.en.html) to separate Codex from scripts. The CLI has network access and a read-only login file. Its sandbox has no workspace mount. Scripts see read-only materials and the SDK, with writable scratch space. They have no network, credentials, browser session, Git internals, recovery files or service socket. When isolation fails, Space explains the issue and keeps manual features available.
+**Linux isolation.** Space uses [bubblewrap](https://manpages.debian.org/trixie/bubblewrap/bwrap.1.en.html) to separate Codex from Bash. The CLI has network access, a read-only login file, selected image copies and an optional Code Mode host. Its sandbox has no workspace mount or shell. Scripts and terminal commands see read-only materials and the SDK, with writable scratch space. They have no network, credentials, browser session, Git internals, recovery files or service socket. When isolation fails, Space explains the issue and keeps manual features available.
 
 Allow patches to user materials, workspace instructions, skills and custom view code. Use dedicated operations for settings, conversation state, change records and confirmations. Never accept a raw patch to service bookkeeping. Resolve file paths again when applying a patch, including paths in attached scripts' output.
 
@@ -535,13 +535,14 @@ This decision covers a personal installation in a local VM. Before offering a ho
 - Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
 - For Chat, collect each `agentMessage` by item ID within the attempt. Apply deltas to that message and reconcile the completed text and phase once. Keep the same Space message ID from the local checkpoint through publication. Tool progress updates the status. Private reasoning and raw tool exchanges stay out of the transcript.
 - If an input request publishes a draft before its completed item arrives, update only the matching, unchanged draft. A clarification question stays visible even when the agent echoed its text in an update.
-- [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group after a confirmation or retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually.
+- [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group after a confirmation or retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually. In Search Space, reconcile completed text by item before combining the parts so corrected citations and image previews survive.
 - Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
 - Each attempt includes the current [instructions and skills](../product/skills.md). Codex chooses the relevant guidance. The service enforces permissions independently.
+- Use [native Codex capabilities](tools.md#codex-capabilities) for live search, JavaScript, images and delegated analysis. The main thread handles edits. Check thread identity on private calls. Convert completed main-thread image bytes to reversible uploads and embed the workspace path in the reply. Keep raw tool events and private paths out of the transcript.
 
 **Tool transport.** A private [stdio MCP server](https://developers.openai.com/codex/mcp/) forwards [tool calls](tools.md) over a VM-local Unix socket bound to one active attempt. The service checks each call and returns its actual result. Each attempt has its own connection. Space revokes access at completion, failure or Stop. It exposes no public MCP endpoint and leaves global Codex settings untouched.
 
-**Verification.** On the reference VM, Codex CLI 0.177.1 passed the [signed-in check](../../backlog/vwht-release.md#outcome) for a private note read, streaming, interruption and reconnect. The [offline suite](../operations/README.md#release-checks) also exercises both private tools through a simulated model turn.
+**Verification.** On the reference VM, Codex CLI 0.177.1 passed the [signed-in release check](../../backlog/vwht-release.md#outcome) for a private note read, streaming, interruption and reconnect. The [offline suite](../operations/README.md#release-checks) checks model-facing tools and policy with simulated responses. It cannot verify current public results or account eligibility for generation.
 
 ## Background assignments
 

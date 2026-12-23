@@ -5,7 +5,7 @@ views {
   }
   view containers of space {
     title 'C2 · Containers'
-    include *
+    include *, publicWeb
   }
   view service of space.api {
     title 'C3 · VM service'

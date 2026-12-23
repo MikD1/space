@@ -1,6 +1,7 @@
 model {
   user = person 'Workspace owner' 'Edits files in one local workspace'
-  modelService = external 'OpenAI' 'Processes an authorized request with the signed-in ChatGPT account'
+  modelService = external 'OpenAI' 'Processes prompts, web queries and images with the signed-in ChatGPT account'
+  publicWeb = external 'Public web' 'Provides sources for live searches'
   space = system 'Space' 'Personal Markdown workspace' {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6'
@@ -35,10 +36,10 @@ model {
         technology 'Node.js, Git CLI'
       }
     }
-    codex = container 'Codex App Server' 'Runs an ephemeral thread in an isolated Linux process' {
+    codex = container 'Codex App Server' 'Runs temporary threads and the optional Code Mode host' {
       technology 'Codex CLI 0.177.1, bubblewrap'
     }
-    scripts = container 'Analysis process' 'Runs scripts with private scratch and no network' {
+    scripts = container 'Analysis process' 'Runs Bash scripts and terminal sessions with private scratch and no network' {
       technology 'bubblewrap, Bash'
     }
     files = database 'Workspace' 'User files, settings, unfinished work and local recovery state' {
@@ -57,7 +58,7 @@ model {
     jobs -> codex 'controls temporary threads and turns' { technology 'JSON-RPC, stdio' }
     codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
     jobs -> tools 'grants and revokes each attempt'
-    tools -> scripts 'starts confined analysis'
+    tools -> scripts 'runs offline scripts and commands'
     scripts -> files 'reads user materials'
     tools -> http 'requests checked actions for the originating window'
     jobs -> store 'saves progress and conversations'
@@ -72,7 +73,8 @@ model {
     store -> files 'checks and replaces files'
     store -> git 'commits files and operation metadata' { technology 'Git CLI' }
   }
-  space.codex -> modelService 'sends prompts and relevant results' { technology 'HTTPS' }
+  space.codex -> modelService 'sends prompts, tool results and images' { technology 'HTTPS' }
+  modelService -> publicWeb 'looks up public sources'
   user -> web 'uses Space'
   user -> files 'edits files externally'
 }

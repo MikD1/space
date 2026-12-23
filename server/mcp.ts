@@ -6,6 +6,8 @@ import { createInterface } from 'node:readline'
 import { z } from 'zod'
 import type { Turn } from './driver.ts'
 import { Disconnected, isolation, script, type Options } from './codex-sandbox.ts'
+import { execArgs, terminals, writeArgs } from './terminal.ts'
+import { imageArgs, imageCopies } from './agent-images.ts'
 
 const space = z.strictObject({
   action:z.string().min(1),
@@ -14,6 +16,12 @@ const space = z.strictObject({
   requested:z.boolean().optional().describe('True only for a change the user explicitly requested.')
 })
 const runScript = z.strictObject({script:z.string().min(1)})
+// Allow only non-mutating data requests from delegated threads. A batch can
+// contain writes, and even a window command can change the user's state.
+const delegatedReads = new Set([
+  'actions','snapshot','sources','references','detail','read','resource','attachment',
+  'search','tasks','readView','example','loadSource','transcript','enumerate','document'
+])
 const tools = [{
   name:'space',
   description:'Call Space. Start with action "actions" and argsJson "{}" for the catalog. For ask supply {question}, for patch {base,patch}, for batch {items:[{action,args,op}]}. Never claim or submit approval.',
@@ -22,6 +30,18 @@ const tools = [{
   name:'run_script',
   description:'Run Bash in /workspace (read-only materials). Python 3, Node, rg, local view SDK at /sdk. Use /scratch for files between commands in this attempt. No network. 30 seconds, 512 KiB output.',
   inputSchema:z.toJSONSchema(runScript,{target:'draft-7'})
+},{
+  name:'exec_command',
+  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Use write_stdin with any returned session_id. Pipes only. 30 seconds, 512 KiB per output stream.',
+  inputSchema:z.toJSONSchema(execArgs,{target:'draft-7'})
+},{
+  name:'write_stdin',
+  description:'Poll or send input to a running Space command. Returns new output. A missing session_id means it exited.',
+  inputSchema:z.toJSONSchema(writeArgs,{target:'draft-7'})
+},{
+  name:'prepare_image',
+  description:'Copy one current workspace image to a private, read-only path for view_image. PNG, JPEG, GIF or WebP. Maximum 20 MiB each and 64 MiB per attempt.',
+  inputSchema:z.toJSONSchema(imageArgs,{target:'draft-7'})
 }]
 
 function argumentsForSpace(input:unknown) {
@@ -53,25 +73,36 @@ export async function privateTools(root:string,options:Options) {
   const scripts = new Set<Promise<unknown>>()
   const controller = new AbortController()
   let turn:Turn|undefined
+  let mainThread:string
   let dir:string
   try {
     dir = mkdtempSync('/tmp/space-codex-')
   } catch { throw new Disconnected(isolation) }
   const path = join(dir,'space.sock')
+  const terminal = terminals(root,dir,controller.signal,options)
+  const prepare = imageCopies(dir)
   async function run(source:string) {
     const task = script(root,dir,source,controller.signal,options)
     scripts.add(task)
     try { return await task } finally { scripts.delete(task) }
   }
 
-  async function tool(input:{name?:unknown,arguments?:unknown}) {
+  async function tool(input:{name?:unknown,arguments?:unknown,_meta?:{threadId?:unknown}}) {
     if (!turn || turn.signal.aborted || controller.signal.aborted) throw Error()
+    if (input.name === 'exec_command') return terminal.exec(input.arguments)
+    if (input.name === 'write_stdin') return terminal.write(input.arguments)
+    if (input.name === 'prepare_image') return prepare(turn,input.arguments)
     if (input.name === 'run_script') {
       const {script} = runScript.parse(input.arguments)
       return run(script)
     }
     if (input.name !== 'space') throw Error()
-    return turn.call(argumentsForSpace(input.arguments))
+    const request = argumentsForSpace(input.arguments)
+    // The pinned CLI sets _meta on the MCP envelope, outside model arguments.
+    // Unidentified calls receive the same limited access as child threads.
+    if (input._meta?.threadId !== mainThread && !delegatedReads.has(request.action))
+      throw Object.assign(Error('Only the main thread can perform this action. Return your findings to it.'),{name:'SpaceFeedback'})
+    return turn.call(request)
   }
 
   async function handle(socket:Socket,line:string) {
@@ -120,16 +151,22 @@ export async function privateTools(root:string,options:Options) {
   }
   async function close() {
     revoke()
+    await terminal.close()
     await Promise.allSettled(scripts)
     remove(dir)
   }
   try {
     mkdirSync(join(dir,'empty'))
     mkdirSync(join(dir,'scratch'))
+    mkdirSync(join(dir,'images'))
     server.listen(path)
     await once(server,'listening')
     if ((await run('test -d /sdk && test -w /scratch && ! test -w /workspace')).code) throw Error()
-    return {path,activate:(active:Turn) => { turn = active },revoke,close}
+    return {path,activate:(active:Turn,threadId:string) => {
+      if (!threadId || turn || controller.signal.aborted) throw Error()
+      mainThread = threadId
+      turn = active
+    },revoke,close}
   } catch {
     await close()
     throw new Disconnected(isolation)

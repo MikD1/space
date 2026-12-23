@@ -455,8 +455,8 @@ async function passage(app:SpaceWindow,path:string,suffix:string):Promise<[numbe
 }
 
 const fileMaps = new WeakMap<Entry[],Map<string,Entry>>()
-export function Markdown({app,text,path='',rev,change,hit}:{
-  app:SpaceWindow,text:string,path?:string,rev?:string,change?:(task:Task,edit:TaskEdit)=>void,hit?:{from:number,to:number}
+export function Markdown({app,text,path='',rev,change,hit,showImages}:{
+  app:SpaceWindow,text:string,path?:string,rev?:string,change?:(task:Task,edit:TaskEdit)=>void,hit?:{from:number,to:number},showImages?:boolean
 }) {
   const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
   const {tree} = app.data
@@ -518,7 +518,7 @@ export function Markdown({app,text,path='',rev,change,hit}:{
         const target = node.data?.target ?? definition?.target
         const file = target && files.get(target.path)
         if ('alt' in node) {
-          if (!change || !file || !imageType.test(file.path)) return <span>{node.alt || url}</span>
+          if (!(change || showImages) || !file || !imageType.test(file.path)) return <span>{node.alt || url}</span>
           return <Image key={file.rev} app={app} file={file} alt={node.alt ?? ''}/>
         }
         const label = node.data?.wiki ? span(url.split('/').at(-1)!, from + 3 + url.lastIndexOf('/')) : children()
