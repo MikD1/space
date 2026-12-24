@@ -7,17 +7,19 @@ created: 2026-12-25
 
 ## Summary
 
-Today the first save of Knowledge Graph copies its code into the workspace. A user who only wanted to remember folder colors can then miss graph improvements in the next Space release.
+Today the first save of Knowledge Graph copies its code into the workspace. A user who only wanted to remember folder colors can then miss graph improvements in future Space updates. Tasks runs as a separate screen outside the view SDK.
 
-Let users save as many named variants as they want, keep their settings through Space updates and make a separate copy only when they want to customize how the view works.
+Ship only Tasks and Knowledge Graph. Run both the same way as custom views. Users can save any number of named variants and keep their settings through Space updates. Codex can read either view's code and use it to create a new one.
 
 ## Decisions
 
 - Keep one entry per view in **Views**. Each file in **Files** opens a named variant with its own settings.
-- Give all views the same opening and saving behavior. Space maintains built-in views. The workspace owner or Codex maintains custom views.
+- Keep two built-in views, **Tasks** and **Knowledge Graph**. Remove Bookshelf and Task overview from Space.
+- Run all views through the same SDK. Space maintains built-in views. The workspace owner or Codex maintains custom views.
 - Keep the name, icon and defaults together with each view's implementation.
 - Use the filename as the saved variant's name. Renaming it leaves the original view and other variants alone.
-- Separate **Save view**, **New view** and **Duplicate view**. Saving settings keeps the original implementation. Duplicating creates independently editable code.
+- **Save view** saves settings for an existing view. **New view** creates an independent view. Codex can already use an existing view as a starting point, so no duplication command is needed.
+- Support only the new view formats. Space is still in testing ahead of its first release.
 
 ## Outcome
 
@@ -35,16 +37,20 @@ A view defines how to display live data. A variant specifies how to open that vi
 
 For example, **Studio Board** can have both `Projects/Studio Board.view.md` and `Projects/Open Work.view.md`. Both use the same code. Each retains its own filter. Removing the last file leaves the original available after restart.
 
-### 2. Two origins
+### 2. One SDK for both origins
 
 | Origin | Examples | Code and updates |
 | --- | --- | --- |
-| Built-in | Tasks, Task overview, Bookshelf, Knowledge Graph | Space ships and updates the implementation. Saved variants pick up compatible improvements and retain their settings. |
+| Built-in | Tasks, Knowledge Graph | Space ships and updates the implementation. Saved variants pick up compatible improvements and retain their settings. |
 | Custom | Studio Board, a user's own graph | The workspace holds the implementation under `.space/views/<id>/`. Edits by the user or Codex affect variants that reference that ID. |
 
-Keep rendering technology internal. Tasks can stay in React. SDK views from either origin use the same isolated runtime. Use consistent catalog, naming, navigation and save behavior for both origins.
+Use one path for discovery, opening, isolated execution, saving, navigation and tab restoration. Both origins use the same public SDK, permissions and checks on actions. Keep the implementation and defaults of each view in its own directory.
 
-### 3. One layout for SDK views
+Move [Tasks](../docs/product/tasks.md#built-in-tasks-view) into the SDK alongside [Knowledge Graph](../docs/product/views.md#knowledge-graph). Remove its separate React screen, special tab target and saved-file format. Keep task indexing, queries and edits in the shared service so any view can use them. Handle any missing capabilities through the shared SDK or common window controls.
+
+Preserve the Tasks layout, filters, grouping, pagination, date controls and keyboard behavior. Keep **Restore saved filters**, **Return to built-in Tasks**, incomplete index feedback and retry. Preserve Codex's ability to open Tasks with filters, inspect and adjust them, and restore the saved settings through the common view path.
+
+### 3. One directory layout
 
 Use the same directory structure in the Space distribution and in the workspace. The directory name supplies the ID. For example, `graph/` contains `view.md`, `index.html`, `styles.css` and `view.js`.
 
@@ -58,7 +64,7 @@ Replace `api.md` with a description in `view.md`. Keep the catalog name, API ver
 - Settings: {}
 ```
 
-Read metadata without executing view code. Use it for names and icons in **Views** and tabs. Remove duplicated per-view names and icon choices from server and client code.
+Discover built-in and custom views from their directories. Read metadata without executing view code. Use it for names and icons in **Views** and tabs. Reserve built-in IDs for Space. Remove duplicated per-view names and icon choices from server and client code.
 
 ### 4. Simpler saved files
 
@@ -69,22 +75,27 @@ Use the filename without `.view.md` as the display name in **Files** and on tabs
 - Settings: {"folderColors":true,"arrows":true}
 ```
 
-Keep saved settings independent of transient tab state. Preserve source and folder references across moves, relative date filters in Tasks, and the ability to reopen and undo changes offline.
+Use this format for every view. Store Tasks filters in `Settings`, retaining relative dates such as `Today`. Keep saved settings independent of transient tab state. Preserve source and folder references across moves and the ability to reopen and undo changes offline.
 
-### 5. Separate saving, creation and duplication
+### 5. Save a variant or create a view
 
 | Action | Expected result |
 | --- | --- |
-| **Save view** | Create a new settings file for the current view. Even the first save of a built-in view leaves its code in Space. |
-| **New view** | Create an original workspace implementation with its own ID, name and defaults. Preserve the existing first-file workflow for manual and Codex creation. |
-| **Duplicate view** | Copy an editable SDK implementation to a new workspace ID. Give the copy its own name and defaults. Leave the original and its existing variants intact. |
+| **Save view** | Create a new settings file for the current view. Even the first save of a built-in view leaves its code in Space. Open the file in the same tab. **Back** returns to the previous view with its tab settings. |
+| **New view** | Create a workspace implementation with its own ID, name and defaults together with its first settings file. Keep this workflow for both manual creation and Codex. |
 
-Verify the distinction on a disposable workspace. Save two graph variants with different options, upgrade the shipped graph and check that both use the improvement. Duplicate the graph, customize the copy and confirm that only its variants change. Keep the same distinction in the user interface and the operations available to Codex.
+Keep the existing Codex workflow. Read the source with `example` for `tasks` or `graph`, or `loadSource` for a custom view. Create a new view with `saveCustom` under a fresh ID. Add no duplication controls or commands to the UI or agent API.
 
-**Compatibility and verification**
+### 6. Scope and verification
 
-- Cover existing `api.md` definitions, saved files with headings, Tasks files and previously copied SDK examples. Preserve user edits when a local ID matches a built-in ID. Define how to handle uncertain ownership before converting existing copies. Never silently overwrite or discard local code.
-- Check independent names and settings, moving and deleting files, recovery after restart, undo and a portable workspace copy. Update the [views guide](../docs/product/views.md), [SDK](../sdk/README.md), agent guidance, [design](../docs/architecture/design.md#view-files), data model and operations guidance together.
+- Use the new formats throughout, including Tasks and test fixtures. Skip legacy readers, migrations and detection of previously copied SDK examples.
+- Remove Bookshelf and Task overview from the distribution, SDK examples, reserved IDs, UI shortcuts and agent guidance. In an empty workspace, verify that **Views** and the agent catalog list exactly Tasks and Knowledge Graph. Custom views appear alongside them when added.
+- In a disposable workspace, save two graph variants with different options. Verify that only the settings files were created. Upgrade the shipped graph and verify that both gain the improvement and keep their settings.
+- Use the existing agent operations to read Tasks and create a working custom task list under a fresh ID. Change its code and verify that only its variants change. The built-in Tasks view and its saved variants stay intact.
+- Run the [daily tasks journey](../test/release-daily.test.ts) through the SDK. Check saved filters across midnight and reconnect, source navigation with **Back** restoring scroll and filters, and date edits with undo. Test large lists within the SDK limits on published actions and state size.
+- Replace dependencies on the removed views in SDK and release tests with small custom views created in disposable workspaces. Retain checks for repeated task rows, live selection and filters, shared code edits, isolation, undo and portability.
+- Check independent names and settings, moving and deleting files, recovery after restart, undo and a portable workspace copy.
+- Update the [views](../docs/product/views.md) and [tasks](../docs/product/tasks.md) guides, [SDK](../sdk/README.md), [agent tools](../docs/architecture/tools.md), [skills](../docs/product/skills.md), agent guidance, [design](../docs/architecture/design.md#view-files), data model and operations guidance together.
 
 ## Plan
 
