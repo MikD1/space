@@ -41,6 +41,10 @@ export function serializeCustom(view: CustomView) {
   return lines.join('\n')
 }
 
+export function serializeMetadata(view:CustomView, api = 1) {
+  return serializeCustom(view) + '- API: ' + api + '\n'
+}
+
 export function parseView(text: string): SavedView | CustomView {
   const lines = text.split(/\r?\n/)
   const fields = new Map<string,string>()
@@ -53,8 +57,8 @@ export function parseView(text: string): SavedView | CustomView {
   const name = lines[0].startsWith('# ') ? lines[0].slice(2) : ''
   if (fields.get('View') !== 'tasks') {
     try {
-      const options = settings.parse(JSON.parse(fields.get('Settings') ?? '{}'))
-      for (const [label,key] of [['Source','source'],['Folder','folder'],['Filter','filter'],['Sort by','sort']])
+      const options = settings.parse(JSON.parse(fields.get('Settings') ?? ''))
+      for (const [label,key] of [['Source','source'],['Folder','folder']])
         if (fields.has(label)) options[key] = fields.get(label)!
       return customView.parse({name,implementation:fields.get('View'),settings:options})
     } catch { throw Error('Invalid or incompatible view settings') }

@@ -20,10 +20,10 @@ model {
       tools = component 'Private tools' 'Binds each call to the original assignment and window' {
         technology 'MCP, Unix socket'
       }
-      actions = component 'Workspace actions' 'Validates requests and confirms destructive actions' {
+      actions = component 'Workspace actions' 'Lists views, validates requests and confirms destructive actions' {
         technology 'TypeScript, Zod'
       }
-      documents = component 'Document operations' 'Plans linked moves and checks Markdown source ranges' {
+      documents = component 'Document operations' 'Resolves view definitions, plans linked moves and checks Markdown source ranges' {
         technology 'TypeScript, mdast'
       }
       history = component 'History' 'Derives the timeline and selective reversals from commits' {
@@ -64,7 +64,7 @@ model {
     jobs -> store 'saves progress and conversations'
     jobs -> history 'restores completed work and reconciles changes'
     http -> actions 'dispatches requests'
-    actions -> documents 'plans note and file edits'
+    actions -> documents 'reads view definitions and plans edits'
     documents -> store 'verifies source files'
     history -> documents 'resolves links again on reversal'
     actions -> history 'finds operations and plans reversals'

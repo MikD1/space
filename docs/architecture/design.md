@@ -120,7 +120,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | --- | --- |
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. It records the view name, implementation ID, data sources, filters, grouping and other settings. |
-| [Custom view code](#view-files) | Variants of a custom view share one directory of HTML, CSS and JavaScript files under `.space/views/` by default. Track them in the same workspace Git repository. The Space installation supplies the built-in views and SDK. |
+| [View definitions](#view-files) | Space ships Tasks, Task overview and Bookshelf. Each workspace implementation keeps its default settings in `api.md` alongside HTML, CSS and JavaScript under `.space/views/<id>/`. Git tracks these files together. |
 | Workspace settings | Track the folder icon map in `.space/settings.json`. A folder move updates its settings and links in the same commit. |
 | Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
@@ -184,7 +184,7 @@ Resolve each link by its exact workspace path. `[[Apartment]]` points only to `A
 
 Use the same path rules for navigation, Codex actions, deletion previews and link repairs. Resolve incoming links before a move or rename, while their targets still exist at the old paths. Include repairs to confirmed references in the same undoable operation. Leave unresolved references untouched.
 
-On a file or folder move, update relative attachment links, saved view sources and folder filters, pinned destinations and structured chat citations. Refresh live tab and navigation references from the same change. Preserve original quoted text. Follow recorded moves by change ID and verify the target revision or source fragment before a pending write or undo. If a replacement occupies the old path and identity is uncertain, report a conflict. An ambiguous citation can offer the historical revision.
+On a file or folder move, update relative attachment links, view sources and folder filters in original settings and saved files, pinned destinations and structured chat citations. Refresh live tab and navigation references from the same change. Preserve original quoted text. Follow recorded moves by change ID and verify the target revision or source fragment before a pending write or undo. If a replacement occupies the old path and identity is uncertain, report a conflict. An ambiguous citation can offer the historical revision.
 
 ### Tasks in Markdown
 
@@ -304,12 +304,12 @@ The main area has one ordered list of tabs and one active tab whenever the list 
 
 - A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
 - Switching tabs preserves the editor mode, cursor, scroll position and filters for each open tab. [Back and Forward](../product/workspace.md#tabs-and-navigation) navigate within the current tab. Following a task to its Markdown line and going back restores the filtered list at its previous position.
-- `Save view` saves the view's definition and filters. It records no other tabs or panel settings. Closing a tab leaves the underlying note or saved view intact.
+- `Save view` on the right of the navigation row creates a new file from the current settings. Closing a tab leaves the view and any files intact.
 - When a request calls for an additional document, Codex opens it in a new tab. If the user is editing a note and asks Codex to gather related notes, preserve the editor's focus unless the user asks to switch. A background assignment leaves the active tab alone.
 
 ### Restoring tabs
 
-On reload or restart, reopen the last ordered list of restorable Space tabs and activate the previously selected one. Record the active position so two tabs can point to the same note. The list stores workspace-relative paths for notes and saved views and identifiers for built-in views such as `Tasks`. Load current content from the workspace. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session. For [temporary custom views](#saving-and-checking-a-view), offer `Save view` before the session ends.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `tasks` or `history` for the built-in pages and `view:<id>` for custom views opened from **Views**. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
 
 The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
 
@@ -321,7 +321,7 @@ The browser reports changes to the list or selection as they happen. The service
 
 ### Logical relationships
 
-A task lives in the Markdown text. A task occurrence is one place where a view shows that line. The [custom task overview](../product/tasks.md#custom-task-overview) can show the same task under both a date and a project. One custom implementation can serve several saved variants. Each variant can open in multiple tabs, each with its own view instance, current state and available actions. A built-in or temporary custom view can run without a saved file.
+A task lives in the Markdown text. A task occurrence is one place where a view shows that line. The [custom task overview](../product/tasks.md#custom-task-overview) can show the same task under both a date and a project. One custom implementation can serve several saved variants. Each variant can open in multiple tabs, each with its own view instance, current state and available actions. Every view can run directly from **Views** without a saved file.
 
 ```mermaid
 erDiagram
@@ -414,7 +414,9 @@ The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents 
 
 ### View files
 
-The [saved view](../product/views.md#saving-a-view) describes what to display. Its implementation determines how to render it and respond to input. A built-in view refers to an implementation shipped with Space. A custom view refers to a directory in the workspace by a stable identifier. Renaming a saved view or moving it to another folder preserves that reference.
+Search Space lists views only in **Views**. The `views` action combines the three shipped entries and workspace implementations, one per ID. Listing reads names without executing code or writing to the workspace. `resolveView` supplies the original settings for a custom view. The SDK supplies the two examples until their implementations exist in the workspace. During that time, Space follows recorded moves of their source note or folder when resolving defaults. Tasks uses built-in filters.
+
+The heading of `.space/views/<id>/api.md` supplies the custom view name. The file holds the implementation ID, source paths, initial settings and API version. This keeps the original view usable when it has no [saved files](../product/views.md#saving-a-view). Each optional `*.view.md` file selects an implementation by ID and supplies independent settings. Renaming or moving it preserves that reference.
 
 **Example file layout.** The two bookshelf variants share one [implementation](../../sdk/README.md#write-a-view). Its `api.md` declares the required view API with `- API: 1`.
 
@@ -467,7 +469,7 @@ flowchart LR
     Bridge <-->|Queries, named actions and results| Host[Space browser UI]
     Host <-->|Reads and validated actions| API[Space API in the VM]
     Codex[Integrated Codex] <-->|Discover and invoke specific actions| API
-    Settings[Markdown settings for the selected variant] -->|View ID and options| API
+    Settings[Original view defaults or saved file settings] -->|View ID and options| API
     Source[Shared code in .space/views] -->|Implementation for that ID| API
     API <-->|Read and apply changes| Data[Workspace and Git history]
 ```
@@ -505,9 +507,11 @@ Include two runnable examples in the SDK. One composes the standard task control
 
 ### Saving and checking a view
 
-Codex can open a temporary view immediately. The first [Save view](../product/views.md#saving-a-view) for a new custom implementation writes its source files and the first variant's settings in one reversible Git commit. Subsequent saves follow the [shared code rules](#shared-code-and-independent-settings). Opening a saved view reads live data. Navigation restores the tab's temporary filters and selection. Protect the original built-in views.
+Codex creates a custom view with `saveCustom`. Manual creation uses **New view** in **Views**. Both write the implementation, original settings and first named file in one reversible Git commit. [Save view](../product/views.md#saving-a-view) creates a new file from the current settings. The first save of a bundled example also copies its implementation and original defaults. Subsequent saves follow the [shared code rules](#shared-code-and-independent-settings).
 
-An unsaved custom view lives in the current session. Label it as temporary. `Save view` switches the tab to the saved variant, which can reopen after restart. Deleting a saved task variant keeps the built-in `Tasks` view with the current filters. For a custom variant keep the running instance as a temporary view until closed.
+Deleting a file leaves the open tab usable and its view available in **Views**. Restore that tab by implementation ID on reload. Undoing the creation of a view is a separate operation. Keep its shared files if any other variant depends on them.
+
+- **Views.** Save two differently filtered files, delete both, reload and reopen the one original entry. Save a third file. Use history to restore one of the first two and check its own settings.
 
 - **Task overview.** Build [`@1. Open`](../product/tasks.md#custom-task-overview) with shared task rows and custom grouping. Completing a task shown under both today and its project changes one Markdown checkbox, removes both occurrences and offers one undo. Reopen offline after adding another task and verify that it appears.
 - **Bookshelf.** Use a custom cover layout with a standard filter and source links. Ask Codex to choose three books from the unread selection. Verify it sees the live filter. Change the layout to a completely custom rendering and verify the same actions still work without the UI library.

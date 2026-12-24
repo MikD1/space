@@ -4,7 +4,7 @@ import { example } from '../server/views.ts'
 import type { Context } from '../shared/agent.ts'
 import type { ViewState } from '../shared/bridge.ts'
 import { readTranscript } from '../shared/search.ts'
-import { serializeCustom, type LoadedSource } from '../shared/views.ts'
+import { serializeCustom, serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import { releaseTest } from './release.ts'
 
 const source = 'Books/Reading List.md'
@@ -18,7 +18,8 @@ const books = `# Reading List
 `
 const implementation = 'bookshelf'
 const root = '.space/views/bookshelf/'
-const original = example(implementation).source!
+const bookshelf = example(implementation)
+const original = bookshelf.source!
 const variant = (name:string,filter:string) =>
   serializeCustom({name,implementation,settings:{source,filter,sort:'Title'}})
 
@@ -85,7 +86,7 @@ test('release · Codex chooses three live unread books and marks one through the
   const all = variant('All Books','All'), unread = variant('Want to Read','Unread')
   const {page,service,read} = await releaseTest(t,{
     [source]:books,'All Books.view.md':all,'Want to Read.view.md':unread,
-    [root+'api.md']:'- API: 1\n',[root+'view.js']:original.js,
+    [root+'api.md']:serializeMetadata(bookshelf),[root+'view.js']:original.js,
     [root+'index.html']:original.html,[root+'styles.css']:original.css
   },{
     async connect() {},

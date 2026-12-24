@@ -14,7 +14,8 @@ for (const touch of [false,true]) test('Apply date in notes and Tasks with ' + (
   for (const tasks of [false,true]) {
     if (tasks) {
       await page.keyboard.press('Control+k')
-      await page.getByRole('option',{name:/Open tasks/}).click()
+      await button('Views').click()
+      await page.getByRole('option',{name:'Tasks',exact:true}).click()
       await page.getByRole('combobox',{name:'Due date',exact:true}).selectOption('Any date')
     }
     if (touch) await open.tap()
@@ -58,7 +59,8 @@ test('Moscow daily tasks survive a lost reply, saved filters and New Year', asyn
   }, {timezoneId:'Europe/Moscow'})
   await page.clock.install({time: new Date('2026-12-30T21:15:00Z')})
   await button('Search Space').click()
-  await page.getByRole('option', {name:/Open tasks/}).click()
+  await button('Views').click()
+  await page.getByRole('option',{name:'Tasks',exact:true}).click()
   await button('Choose a faucet').waitFor()
   const filter = (name:string) => page.getByRole('combobox',{name,exact:true})
   await filter('Source').selectOption('Projects')
@@ -145,7 +147,8 @@ test('jump to a task, change its date in the note, return to the same scroll and
     'Inbox.md': Array.from({length:70}, (_,i) => '- [ ] Task ' + i).join('\n')
   })
   await page.keyboard.press('Control+k')
-  await page.getByRole('option', {name:/Open tasks/}).click()
+  await button('Views').click()
+  await page.getByRole('option',{name:'Tasks',exact:true}).click()
   await button('Show all tasks').click()
   const list = page.locator('.task-list')
   await button('Task 59').scrollIntoViewIfNeeded()
@@ -181,7 +184,8 @@ test('the date picker closes on external replacement in both reading mode and Ta
   for (const [view,text] of [['reader','Sell house'],['tasks','Cancel sale']]) {
     if (view === 'tasks') {
       await page.keyboard.press('Control+k')
-      await page.getByRole('option',{name:/Open tasks/}).click()
+      await button('Views').click()
+      await page.getByRole('option',{name:'Tasks',exact:true}).click()
       await page.getByRole('combobox',{name:'Due date',exact:true}).selectOption('Any date')
     }
     await button('Change due date').click()

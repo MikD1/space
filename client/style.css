@@ -138,21 +138,20 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px }
 dialog details { margin: 12px 0 }
 dialog summary { cursor: pointer }
 .danger, .danger:hover:enabled { color: #b42922 }
-.confirm-delete, .view-form {
+.confirm-delete {
   padding: 22px 24px; width: min(406px,94vw); overflow-wrap: anywhere;
   border: 1px solid #dce1e9; border-radius: 15px; box-shadow: 0 18px 66px #1a2a502e;
 }
-.confirm-delete::backdrop, .view-form::backdrop { background: #15234135 }
-.confirm-delete > strong, .view-form h2 { font-size: 20px; font-weight: 640; letter-spacing: -.03em }
+.confirm-delete::backdrop { background: #15234135 }
+.confirm-delete > strong { font-size: 20px; font-weight: 640; letter-spacing: -.03em }
 .confirm-delete p { margin: 7px 0 13px; color: var(--subtle) }
 .confirm-delete ul, .confirm-delete details { background: #f5f7fb; border-radius: 8px }
 .confirm-delete ul { max-height: 25dvh; overflow-y: auto; margin: 0; padding: 8px 12px; list-style: none }
 .confirm-delete li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px }
 .confirm-delete li svg { color: #78839a; width: 16px; height: 16px }
 .confirm-delete summary { font-size: 13px; font-weight: 540; padding: 11px 12px }
-.confirm-delete footer, .view-form footer { margin-top: 21px }
-.confirm-delete button, .view-form footer button { min-height: 35px; padding-inline: 14px; font-size: 13px; font-weight: 540 }
-.view-form footer .action { background: var(--blue); color: white }
+.confirm-delete footer { margin-top: 21px }
+.confirm-delete button { min-height: 35px; padding-inline: 14px; font-size: 13px; font-weight: 540 }
 .confirm-delete .danger { background: #bc3d35; color: white }
 .confirm-delete .danger:hover:enabled { background: #a7322a }
 

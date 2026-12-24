@@ -9,7 +9,7 @@ Space is a personal Markdown workspace for people who keep notes, manage tasks a
 | Goal | How it works |
 | --- | --- |
 | Start writing | Open a [workspace](workspace.md), create a [note](notes.md) and link it to another note. Moving a file repairs its links. |
-| Plan the day | Keep [tasks](tasks.md) in project notes. [Save a filtered view](views.md#saving-a-view) to reopen each morning. Checking or postponing a task changes its source line. |
+| Plan the day | Keep [tasks](tasks.md) in project notes. Open [Views](views.md) and save a filtered list for each morning. Checking or postponing a task changes its source line. |
 | Build a collection | Ask Codex to [organize existing material](knowledge.md), keep useful originals and sort new arrivals using your rules. |
 | Resume a discussion | [Pin a note in Chat](codex.md#record-a-decision) to capture decisions. [Search](search.md) for a past message and continue the conversation. |
 | Review changes | Open [Change history](history.md) to compare versions, undo a single edit or reverse a group of changes. |

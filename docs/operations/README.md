@@ -35,7 +35,7 @@ When writes are blocked, stop Space, preserve a complete copy and inspect `git s
 
 When a draft conflicts, compare the two versions in the open window. Copy text you need from each before choosing which to keep. To recover an earlier version, open **Change history**, select a note and expand the matching entry. Check **Compare with current** before undo. A **Kept** entry indicates that Space could not locate the old change safely. Recover the desired passage manually from **Previous version**.
 
-If tab restoration fails, stop Space and back up `.space/tabs.json`. Check the target paths and active position. A missing file starts with no tabs. Session drafts, selections and navigation stacks live in browser memory only.
+If tab restoration fails, stop Space and back up `.space/tabs.json`. Check file paths, `tasks`, `history` and `view:<id>` targets and the active position. A missing file starts with no tabs. Session drafts, selections and navigation stacks live in browser memory only.
 
 The local journal `.space/pending/write.json` records a pending publication. Recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. For a conflict at a single file, keep its outside version separately. With the service stopped and the branch unchanged, use the journal to identify the expected tree. A published candidate needs its resulting version. An unpublished candidate needs the original version. Restore only that path after comparison, restart and verify the warning clears before merging the outside text back. Never reset a branch or discard a journal to recover an individual change.
 
@@ -47,7 +47,7 @@ The browser supplies its time zone. Check the browser clock and time zone if **T
 
 ## Custom views
 
-The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the two examples. A workspace supplies its own code under `.space/views/<id>/`. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
+The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the two examples. Back up `.space/views/<id>/` even if there are no `*.view.md` files. Its `api.md` holds the name, original settings and API version. Check **Views** after restoring the workspace. Listing entries reads metadata only. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
 
 For a missing or incompatible implementation, inspect the settings and open the source note from the affected tab. Restore the four implementation files together from a backup or Git with Space stopped, or undo the relevant change in **Change history**. Check other variants after the repair.
 

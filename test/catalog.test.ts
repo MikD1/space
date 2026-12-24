@@ -5,7 +5,7 @@ import { windowTest } from './browser.ts'
 import { controller, helpers, local } from './control.ts'
 import type { ViewState } from '../shared/bridge.ts'
 import type { Command, Note, Result } from '../shared/api.ts'
-import type { LoadedSource } from '../shared/views.ts'
+import { serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import type { Row } from '../shared/model.ts'
 import { writeTranscript } from '../shared/search.ts'
 import { defaults } from '../shared/tasks.ts'
@@ -24,7 +24,13 @@ type State = {revision:number,active:number,tabs:{id:string,edit:boolean,path:st
   custom?:ViewState & {instance:string}}
 test('the private catalog controls every browser command with an acknowledgment and invokes two live views',async t => {
   const control = controller()
-  const {service,page,file,button,read} = await windowTest(t,files,{},control.driver)
+  const {service,page,file,button,read} = await windowTest(t,{
+    ...files,
+    '.space/views/custom/api.md':serializeMetadata({name:'Custom',implementation:'custom',settings:{}}),
+    '.space/views/custom/index.html':'<p>Ready</p>',
+    '.space/views/custom/styles.css':'',
+    '.space/views/custom/view.js':''
+  },{},control.driver)
   let window = ''
   page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
   await file('Plan').click()
@@ -69,15 +75,17 @@ test('the private catalog controls every browser command with an acknowledgment 
   await command('open',{path:'Daily.view.md'})
   await command('resetFilters')
   await command('builtInTasks')
-  await command('search',{query:'Apartment'})
+  await command('search',{query:'Bookshelf',group:'Views'})
+  await page.getByRole('option',{name:'Bookshelf',exact:true}).waitFor()
+  assert.equal(await button('Views').getAttribute('aria-pressed'),'true')
   await page.getByRole('combobox',{name:'Search Space'}).press('Escape')
   await page.getByRole('dialog',{name:'Search Space'}).waitFor({state:'detached'})
   for (let n=0;n<50 && 'search' in await inspect();n++) await page.waitForTimeout(20)
-  await command('temporary',{view:{name:'Custom',implementation:'temporary',settings:{},
-    source:{api:1,html:'<p>Ready</p>',css:'',js:''}}})
+  assert.ok(!all.has('temporary') && !all.has('example'))
+  await command('view',{implementation:'custom'})
   const frame = page.frameLocator('iframe')
   await frame.getByText('Ready').waitFor()
-  await command('example',{implementation:'bookshelf'})
+  await command('view',{implementation:'bookshelf'})
   await frame.getByText('1 book').waitFor()
   assert.equal(service.workspace.history.rows().length,0)
   assert.deepEqual(covered,all)
@@ -90,7 +98,7 @@ test('the private catalog controls every browser command with an acknowledgment 
   }
   await invoke(/^book0\.read$/,'book')
   assert.match(read(books),/\[x\]/)
-  await command('example',{implementation:'overview'})
+  await command('view',{implementation:'overview'})
   await frame.getByText('Order samples',{exact:false}).first().waitFor()
   await invoke(/^task0.*complete/i,'finish')
   await frame.getByText(/No open tasks/).waitFor()
@@ -138,6 +146,10 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('saveView',{path:'Tasks.view.md',filters},'tasks')
   await use('readView',{path:'Tasks.view.md'})
   const implementation = 'overview'
+  const views = await use('views') as {implementation:string}[]
+  assert.deepEqual(views.map(view => view.implementation).sort(),['bookshelf','overview','tasks'])
+  const initial = await use('resolveView',{implementation}) as {name:string}
+  assert.equal(initial.name,'Task overview')
   const view = await use('example',{implementation}) as {settings:object,source:object}
   await use('saveCustom',{path:'Desk.view.md',implementation,source:view.source,settings:view.settings},'overview')
   const {api,html,css,js,rev:base} = await use('loadSource',{implementation}) as LoadedSource

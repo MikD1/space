@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
-  MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
-import type { SpaceWindow } from './window.ts'
+  MessageSquareText, PanelLeft, Plus, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
+import { viewTarget, type SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { Coverage } from './tasks.tsx'
@@ -10,11 +10,12 @@ import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
 import './search.css'
 
-const groups = ['All','Notes','Chats','Commands'] as const
+const groups = ['All','Notes','Chats','Views','Commands'] as const
 type Choice = {
   title:string, meta?:string, icon:LucideIcon, hit?:SearchHit,
-  group:'Commands'|'Chats'|'Notes', run:(newTab:boolean) => Promise<void> | void
+  group:'Commands'|'Chats'|'Notes'|'Views', run:(newTab:boolean) => Promise<void> | void
 }
+type View = {implementation:string,name:string}
 
 function highlight(text:string, start:number, length:number) {
   if (start < 0 || !length) return text
@@ -32,6 +33,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   const active = useRef<HTMLButtonElement>(null)
   const overlay = app.overlay!
   const {query,group = 'All'} = overlay
+  const browsingViews = group === 'Views'
   const {agent} = app
   const [disclose,explain] = useState(false)
   const jobs = agent.overlays.filter(j => j.id === agent.overlayJob || pending(j) || j.status === 'interrupted')
@@ -41,6 +43,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   const [hint,setHint] = useState('')
   const [cursor,page] = useState(overlay.cursor ?? 0)
   const [response,update] = useState<{key:string, result:SearchResult}>()
+  const [views,setViews] = useState<View[]>()
   const key = JSON.stringify([term,group,cursor])
   const result = response?.key === key ? response.result : undefined
   const mentions = useMentions(app,overlay,input,text => change(text))
@@ -51,7 +54,15 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     input.current!.select()
   },[])
   useEffect(() => {
-    if (group === 'Commands' || !app.link.connected) return
+    if (!browsingViews || !app.link.connected) { setViews(undefined); return }
+    let live = true
+    void app.link.call<View[]>('views').then(entries => {
+      if (live) {setViews(entries); setError('')}
+    }).catch(e => { if (live) setError(e.message) })
+    return () => { live = false }
+  },[browsingViews,app.data,app.link.connected])
+  useEffect(() => {
+    if (group === 'Commands' || browsingViews || !app.link.connected) return
     if (term.length > 256) { setHint('Use up to 256 characters for local search.'); return }
     let live = true
     const scope = group === 'Notes' ? 'notes' : group === 'Chats' ? 'chats' : 'all'
@@ -71,6 +82,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     app.changed()
   }
   function change(text:string,filter = group) {
+    if (filter !== group) mentions.clear()
     if (text !== query) {
       explain(false)
       if (!jobs.some(pending)) agent.overlayJob = undefined
@@ -85,7 +97,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     input.current?.focus()
   }
 
-  const choices:Choice[] = [{
+  const choices:Choice[] = browsingViews ? [] : [{
     group:'Commands',icon:SquareTerminal,title:'Ask Codex',meta:term ? 'One-time request' : 'Type a request',
     run:() => {
       if (!term) { input.current?.focus(); return }
@@ -95,20 +107,25 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   }]
   function command(title:string,icon:LucideIcon,action:string, args:object={}) {
     if (group !== 'Commands' && group !== 'All' || !fold(title).includes(fold(term))) return
-    choices.push({title,icon,group:'Commands',run:async newTab => {
+    choices.push({title,icon,group:'Commands',run:async () => {
       close()
       const {revision} = await app.link.call<WindowState>('inspect')
-      await app.link.call('command',{action,revision,args: ['tasks','example'].includes(action) ? {...args,newTab} : args})
+      await app.link.call('command',{action,revision,args})
     }})
   }
-  command('Open tasks',SquareCheckBig,'tasks')
-  command('Bookshelf',BookOpen,'example',{implementation:'bookshelf'})
-  command('Task overview',SquareCheckBig,'example',{implementation:'overview'})
-  if (['All','Commands'].includes(group) && 'open custom view'.includes(fold(term))) {
-    choices.push({title:'Open custom view',icon:PanelsTopLeft,group:'Commands',run:newTab => {
-      app.choosingView = {newTab}
-      close()
-    }})
+  if (browsingViews && views) {
+    const counts = new Map<string,number>()
+    for (const {name} of views) counts.set(fold(name),(counts.get(fold(name)) ?? 0)+1)
+    for (const {name,implementation} of views) {
+      if (!fold(name).includes(fold(term))) continue
+      const icon = implementation === 'bookshelf' ? BookOpen :
+        implementation === 'tasks' || implementation === 'overview' ? SquareCheckBig : PanelsTopLeft
+      const meta = counts.get(fold(name))! > 1 ? implementation : undefined
+      choices.push({title:name,meta,icon,group:'Views',run:newTab => {
+        close()
+        app.run(() => app.open(viewTarget(implementation),newTab))
+      }})
+    }
   }
   command('Change history',History,'history')
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
@@ -153,12 +170,12 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   return <dialog className="chooser" aria-label="Search Space" ref={dialog} onClose={close}
     onClick={e => { if (e.target === dialog.current) close() }}>
     <div className="query"><Search/>
-      <input ref={input} role="combobox" aria-label="Search Space" placeholder="Ask Codex or search Space"
+      <input ref={input} role="combobox" aria-label="Search Space" placeholder={browsingViews ? 'Find a view' : 'Ask Codex or search Space'}
         aria-expanded="true" aria-controls={mentions.controls ?? 'choices'}
-        aria-activedescendant={mentions.active ?? 'choice-'+position}
-        autoComplete="off" spellCheck={false} value={query} onChange={e => mentions.change(e.target)}
+        aria-activedescendant={mentions.active ?? (position < 0 ? undefined : 'choice-'+position)}
+        autoComplete="off" spellCheck={false} value={query} onChange={e => browsingViews ? change(e.target.value) : mentions.change(e.target)}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing || mentions.key(e)) return
+          if (e.nativeEvent.isComposing || mentions.key(e) || !choices.length) return
           if (['ArrowDown','ArrowUp'].includes(e.key)) {
             e.preventDefault()
             select((position + choices.length + (e.key === 'ArrowDown' ? 1 : -1)) % choices.length)
@@ -172,11 +189,11 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
       }}><X/></button>}
       <button onClick={close} aria-label="Close search" title="Close search"><kbd>Esc</kbd></button>
     </div>
-    <Quotation app={app} prompt={overlay}/>
+    {!browsingViews && <Quotation app={app} prompt={overlay}/>}
     <div className="search-scopes">{groups.map(name =>
       <button key={name} aria-pressed={name === group} onClick={() => change(query,name)}>{name}</button>)}</div>
     {mentions.list}
-    {(disclose || jobs.length > 0) && <section className="one-off" aria-label="Codex request">
+    {!browsingViews && (disclose || jobs.length > 0) && <section className="one-off" aria-label="Codex request">
       {!agent.state.connected && (disclose ? <>
         <Explanation/>
         <button className="primary" disabled={!app.link.connected || agent.busy || !term}
@@ -188,7 +205,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     {(hint || error || !app.link.connected) && <div className="banner" role="status">{error || hint || 'Disconnected'}</div>}
     {result && <Coverage app={app} coverage={result.coverage}/>}
     <div id="choices" role="listbox" aria-label="Results" className="scroll">
-      {(['Commands','Notes','Chats'] as const).map(section => {
+      {(['Commands','Notes','Chats','Views'] as const).map(section => {
         const rows = choices.map((c,i) => ({...c,i})).filter(c => c.group === section)
         if (!rows.length) return null
         return <section role="group" aria-label={section} key={section}><h3>{section} <span>{rows.length}</span></h3>
@@ -196,7 +213,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
             <button type="button" className="match" key={i} id={'choice-'+i} role="option" aria-selected={position===i}
               ref={position === i ? active : undefined} onClick={e => choose(i,e.ctrlKey || e.metaKey)} tabIndex={-1}>
               <Glyph/><span><span className="match-title">
-                <strong>{hit ? highlightedTitle(title,term) : title}</strong>
+                <strong>{hit || browsingViews ? highlightedTitle(title,term) : title}</strong>
                 <small>{meta}</small></span>
                 {hit && !(hit.titleMatch && hit.to === 0) &&
                   <span className="excerpt">{highlight(hit.excerpt,hit.highlight,hit.length)}</span>}</span>
@@ -204,13 +221,19 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
         </section>
       })}
       {!cursor && result && !result.coverage.partial && choices.length === 1 && <p>No local matches</p>}
+      {browsingViews && !choices.length && !error && app.link.connected &&
+        <p role="status">{views ? 'No matching views' : 'Loading views…'}</p>}
     </div>
     <footer>
       <span>{choices.length} {choices.length === 1 ? 'result':'results'}</span>
+      {browsingViews && <button className="action" disabled={!app.link.connected} onClick={e => {
+        app.choosingView = {newTab:e.ctrlKey || e.metaKey}
+        close()
+      }}><Plus/>New view</button>}
       {cursor > 0 && <button onClick={() => { page(Math.max(0,cursor-40)); select(0) }}>Previous</button>}
       {result?.next !== undefined && <button onClick={() => { page(result.next!); select(0) }}>Next</button>}
-      <div className="tools"><kbd><ArrowUp/></kbd><kbd><ArrowDown/></kbd> Navigate
-        <kbd><CornerDownLeft/></kbd>{position ? 'Open' : 'Ask'}</div>
+      {!!choices.length && <div className="tools"><kbd><ArrowUp/></kbd><kbd><ArrowDown/></kbd> Navigate
+        <kbd><CornerDownLeft/></kbd>{browsingViews || position ? 'Open' : 'Ask'}</div>}
     </footer>
   </dialog>
 }

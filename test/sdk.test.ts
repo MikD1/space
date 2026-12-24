@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { FrameLocator, Page } from 'playwright'
 import { windowTest } from './browser.ts'
+import { serializeCustom, serializeMetadata } from '../shared/views.ts'
 
 const narrow = {viewport:{width:320,height:680}, timezoneId:'UTC'}
 async function open(page: Page, title: string) {
   await page.getByRole('button', {name:'Search Space', exact:true}).click()
-  await page.getByRole('option', {name:title}).click()
+  await page.getByRole('button', {name:'Views', exact:true}).click()
+  await page.getByRole('option', {name:title, exact:true}).click()
   return page.frameLocator('iframe[title="Custom view"]')
 }
 
@@ -117,13 +119,14 @@ test('a live update outside the task folder preserves the focused row and its ke
 })
 
 test('icon buttons and a referenced image work in a custom card', async t => {
+  const gallery = {name:'Gallery',implementation:'gallery',settings:{source:'Photos.md'}}
   const {page,file} = await windowTest(t, {
     'Photos.md':'# Photos\n![Photo](one.gif)',
     'one.gif':Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'),
-    'Gallery.view.md':'# Gallery\n\n- View: gallery\n- Source: Photos.md',
+    'Gallery.view.md':serializeCustom(gallery),
     '.space/views/gallery/index.html':'<main></main>',
     '.space/views/gallery/styles.css':'',
-    '.space/views/gallery/api.md':'# Space view\n\n- API: 1',
+    '.space/views/gallery/api.md':serializeMetadata(gallery),
     '.space/views/gallery/view.js':`
       const {ui} = Space
       ui.imagePreview(Space.settings.source, 'one.gif', 'A photo').then(img => {
@@ -147,11 +150,12 @@ test('icon buttons and a referenced image work in a custom card', async t => {
 })
 
 test('a still-visible listener cannot use a later publication of the same name', async t => {
+  const changes = {name:'Changes',implementation:'changes',settings:{}}
   const {page, file, read, service} = await windowTest(t, {
-    'Changes.view.md':'# Changes\n\n- View: changes',
+    'Changes.view.md':serializeCustom(changes),
     '.space/views/changes/index.html':'<main></main><output></output>',
     '.space/views/changes/styles.css':'',
-    '.space/views/changes/api.md':'# Space view\n\n- API: 1',
+    '.space/views/changes/api.md':serializeMetadata(changes),
     '.space/views/changes/view.js':`
       const {ui} = Space
       const status = document.querySelector('output')

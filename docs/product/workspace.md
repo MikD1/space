@@ -26,7 +26,7 @@ Space keeps its files in `.space` at the root of your workspace.
 | Contents | What travels with a full Git clone |
 | --- | --- |
 | `instructions.md`, `skills/`, `chats/` | [Workspace instructions and skills](skills.md) and conversation transcripts in Markdown |
-| `settings.json`, `views/` | Folder icons and code for custom views |
+| `settings.json`, `views/` | Folder icons, custom view code and its original settings |
 | `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |
 | `tabs.json`, `pending/` | These stay on this copy. They hold open tabs and recovery data. |
 
@@ -42,11 +42,11 @@ Choose **Undo** in the notification or [change history](history.md) to restore a
 
 ## Tabs and navigation
 
-Notes, saved views, note links and task sources open in the active tab. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a new tab. **+** beside the tabs opens a note picker.
+Notes, views, note links and task sources open in the active tab. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a new tab. **+** beside the tabs opens a note picker.
 
 Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab leaves an empty document area and keeps the files.
 
-Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores notes, saved views, **Tasks** and **Change history** with current data. Space skips missing files and temporary views. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
+Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
 
 ## Interface guidelines
 

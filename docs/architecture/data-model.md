@@ -10,6 +10,7 @@ erDiagram
   WORKSPACE ||--o| SETTINGS : configures
   FILE ||--o{ TASK : defines
   FILE ||--o| SAVED_VIEW : configures
+  WORKSPACE ||--o{ IMPLEMENTATION : stores
   SAVED_VIEW }o--o| IMPLEMENTATION : selects
   FILE ||--o| TRANSCRIPT : stores
   TRANSCRIPT ||--o{ MESSAGE : quotes
@@ -30,12 +31,12 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
-| Target | Relative note path or built-in identifier. Duplicates are allowed |
+| Target | Relative file path, `tasks`, `history` or `view:<id>` for an entry in Views. Duplicates are allowed |
 | Tab list | Local JSON in `.space/tabs.json` holds ordered targets, the active index and a move ID for reconciliation |
 | Settings | Tracked JSON in `.space/settings.json` maps folder paths to icon names |
 | Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
 | Saved view | A `*.view.md` heading and implementation ID with task filters or custom JSON settings and optional source and folder fields |
-| Implementation | `.space/views/<id>/` contains `api.md`, `index.html`, `styles.css` and `view.js`. A shared update records affected variant paths. Code stays in the files and Git |
+| Implementation | `.space/views/<id>/` contains `api.md`, `index.html`, `styles.css` and `view.js`. The heading, ID, sources, initial settings and API version live in `api.md`. A shared update records affected variant paths |
 | Transcript | A Markdown file under `.space/chats/` with stable conversation metadata and a title |
 | Message | Stable ID, author and quoted Markdown body. The [codec](../../shared/search.ts) keeps the assignment, quotation, optional assistant phase, question flag and activity group boundary separate from searchable text |
 | Assignment | Tracked `.space/assignments/<id>.json` holds unfinished work and any chat context for retry. On success the final commit removes this file and stores the result in its `completion` field |

@@ -3,6 +3,42 @@ import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 import { writeTranscript } from '../shared/search.ts'
 
+test('Views has its own results and opens a keyboard selection without saving a file', async t => {
+  const {page,button,tab,service} = await windowTest(t,{'Books/Reading List.md':'- [ ] Dune'},
+    {viewport:{width:320,height:680}})
+  await button('Search Space').click()
+  const overlay = page.getByRole('dialog',{name:'Search Space'})
+  const query = overlay.getByRole('combobox')
+  const options = overlay.getByRole('option')
+  for (const scope of ['All','Notes','Chats','Commands']) {
+    await overlay.getByRole('button',{name:scope,exact:true}).click()
+    assert.equal(await options.filter({hasText:/Open tasks|^Tasks$|Task overview|Bookshelf|Open custom view/}).count(),0)
+  }
+  await button('Views').click()
+  await options.nth(2).waitFor()
+  assert.deepEqual((await options.allTextContents()).sort(),['Bookshelf','Task overview','Tasks'])
+  assert.ok(await overlay.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await query.fill('missing view')
+  await overlay.getByText('No matching views').waitFor()
+  await query.press('Enter')
+  assert.ok(await overlay.isVisible())
+  await query.fill('sHeLf')
+  assert.equal(await options.textContent(),'Bookshelf')
+  await query.press('Enter')
+  await tab('Bookshelf').waitFor()
+  const nav = page.getByRole('navigation')
+  await nav.getByRole('button',{name:'Save view'}).waitFor()
+  await page.frameLocator('iframe').getByText('1 book').waitFor()
+  assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth))
+  const bar = (await nav.boundingBox())!
+  const save = (await button('Save view').boundingBox())!
+  assert.ok(save.x + save.width > bar.x + bar.width - 24)
+  assert.equal(bar.y + bar.height,(await page.locator('iframe').boundingBox())!.y)
+  await page.reload()
+  await page.frameLocator('iframe').getByText('1 book').waitFor()
+  assert.equal(service.workspace.history.rows().length,0)
+})
+
 test('keyboard commands, Cyrillic folding, highlighted source and separate message matches', async t => {
   const {page,button,service,file} = await windowTest(t,{
     'Guide.md':'# Guide\n\nНаш ёжик едет в Kyoto.',

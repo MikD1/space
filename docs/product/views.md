@@ -1,32 +1,35 @@
 # Views
 
-A view opens in a tab and shows current workspace data. Use the built-in [Tasks](tasks.md) list for daily work or try a custom view from **Search Space**. Both work offline with the local service running.
+Open **Search Space** (`Ctrl+K` or `Cmd+K`) and select **Views**. Leave the search empty to see every view or type a name. Each view appears once, including views with no file in **Files**. Select one to open it with its original settings and current workspace data. This works offline while the local service is running.
 
-## Try a custom view
-
-| Command | What to try |
+| View | What to try |
 | --- | --- |
-| **Task overview** | See [open tasks by period and project](tasks.md#custom-task-overview) on the same page. |
-| **Bookshelf** | Add `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` to `Books/Reading List.md`, or choose another note under **Source**. Select a cover, filter to **Unread** or choose **Open source**. **Mark as read** checks the box in the note. |
+| [Tasks](tasks.md) | See today's open tasks or choose a folder, due date, status and grouping. |
+| [Task overview](tasks.md#custom-task-overview) | See the same tasks by period and by project. Completing either occurrence changes one checkbox. |
+| Bookshelf | Add `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` to `Books/Reading List.md`, or choose another note under **Source**. Filter to **Unread**. **Mark as read** checks the box in the note. |
 
-Changing a filter affects only the current tab. In the examples, keyboard focus stays on the current book or task when an unrelated file changes. Ask [Codex](codex.md) to work from the active selection and filters, or to build a view for your notes.
+## Create a view
 
-To try your own design, choose **Open custom view**. Enter an implementation ID and settings. Space loads the matching workspace code unless you select **Provide temporary code** and supply HTML, CSS and JavaScript. See the [view SDK](../../sdk/README.md) for examples. Save a temporary view before closing its tab or reloading Space.
+Ask [Codex](codex.md) to create a view, for example “Create a packing list grouped by person in Travel.” Space adds it to **Views** and creates its first file in **Travel** together. You can also choose **New view** in **Views** to [write your own](../../sdk/README.md#write-a-view).
 
 ## Saving a view
 
-1. Select the desired source and filters. Choose **Save view**, pick a folder and enter an unused name.
-2. Open the resulting `*.view.md` file from **Files** to see current results. In a saved task list, **Restore saved filters** discards temporary filter changes. **Return to built-in Tasks** opens the default list.
-3. Save again under a different name to keep another set of settings. For example, “All Books” and “Want to Read” can use different filters on the same shelf.
+Changing a filter affects the current tab. To keep those settings in **Files**, choose **Save view** on the right of the navigation row. Select a folder and enter an unused name. Each save creates a new `*.view.md` file.
 
-Space saves new custom code under `.space/views/` and the first settings file in your chosen folder as one change. Variants share that code. Updating it or undoing an update affects every variant. Moving a note or folder in Space updates [structured source paths](../../sdk/README.md#write-a-view) in saved views.
+For example, save **Bookshelf** as **All Books**. Switch to **Unread** and save again as **Want to Read**. Open either file to use its filters. **Views** still lists one **Bookshelf** with its original settings. All three show the latest reading list.
 
-In **Files**, you can open a saved view in another tab, rename or move it. Confirm **Delete view** to remove its settings file. An open task list keeps its filters and a running custom view becomes temporary. Source notes and shared code remain intact. [Undo](history.md) restores the file.
+In a saved task list, **Restore saved filters** discards your changes to the filters. **Return to built-in Tasks** opens the default list.
+
+## Remove a file
+
+In **Files**, rename, move or delete a view file like a note. **Delete view** removes that file's settings after confirmation. The open tab stays usable. The source notes, shared code and other files remain intact.
+
+Even after deleting the last file and restarting Space, you can reopen the view from **Views** and save another file. To get the deleted file back with its own settings, use [Undo](history.md#undo-one-change-or-a-group).
 
 ## What runs when you open a view
 
-Space runs the current custom code in an isolated frame without a prompt, even after a Git pull. Opening or refreshing allows reads. Each edit requires a specific interaction or a [Codex action](../architecture/tools.md). Only you can confirm a deletion.
+Listing views runs no custom code. Opening or restoring a custom view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Only you can approve a deletion.
 
-If the code is missing or incompatible, check the settings in the tab and use **Change history** to review the code change. Your source notes remain available in **Files**.
+Updating shared code or undoing an update affects every file that uses it. Moving a note or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 
 [Space overview](README.md) · [View authoring and review skills](skills.md)

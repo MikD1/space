@@ -11,6 +11,7 @@ const servicePath = /^\.space(?:$|\/(?:pending|chats|assignments|(?:tabs|setting
 const isNote = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
 const stem = (path: string) => basename(path).replace(/\.md$/i, '')
 export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')
+export const viewMetadata = (path: string) => /^\.space\/views\/[^/]+\/api\.md$/.test(path)
 
 export function allowed(path: string) {
   return path.isWellFormed() && path.split('/').every(part =>
@@ -138,12 +139,14 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
 }
 
 function sourceFile(entry: Entry) {
-  return !entry.dir && !within(entry.path,'.space/views') && (referenceHandlers.some(h => h.accepts(entry.path)) ||
-    allowed(entry.path) && isNote(entry.path))
+  if (entry.dir) return false
+  if (within(entry.path,'.space/views')) return viewMetadata(entry.path)
+  return referenceHandlers.some(h => h.accepts(entry.path)) || allowed(entry.path) && isNote(entry.path)
 }
 
 function brokenVariant(path:string,data:Edit['data']) {
-  return /\.view\.md$/i.test(path) && Buffer.isBuffer(data) && (!isUtf8(data) || data.includes(0))
+  return (/\.view\.md$/i.test(path) || viewMetadata(path)) &&
+    Buffer.isBuffer(data) && (!isUtf8(data) || data.includes(0))
 }
 
 function readText(data: Edit['data'], path: string) {

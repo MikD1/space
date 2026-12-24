@@ -33,8 +33,8 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Find passages and tasks or retry skipped files | `search`, `tasks`, `retryIndex` |
 | Markdown, targeted edits, checkboxes and dates | `save`, `patch`, `task` |
 | Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
-| Saved views, examples and task variants | `readView`, `example`, `saveView` |
-| Custom variants and shared code | `saveCustom`, `loadSource`, `updateSource` |
+| List views, read defaults, inspect a saved file and save task variants | `views`, `resolveView`, `readView`, `saveView` |
+| Bundled examples, custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
 | Copy missing instructions and skills | `installInstructions` |
 | Reverse or restore changes individually or by assignment | `undo`, `redo`, `undoGroup`, `redoGroup` |
 | Ask a question, read messages or pin a note in the original chat | `ask`, `transcript`, `pin` |
@@ -56,8 +56,12 @@ Search and task queries report `coverage` and return `next` when more results ar
 | Tabs | `activate`, `close`, `reorder` |
 | Search, folders, conversations and the visible chat's pin | `search`, `folder`, `conversation`, `pin` |
 | Tasks and filters | `tasks`, `filters`, `resetFilters`, `builtInTasks` |
-| Temporary custom views and examples | `temporary`, `example` |
+| Open a custom or bundled view by implementation ID | `view` |
 | Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
+
+Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. Use the `tasks` command for Tasks. For any other entry, `resolveView` reads its defaults and the `view` command opens it by `implementation`. Use `open` with a file path for a particular saved variant.
+
+To create a custom view, use `saveCustom` with its first file path, implementation ID, settings and source. Later saves reuse the code. The top-level `example` action reads the installed SDK sample for authoring.
 
 Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or a reply is lost, check the window and change history before acting. Repeating an `invokeView` call can fail even with the same operation ID because the view action has already been used.
 

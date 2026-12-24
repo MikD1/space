@@ -9,7 +9,8 @@ test('offline Inter, responsive panels and active document across window sizes',
     'Long document title that needs scrolling.md':'Another note'
   },{viewport:{width:1280,height:900}})
   await button('Search Space').click()
-  await page.getByRole('option',{name:'Open tasks'}).click()
+  await button('Views').click()
+  await page.getByRole('option',{name:'Tasks',exact:true}).click()
   await tab('Tasks').waitFor()
   await button('Search Space').click()
   const query = page.getByRole('combobox',{name:'Search Space'})

@@ -19,7 +19,7 @@
   border-radius: 5px; background: white; font: 500 11px/1 var(--font); color: #626d80;
 }
 .chooser .query button:hover kbd { background: var(--hover) }
-.chooser .search-scopes { display: flex; flex: none; gap: 5px; padding: 0 15px 11px; border-bottom: 1px solid var(--line) }
+.chooser .search-scopes { display: flex; flex-wrap: wrap; flex: none; gap: 5px; padding: 0 15px 11px; border-bottom: 1px solid var(--line) }
 .chooser .search-scopes button { font-size: 13px; font-weight: 510; color: var(--subtle); padding: 5px 11px }
 .chooser .search-scopes button[aria-pressed=true] { color: #3553c0; background: #e9eeff }
 .chooser #choices { padding: 0 9px 10px; flex: auto; min-height: 72px; scroll-padding: 7px }

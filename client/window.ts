@@ -3,7 +3,7 @@ import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { defaults, type Filters } from '../shared/tasks.ts'
-import { viewPath, type SavedView, type CustomView, type Source } from '../shared/views.ts'
+import { viewPath, type SavedView, type CustomView } from '../shared/views.ts'
 import type { ViewState } from '../shared/bridge.ts'
 import type { TaskEdit } from '../shared/markdown.ts'
 import { pendingHeading } from './editor.tsx'
@@ -12,7 +12,13 @@ export const filesOverlay = matchMedia('(max-width: 989px)')
 export const chatOverlay = matchMedia('(max-width: 770px)')
 export const notePath = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
 export { viewPath }
-export const pageTitle = (page:Page) => page.path === ':temporary' ? page.custom?.name ?? 'Temporary view' : title(page.path)
+const viewPrefix = ':view:'
+export const catalogID = (path:string) => path.startsWith(viewPrefix) ? path.slice(viewPrefix.length) : undefined
+export const viewTarget = (id:string) => id === 'tasks' ? ':tasks' : viewPrefix + id
+export function pageTitle(page:Page) {
+  const id = catalogID(page.path)
+  return id ? page.custom?.name ?? id : title(page.path)
+}
 export const tasksPath = (path: string) => path === ':tasks' || viewPath(path)
 export const title = (path: string) => path === ':history' ? 'Change history' :
   path === ':tasks' ? 'Tasks' : path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
@@ -30,8 +36,7 @@ export type Page = {
   custom?: CustomView
   live?: ViewState
   instance?: string
-  lastSource?: Source
-  runningVersion?:string
+  catalogRevision?:string
   movedSource?:string
   viewRevision?: string
   viewError?: string
@@ -149,7 +154,7 @@ export class SpaceWindow {
     })
   }
 
-  showSearch(query = '', group: 'All'|'Commands'|'Notes'|'Chats' = 'All') {
+  showSearch(query = '', group: Overlay['group'] = 'All') {
     this.overlay = {query, group}
     this.agent.quote(this.overlay)
     this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob
@@ -202,12 +207,7 @@ export class SpaceWindow {
         return
       case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background,false,guard)
       case 'search': return this.showSearch(args.query,args.group)
-      case 'temporary': return this.openTemporary(args.view,args.newTab,guard)
-      case 'example': {
-        const view = await this.link.call<CustomView>('example',{implementation:args.implementation})
-        guard()
-        return this.openTemporary(view,args.newTab,guard)
-      }
+      case 'view': return this.open(viewTarget(args.implementation),args.newTab,undefined,false,false,false,guard)
       case 'tasks': return this.open(':tasks',args.newTab,undefined,false,false,false,guard,args.filters)
       case 'filters': return this.setFilters(args.filters)
       case 'resetFilters': return this.resetFilters(guard)
@@ -252,7 +252,7 @@ export class SpaceWindow {
       const {targets, active} = data.tabs
       for (let i = 0; i < targets.length; i++) {
         const target = targets[i]
-        const path = target === 'history' || target === 'tasks' ? ':' + target : target
+        const path = notePath(target) || viewPath(target) ? target : ':' + target
         if (!path.startsWith(':') && !data.tree.some(e => !e.dir && e.path === path)) continue
         const page = location(path)
         try { await this.load(page) } catch { continue }
@@ -269,14 +269,26 @@ export class SpaceWindow {
     for (const event of data.moveEvents) this.follow(event.id, event.moves)
     const files = new Map(data.tree.map(e => [e.path, e]))
     for (const t of this.tabs) for (const page of t.stack) {
+      const id = catalogID(page.path)
+      if (id) {
+        const root = '.space/views/' + id
+        const rev = files.get(root+'/api.md')?.rev ?? files.get(root)?.rev
+        if (page.catalogRevision !== rev) await this.resolveView(page,id)
+        continue
+      }
       if (!viewPath(page.path)) continue
       const entry = files.get(page.path)
       if (!entry) {
-        page.path = page.custom ? ':temporary' : ':tasks'
-        if (page.custom && page.lastSource) page.custom.source = page.lastSource
+        // Keep the running instance and its settings but restore the catalog
+        // entry, with its own defaults, on the next launch.
+        page.path = viewTarget(page.custom?.implementation ?? 'tasks')
         page.savedView = undefined
         page.viewError = undefined
-        page.viewRevision = undefined
+        if (page.custom) {
+          // A background tab restored from disk may not have mounted a frame yet.
+          page.live ??= {settings:page.custom.settings,filters:null,selection:null,actions:[]}
+          await this.resolveView(page,page.custom.implementation)
+        }
       } else if (entry.rev !== page.viewRevision) {
         const previous = page.custom
         const saved = page.savedView
@@ -333,7 +345,6 @@ export class SpaceWindow {
           const next = moved(value)
           if (value !== next) {
             page.movedSource = id
-            page.runningVersion = undefined
             page.instance = undefined
           }
           return next
@@ -373,15 +384,7 @@ export class SpaceWindow {
   }
 
   private targets() {
-    const targets:string[] = []
-    let active = -1
-    for (const [i,t] of this.tabs.entries()) {
-      const {path} = current(t)
-      if (path === ':temporary') continue
-      if (active < 0 && i >= this.active) active = targets.length
-      targets.push(path.replace(/^:/, ''))
-    }
-    return {targets,active:active < 0 ? targets.length - 1 : active}
+    return {targets:this.tabs.map(t => current(t).path.replace(/^:/,'')),active:this.active}
   }
 
   private persist() {
@@ -398,7 +401,6 @@ export class SpaceWindow {
   private async loadView(page: Page) {
     try {
       const view = await this.link.call<SavedView|CustomView>('readView', {path:page.path})
-      if (!('settings' in view) || view.implementation !== page.custom?.implementation) page.lastSource = undefined
       page.custom = 'settings' in view ? view : undefined
       page.savedView = 'settings' in view ? undefined : view
       page.settings = page.savedView ? {filters: {...page.savedView.filters}} : {}
@@ -411,8 +413,26 @@ export class SpaceWindow {
     }
   }
 
+  private async resolveView(page:Page, implementation:string) {
+    const root = '.space/views/' + implementation
+    page.catalogRevision = this.data.tree.find(f => f.path === root+'/api.md')?.rev ??
+      this.data.tree.find(f => f.path === root)?.rev
+    try {
+      const view = await this.link.call<CustomView>('resolveView',{implementation})
+      if (catalogID(page.path) !== implementation) return
+      page.custom = view
+      page.viewError = undefined
+    } catch (e) {
+      if (catalogID(page.path) !== implementation) return
+      page.instance = undefined
+      page.viewError = e instanceof Error ? e.message : String(e)
+    }
+  }
+
   private async load(page: Page) {
     const {path} = page
+    const id = catalogID(path)
+    if (id) return this.resolveView(page,id)
     if (viewPath(path)) return this.loadView(page)
     if (path === ':tasks') { page.settings = {filters: {...defaults}}; return }
     if (path === ':history') return
@@ -432,15 +452,6 @@ export class SpaceWindow {
     guard?.()
     if (filters) page.settings = {filters}
     await this.place(page,newTab,background)
-  }
-
-  async openTemporary(view:CustomView, newTab = false,guard?:()=>void) {
-    await this.save()
-    guard?.()
-    this.choosingView = undefined
-    const page = location(':temporary')
-    page.custom = view
-    await this.place(page,newTab,false)
   }
 
   async saveVariant(page:Page, path:string) {

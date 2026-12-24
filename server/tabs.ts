@@ -1,11 +1,14 @@
 import { z } from 'zod'
 import { tabs, type MoveEvent, type Tabs } from '../shared/api.ts'
+import { implementation } from '../shared/views.ts'
 import type { Entry } from '../shared/model.ts'
 import type { Store } from './store.ts'
 import { allowed } from './files.ts'
 
 const saved = tabs.extend({ lastMove: z.string().nullable() })
-const valid = (target: string) => ['history','tasks'].includes(target) || allowed(target) && /\.md$/i.test(target)
+const valid = (target: string) => target.startsWith('view:')
+  ? implementation.safeParse(target.slice(5)).success
+  : ['history','tasks'].includes(target) || allowed(target) && /\.md$/i.test(target)
 
 // Persist the move cursor alongside the paths. If the process stops between
 // publishing a Git move and updating local tabs, the next read closes the gap.

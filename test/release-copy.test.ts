@@ -39,9 +39,10 @@ async function checkTabs(page:Page) {
 
 async function saveViews(page:Page) {
   const {button,tab,select,shelf} = controls(page)
-  async function open(command:string) {
+  async function open(name:string) {
     await button('Search Space').click()
-    await page.getByRole('option',{name:command,exact:true}).click({modifiers:['Control']})
+    await button('Views').click()
+    await page.getByRole('option',{name,exact:true}).click({modifiers:['Control']})
   }
   async function save(name:string) {
     await button('Save view').click()
@@ -50,7 +51,7 @@ async function saveViews(page:Page) {
     await form.getByRole('button',{name:/^Save/}).click()
     await tab(name).waitFor()
   }
-  await open('Open tasks')
+  await open('Tasks')
   await select('Source').selectOption('Club')
   await select('Due date').selectOption('Any date')
   await select('Group by').selectOption('Heading')

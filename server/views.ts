@@ -2,12 +2,13 @@ import { isUtf8 } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { parseMarkdown } from '../shared/markdown.ts'
-import { parseView, serializeView, serializeCustom, viewName, viewPath,
+import { implementation as implementationId, parseView, serializeView, serializeCustom, serializeMetadata, viewName, viewPath,
   type CustomView, type Source } from '../shared/views.ts'
 import type { Filters } from '../shared/tasks.ts'
+import type { MoveEvent } from '../shared/api.ts'
 import type { Edit } from '../shared/model.ts'
 import { rev, type Store } from './store.ts'
-import { allowed, checkName, checkPath, referenceHandlers, within } from './files.ts'
+import { allowed, checkName, checkPath, referenceHandlers, viewMetadata, within } from './files.ts'
 
 const ordinary = (path: string) => allowed(path) && !within(path,'.space')
 const notePath = (path:string) => ordinary(path) && /\.md$/i.test(path) && !viewPath(path)
@@ -78,13 +79,19 @@ export function saveView(store: Store, path: string, filters: Filters) {
   return { edits:[{path,base:'absent',data}] }
 }
 
+const bundled = (id:string): id is 'bookshelf'|'overview' => id === 'bookshelf' || id === 'overview'
+
+function defaults(implementation:'bookshelf'|'overview'): CustomView {
+  if (implementation === 'bookshelf') return {
+    name:'Bookshelf',implementation,settings:{source:'Books/Reading List.md',filter:'All',sort:'Title'}
+  }
+  return {name:'Task overview',implementation,settings:{folder:'Projects'}}
+}
+
 export function example(implementation:'bookshelf'|'overview'): CustomView {
   const read = (file:string) => readFileSync(join(import.meta.dirname,'../sdk/examples',implementation,file),'utf8')
   const source = {api:1,html:read('index.html'),css:read('styles.css'),js:read('view.js')}
-  if (implementation === 'bookshelf') return {
-    name:'Bookshelf',implementation,source,settings:{source:'Books/Reading List.md',filter:'All',sort:'Title'}
-  }
-  return {name:'@1. Open',implementation,source,settings:{folder:'Projects'}}
+  return {...defaults(implementation),source}
 }
 
 export const codeRoot = (id:string) => '.space/views/' + id
@@ -92,6 +99,52 @@ const resources = {html:'index.html',css:'styles.css',js:'view.js',api:'api.md'}
 type Files = Record<keyof typeof resources,string>
 const keys = Object.keys(resources) as (keyof Files)[]
 const revision = (files:Files) => rev(Buffer.from(JSON.stringify(keys.map(key => files[key]))))
+
+function metadata(id:string,text:string) {
+  const path = codeRoot(id) + '/api.md'
+  const api = Number(/^- API: (\d+)\r?$/m.exec(text)?.[1])
+  if (api !== 1) throw Error('Unsupported Space API version in ' + path + '. Expected 1.')
+  try {
+    const view = parseView(text)
+    if ('settings' in view && view.implementation === id) {
+      references(view.settings)
+      return {view,api}
+    }
+  } catch { /* Report the file that must be repaired. */ }
+  throw Error('Invalid view definition in ' + path)
+}
+
+// Until the first save there is no workspace api.md for a move to repair.
+// Follow the shipped source through the recorded moves, independently of
+// the source or filters the user chose in a particular tab.
+function workspaceExample(id:'bookshelf'|'overview',events:MoveEvent[]) {
+  const view = example(id)
+  const key = id === 'bookshelf' ? 'source' : 'folder'
+  let path = view.settings[key]
+  for (const {moves} of events) path = moves.find(m => m.from === path)?.to ?? path
+  view.settings[key] = path
+  return view
+}
+
+export function resolveView(store:Store,id:string,events:MoveEvent[]): CustomView {
+  if (bundled(id) && store.revision(codeRoot(id)) === 'absent') return workspaceExample(id,events)
+  return metadata(id,readText(store,codeRoot(id) + '/api.md')).view
+}
+
+export function views(store:Store) {
+  const names = new Map([
+    ['tasks','Tasks'], ['overview',defaults('overview').name], ['bookshelf',defaults('bookshelf').name]
+  ])
+  for (const {path,dir} of store.tree()) {
+    if (!dir || !path.startsWith('.space/views/')) continue
+    const id = path.slice('.space/views/'.length)
+    if (!implementationId.safeParse(id).success) continue
+    // Keep an invalid installation discoverable without blocking healthy views.
+    try { names.set(id,metadata(id,readText(store,path + '/api.md')).view.name) }
+    catch { if (!names.has(id)) names.set(id,id) }
+  }
+  return Array.from(names,([implementation,name]) => ({implementation,name}))
+}
 
 function checkSource(source:Source,path:string) {
   if (source.api !== 1) throw Error('Unsupported Space API version in ' + path + '/api.md. Expected 1.')
@@ -106,10 +159,10 @@ function readFiles(store:Store, id:string) {
   return files
 }
 
-function sourceEdits(id:string,source:Source,old?:Files) {
+function sourceEdits(id:string,source:Source,api:string,old?:Files) {
   const path = codeRoot(id)
   checkSource(source,path)
-  const data = {...source,api:'# Space view\n\n- API: ' + source.api + '\n'}
+  const data = {...source,api}
   return keys.filter(key => data[key] !== old?.[key]).map(key => ({
     path:path + '/' + resources[key],data:Buffer.from(data[key]),
     base:old ? rev(Buffer.from(old[key])) : 'absent'
@@ -134,23 +187,31 @@ export function variants(store:Store,id:string) {
 
 export function loadSource(store:Store,id:string) {
   const files = readFiles(store,id)
-  const api = Number(/^- API: (\d+)\r?$/m.exec(files.api)?.[1])
+  const {api} = metadata(id,files.api)
   const source = {...files,api}
   checkSource(source,codeRoot(id))
   return {...source,rev:revision(files),variants:variants(store,id)}
 }
 
 export function saveCustom(store:Store, args:{path:string,implementation:string,
-  settings:CustomView['settings'],source?:Source}) {
+  settings:CustomView['settings'],source?:Source},events:MoveEvent[]) {
   const {path,implementation,settings,source} = args
   const name = newView(store,path)
   references(settings)
   const edits: Edit[] = []
   const dir = codeRoot(implementation)
   if (store.revision(dir) === 'absent') {
-    if (!source) throw Error('Missing implementation: ' + dir)
+    if (!bundled(implementation) && bundled(implementation.toLowerCase()))
+      throw Error('Use the exact bundled ID or choose another implementation ID.')
+    const installed = bundled(implementation) ? workspaceExample(implementation,events) : undefined
+    const initial = installed?.source ?? source
+    if (!initial) throw Error('Missing implementation: ' + dir)
+    if (source && keys.some(key => source[key] !== initial[key]))
+      throw Error('Use a new implementation ID for custom code or omit source for the bundled view.')
     checkName(store.tree(),dir)
-    edits.push(...sourceEdits(implementation,source))
+    const view = installed ?? {name,implementation,settings}
+    const api = serializeMetadata(view,initial.api)
+    edits.push(...sourceEdits(implementation,initial,api))
   } else {
     const current = loadSource(store,implementation)
     if (source && keys.some(key => source[key] !== current[key]))
@@ -164,19 +225,19 @@ export function saveCustom(store:Store, args:{path:string,implementation:string,
 export function updateSource(store:Store,id:string,base:string,source:Source) {
   const old = readFiles(store,id)
   if (revision(old) !== base) throw Error('Shared code has changed. Check the latest version.')
-  const edits = sourceEdits(id,source,old)
+  const edits = sourceEdits(id,source,old.api,old)
   if (!edits.length) throw Error('Shared code is unchanged')
   return {edits,implementation:id,variants:variants(store,id)}
 }
 
 // Rewrite only structured fields. Preserve comments, extra settings and line endings.
 referenceHandlers.push({
-  accepts:path => allowed(path) && viewPath(path),
+  accepts:path => viewMetadata(path) || allowed(path) && viewPath(path),
   repair(path,text,targets) {
     let view
     let refs:string[] = []
     try {
-      view = parseView(text)
+      view = viewMetadata(path) ? metadata(path.split('/')[2],text).view : parseView(text)
       if ('settings' in view) refs = references(view.settings)
     } catch { return {text,references:[]} }
     const to = targets.get(path)

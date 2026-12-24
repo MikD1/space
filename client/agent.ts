@@ -9,7 +9,7 @@ export type Prompt = {
 }
 type Draft = Prompt & {text:string,scroll?:number,pin?:string}
 export type Overlay = Prompt & {
-  query:string,group?:'All'|'Commands'|'Notes'|'Chats',cursor?:number,selected?:number
+  query:string,group?:'All'|'Commands'|'Notes'|'Chats'|'Views',cursor?:number,selected?:number
 }
 type Match = Extract<SearchHit,{kind:'chat'}>
 export type Results = {overlay:Overlay,hits:Match[],index:number}

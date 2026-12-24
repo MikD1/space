@@ -2,11 +2,12 @@
 
 Open **Search Space** with the search button, `Ctrl+K` or `Cmd+K`. Start typing to see local matches. **All** shows commands, notes and chat messages. Choose a filter to narrow the results or press `Esc` to close.
 
-**Ask Codex is selected first.** Typing stays local. To open a local result, click it or use the arrow keys to select it before pressing `Enter`. Pressing `Enter` on **Ask Codex** with a nonempty prompt starts a [one-off request](codex.md#one-off-requests) if connected, or offers to connect.
+Outside **Views**, **Ask Codex** is selected first. Typing stays local. To open a local result, click it or use the arrow keys to select it before pressing `Enter`. Pressing `Enter` on **Ask Codex** with a nonempty prompt starts a [one-off request](codex.md#one-off-requests) if connected, or offers to connect.
 
 | Filter | What you can do |
 | --- | --- |
-| **Commands** | Choose **Open tasks**, **Change history**, **Open custom view** or another command. You can also show either side panel or reveal the `.space` folder. |
+| **Views** | Find [built-in and custom views](views.md) by name. Views appear only here, even when you have saved several files. Press Enter to open the selected view. |
+| **Commands** | Open **Change history** or install workspace instructions. You can also show either side panel or reveal the `.space` folder. |
 | **Notes** | Search titles and Markdown text. Title matches come first. Open a passage to highlight it. Hold `Ctrl` or `Cmd` to open a note in a new tab. |
 | **Chats** | Open a matching message in [Chat](codex.md#chat-history). Move between matches on this page with the arrows. **Results** restores the query, filter and selected row. |
 

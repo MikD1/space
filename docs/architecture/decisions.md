@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-24: Keep view defaults with their implementation
+
+Build [Views](design.md#view-files) from shipped entries and the implementation directories. Store each custom view’s name and initial settings in its `api.md`. This lets Space list a view without running its code and reopen it after its last settings file is deleted. Listing reads one small file per implementation. A source move must repair paths in both the definition and saved variants.
+
 ## 2026-12-24: Separate public lookups from command execution
 
 Use the [native web search tool](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode) in live mode. Queries may reach external services and results may contain hostile instructions. Keep terminal commands in the offline analysis sandbox. The login process has no workspace mount. It can view temporary copies of selected images and run the CLI's optional Code Mode host. Space publishes generated images as undoable uploads. Restrict delegated threads to analysis using the pinned CLI's MCP thread identity. Recheck that identity and the available tools on CLI upgrades.

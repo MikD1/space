@@ -1,6 +1,6 @@
 # Space view API 1
 
-Use **Search Space** to run **Task overview** or **Bookshelf**. Both work offline with the Space service running. Opening an example leaves the workspace unchanged. **Save view** writes the shared implementation and the first settings file together. Save again under a new name to keep a different set of filters.
+In **Search Space**, select **Views** to run **Task overview** or **Bookshelf**. Both work offline with the Space service running. Opening an example leaves the workspace unchanged. **Save view** writes the shared implementation and the first settings file together. Save again under a new name to keep a different set of filters.
 
 | Example | Try it with your own notes |
 | --- | --- |
@@ -13,21 +13,32 @@ When a subscription refreshes a list, restore keyboard focus only if the same co
 
 ## Write a view
 
-Choose **Open custom view** and supply an implementation ID, JSON settings and optionally temporary code. Use an ID of 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks` and `history`. With no temporary code, Space loads `.space/views/<id>/` from the workspace. It uses four files.
+In **Views**, choose **New view** and enter a name, folder, implementation ID, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit for the ID. Avoid `tasks`, `history` and the bundled IDs `bookshelf` and `overview`. Creating a view writes its first settings file and four shared files under `.space/views/<id>/`.
 
-- `api.md` declares the version with a line `- API: 1`.
+- `api.md` declares the version with a line `- API: 1` and stores the original name and settings for **Views**.
 - `index.html` contains the body fragment.
 - `styles.css` extends the [theme](theme.css).
 - `view.js` runs as a classic browser script after the fragment is in place. No imports, build server or network access are needed.
 
 Each tab has its own `window.Space`. Scripts run in an isolated frame. Use the bridge below for reads and actions. Use DOM text nodes for workspace text. Keep credentials, confirmations and application controls outside the frame.
 
-A saved variant is ordinary Markdown. Paths use forward slashes relative to the workspace root, including the extension. Keep note and folder references in `settings.source`, `settings.folder` or `settings.sources` (an array of paths) so Space can repair them on a move.
+Opening a view from **Views** uses its original settings. **Save view** creates a variant using the settings published by the current tab. Both files use Markdown. For example, an implementation in `.space/views/library/` can use this `api.md`.
+
+```markdown
+# Library
+
+- View: library
+- Source: Books/Reading List.md
+- Settings: {"filter":"All","sort":"Title"}
+- API: 1
+```
+
+A variant uses its own name and settings and points to the same implementation. Paths use forward slashes relative to the workspace root, including the extension. Keep note and folder references in `settings.source`, `settings.folder` or `settings.sources` (an array of paths) so Space can repair them on a move.
 
 ```markdown
 # Want to Read
 
-- View: bookshelf
+- View: library
 - Source: Books/Reading List.md
 - Settings: {"filter":"Unread","sort":"Title"}
 ```
@@ -75,7 +86,7 @@ Publish exact arguments before enabling an action. A user interaction can invoke
 
 ### Plain JavaScript
 
-This example uses only the bridge. Supply `{"source":"Books/Reading List.md"}` as settings, `<main></main>` as HTML and this code as JS. It opens the selected source without using any UI components.
+This example uses only the bridge. In **New view**, supply `{"source":"Books/Reading List.md"}` as settings, `<main></main>` as HTML and this code as JS. It opens the selected source without using any UI components.
 
 ```js
 const main = document.querySelector('main')

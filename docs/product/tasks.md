@@ -21,7 +21,7 @@ Completing a task preserves its date. Changing the date preserves the checkbox. 
 
 ## Built-in Tasks view
 
-In **Search Space**, choose **Open tasks**. The list starts with open tasks due today across the workspace, grouped by note. Select the date in the heading to change the period.
+In **Search Space**, select **Views** and open **Tasks**. The list starts with open tasks due today across the workspace, grouped by note. Select the date in the heading to change the period.
 
 | Control | Choices |
 | --- | --- |
@@ -38,7 +38,7 @@ Select a task's text to highlight its line in the note. **Back** restores the li
 
 ## Custom task overview
 
-Choose **Task overview** in **Search Space**. The default **Source** is `Projects`. Each page shows up to 100 open tasks twice, first by period and then by project note. The periods are **Today**, **Later this week** (through Sunday) and **Other times**.
+Open **Task overview** from **Views** in **Search Space**. The default **Source** is `Projects`. Each page shows up to 100 open tasks twice, first by period and then by project note. The periods are **Today**, **Later this week** (through Sunday) and **Other times**.
 
 Complete “Choose a faucet” in either group. Both entries disappear and one undo brings them back. Choose **Save view** to keep this overview under its suggested name, `@1. Open`, or pick your own.
 

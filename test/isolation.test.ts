@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
+import { serializeCustom, serializeMetadata } from '../shared/views.ts'
 
 const note = '# Reading list\n\n![Cover](cover.png)\n'
+const shelf = {name:'Shelf',implementation:'shelf',settings:{source:'Books.md',filter:'Unread'}}
 const files = (html:string,js:string) => ({
   'Books.md':note,
   'cover.png':Buffer.from('cover'),
   'unreferenced.png':Buffer.from('private'),
-  'Shelf.view.md':'# Shelf\n\n- View: shelf\n- Source: Books.md\n- Filter: Unread\n',
-  '.space/views/shelf/api.md':'# Space view\n\n- API: 1\n',
+  'Shelf.view.md':serializeCustom(shelf),
+  '.space/views/shelf/api.md':serializeMetadata(shelf),
   '.space/views/shelf/styles.css':'.ready { color: rgb(10 20 30) }',
   '.space/views/shelf/index.html':html,
   '.space/views/shelf/view.js':js

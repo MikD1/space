@@ -106,7 +106,8 @@ for the originating window`" .-> SpaceApi.Http
   SpaceApi.Jobs -. "`restores completed work
 and reconciles changes`" .-> SpaceApi.History
   SpaceApi.Jobs -. "`saves progress and conversations`" .-> SpaceApi.Store
-  SpaceApi.Actions -. "`plans note and file edits`" .-> SpaceApi.Documents
+  SpaceApi.Actions -. "`reads view definitions
+and plans edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations
 and plans reversals`" .-> SpaceApi.History
   SpaceApi.Actions -. "`invalidates affected paths`" .-> SpaceApi.Queries

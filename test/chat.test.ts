@@ -230,7 +230,8 @@ test('Send captures live task filters, survives a lost reply and retries a stopp
     }
   })
   await button('Search Space').click()
-  await page.getByRole('option',{name:/Open tasks/}).click()
+  await button('Views').click()
+  await page.getByRole('option',{name:'Tasks',exact:true}).click()
   await button('Chat').click()
   await button('Connect Codex').click()
   const chat = page.getByRole('complementary',{name:'Chat'})

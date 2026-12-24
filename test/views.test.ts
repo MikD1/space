@@ -1,12 +1,12 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
-import type { CustomView, LoadedSource } from '../shared/views.ts'
+import { serializeMetadata, type CustomView, type LoadedSource } from '../shared/views.ts'
 import type { Result, Snapshot } from '../shared/api.ts'
 import { Workspace } from '../server/workspace.ts'
 import { start } from '../server/http.ts'
@@ -33,12 +33,103 @@ function open(root:string) {
   }
   const save = (path:string,filter:string) =>
     commit('saveCustom',{path,implementation,source,settings:{...options,filter}})
+  function remove(path:string) {
+    const ask = call<Result>('delete',{path,base:app.store.revision(path)})
+    assert.ok('token' in ask)
+    return commit('confirm',{token:ask.token})
+  }
   return {
-    app,call,commit,save,
+    app,call,commit,save,remove,
+    views: () => call<{implementation:string,name:string}[]>('views'),
+    resolve: (id = implementation) => call<CustomView>('resolveView',{implementation:id}),
     load: () => call<LoadedSource>('loadSource',{implementation}),
     read: (path:string) => call<CustomView>('readView',{path})
   }
 }
+
+test('one entry keeps the original settings through code edits, deleting both files, moves and restart',t => {
+  const root = folder(t), w = open(root)
+  const note = 'Books/List.md'
+  const settings = {source:note,folder:'Books',sources:[note],filter:'All'}
+  w.commit('save',{path:note,base:'absent',text:'- [ ] Example'})
+  w.commit('saveCustom',{path:a,implementation,source,settings})
+  w.commit('saveCustom',{path:b,implementation,settings:{...settings,filter:'Unread'}})
+  const original = {name:'All',implementation,settings}
+  const code = w.commit('updateSource',{implementation,base:w.load().rev,source:{...source,js:'next()'}})
+  assert.deepEqual(w.resolve(),original)
+  assert.equal(w.resolve().source,undefined)
+  w.commit('undo',{id:code.id})
+  w.commit('move',{path:a,base:w.app.store.revision(a),to:'New name.view.md'})
+  w.remove('New name.view.md')
+  assert.deepEqual(w.resolve(),original)
+  const deleted = w.remove(b)
+  const tabs = {targets:['view:library','view:overview','tasks'],active:0}
+  w.call('saveTabs',tabs)
+  assert.throws(() => w.call('saveTabs',{targets:['view:../outside'],active:0}))
+  assert.throws(() => w.call('saveTabs',{targets:['view:tasks'],active:0}))
+  const move = w.commit('move',{path:'Books',base:'dir',to:'Reading'})
+  assert.deepEqual(w.resolve().settings,{source:'Reading/List.md',folder:'Reading',sources:['Reading/List.md'],filter:'All'})
+  const restarted = open(root)
+  assert.deepEqual(restarted.call<Snapshot>('snapshot').tabs,tabs)
+  assert.deepEqual(restarted.views().filter(v => v.implementation === implementation),[{implementation,name:'All'}])
+  assert.deepEqual(restarted.load().variants,[])
+  assert.equal(restarted.resolve().settings.folder,'Reading')
+  restarted.commit('undo',{id:move.id})
+  assert.deepEqual(restarted.resolve(),original)
+  restarted.commit('saveCustom',{path:a,implementation,settings:restarted.resolve().settings})
+  restarted.commit('undo',{id:deleted.id})
+  assert.equal(restarted.read(b).settings.filter,'Unread')
+  assert.deepEqual(restarted.read(a),original)
+  assert.equal(restarted.load().js,source.js)
+})
+
+test('bundled views stay read-only until first save and keep original settings independently of filters',t => {
+  const root = folder(t), w = open(root)
+  const entries = [
+    {implementation:'tasks',name:'Tasks'},
+    {implementation:'overview',name:'Task overview'},
+    {implementation:'bookshelf',name:'Bookshelf'}
+  ]
+  assert.deepEqual(w.views(),entries)
+  assert.ok(w.resolve('overview').source?.js)
+  const shelf = w.resolve('bookshelf')
+  assert.ok(shelf.source?.js)
+  for (const id of ['bookshelf','Bookshelf','overview'])
+    assert.throws(() => w.commit('saveCustom',{path:a,implementation:id,source,settings:{}}),/implementation ID/)
+  assert.equal(w.app.store.read('.space/views'),null)
+  assert.deepEqual(w.app.history.rows(),[])
+  w.commit('save',{path:'Books/Reading List.md',base:'absent',text:'- [ ] Example'})
+  w.commit('saveCustom',{path:a,implementation:'bookshelf',settings:{source:'Other.md',filter:'Unread'}})
+  assert.deepEqual(w.views(),entries)
+  assert.deepEqual(w.resolve('bookshelf'),{...entries[2],settings:shelf.settings})
+  w.remove(a)
+  w.commit('move',{path:'Books',base:'dir',to:'Library'})
+  assert.deepEqual(open(root).resolve('bookshelf').settings,{...shelf.settings,source:'Library/Reading List.md'})
+})
+
+test('malformed definitions cannot disable unrelated views, execute as valid code or be overwritten by moves',t => {
+  const root = folder(t)
+  mkdirSync(join(root,'.space/views/bad'),{recursive:true})
+  writeFileSync(join(root,'.space/views/bad/api.md'),Buffer.from([255]))
+  writeFileSync(join(root,path),body)
+  const w = open(root)
+  w.save(a,'All')
+  const api = '.space/views/library/api.md'
+  assert.throws(() => w.resolve('bad'),/api\.md/)
+  assert.equal(w.views().find(v => v.implementation === implementation)?.name,'All')
+  assert.throws(() => w.commit('move',{path:api,base:w.app.store.revision(api),to:'Notes.md'}))
+  assert.throws(() => w.commit('move',{path,base:w.app.store.revision(path),to:'.space/views/fake/api.md'}))
+  w.commit('move',{path,base:w.app.store.revision(path),to:'Note.md'})
+  assert.equal(w.resolve().settings.source,'Note.md')
+  for (const invalid of ['- API: 1\n',serializeMetadata({name:'Other',implementation:'other',settings:{}}),
+    '# Library\n- View: library\n- Settings: []\n- API: 1\n']) {
+    writeFileSync(join(root,api),invalid)
+    assert.throws(() => w.resolve(),/api\.md/)
+    assert.throws(() => w.load(),/api\.md/)
+    assert.equal(w.views().find(v => v.implementation === implementation)?.name,implementation)
+    assert.deepEqual(w.read(a).settings,{...options,source:'Note.md'})
+  }
+})
 
 test('first save is atomic. Shared code is tracked once, independent settings and later users survive undo', t => {
   const root = folder(t)

@@ -16,8 +16,9 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
   const filter = (name:string) => page.getByRole('combobox',{name,exact:true})
   await button('Projects').click()
   await button('Kyoto').click()
-  for (const name of ['Task overview','Open tasks']) {
+  for (const name of ['Task overview','Tasks']) {
     await page.keyboard.press('Control+k')
+    await button('Views').click()
     await page.getByRole('option',{name,exact:true}).click({modifiers:['Control']})
     if (name==='Task overview') await page.frameLocator('iframe').getByText(title).nth(1).waitFor()
   }
@@ -49,7 +50,7 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
   assert.equal(service.workspace.history.rows().filter(row=>row.action==='task').length,1)
   await tab('Kyoto').click()
   await page.locator('.note .calendar-day').filter({hasText:'Tomorrow'}).waitFor()
-  await tab('@1. Open').click()
+  await tab('Task overview').click()
   const rows = page.frameLocator('iframe').locator('.space-task').filter({hasText:title})
   await rows.filter({hasText:'Tomorrow'}).nth(1).waitFor()
   assert.equal(await rows.count(),2)

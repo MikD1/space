@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, FileText, Folder, Layers, RotateCcw, SlidersHorizontal, SquareCheckBig, X } from 'lucide-react'
+import { ChevronDown, FileText, Folder, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { Coverage as Scope, TasksResult } from '../shared/search.ts'
 import { addDays } from '../shared/markdown.ts'
 import { defaults, filters as schema, type Filters } from '../shared/tasks.ts'
 import { dateLabel, DateControls, useLocalDay } from './editor.tsx'
-import { join, notePath, parent, regular, title, viewPath, type SpaceWindow } from './window.ts'
+import { notePath, regular, title, viewPath, type SpaceWindow } from './window.ts'
 import { taskControls } from '../sdk/task.ts'
 import './tasks.css'
 
@@ -24,60 +24,6 @@ export function Coverage({app, coverage}: {app: SpaceWindow, coverage: Scope}) {
         onClick={() => app.run(async () => { await app.link.call('retryIndex') })}>Retry</button>
     </details>}
   </div>
-}
-
-function SaveView({app, filters, close}: {app: SpaceWindow, filters: Filters, close: () => void}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const nameField = useRef<HTMLInputElement>(null)
-  const [error, setError] = useState('')
-  useLayoutEffect(() => {
-    ref.current!.showModal()
-    nameField.current!.focus()
-  }, [])
-  return <dialog ref={ref} className="save-view" aria-label="Save view" aria-describedby="save-hint" onClose={close}>
-    <form onSubmit={e => {
-      e.preventDefault()
-      const fields = new FormData(e.currentTarget)
-      const name = String(fields.get('name')).trim().replace(/\.view\.md$/i,'')
-      if (!name || /^[.]|[\\/:*?"<>|]/.test(name)) {setError('Choose a valid name.'); return}
-      const path = join(String(fields.get('folder')), name + '.view.md')
-      app.run(async () => {
-        try {
-          await app.mutate('saveView', {path, filters})
-          await app.open(path)
-        } catch (e) { setError(String(e)) }
-      })
-    }}>
-      <header>
-        <h2>Save view</h2>
-        <button type="button" className="square" title="Close" aria-label="Close" onClick={() => ref.current!.close()}><X/></button>
-      </header>
-      <p id="save-hint">The view will show the latest tasks that match these filters.</p>
-      <div className="view-summary">
-        <SquareCheckBig/>{filters.folder || 'Entire workspace'} · {filters.status} · {filters.date} · Group by {filters.group.toLowerCase()}
-      </div>
-      <label>Name<input ref={nameField} name="name" required autoComplete="off" placeholder="View name"/></label>
-      <label>Folder<select name="folder" defaultValue={parent(app.page!.path)}>
-        <option value="">Workspace root</option>
-        {directories(app).map(dir => <option key={dir}>{dir}</option>)}
-      </select></label>
-      {error && <p role="alert">{error}</p>}
-      <footer>
-        <button type="button" onClick={() => ref.current!.close()}>Cancel</button>
-        <button type="submit" disabled={app.busy}>Save</button>
-      </footer>
-    </form>
-  </dialog>
-}
-
-export function TaskSaveAction({app}: {app: SpaceWindow}) {
-  const [save, setSave] = useState(false)
-  return <>
-    <button className="task-save" aria-label="Save view" title="Save view" onClick={() => setSave(true)}>
-      <Bookmark/><span>Save view</span>
-    </button>
-    {save && <SaveView app={app} filters={app.page!.settings?.filters ?? defaults} close={() => setSave(false)}/>}
-  </>
 }
 
 function Toolbar({app, filters, day, result}: {app: SpaceWindow, filters: Filters, day: string, result?: TasksResult}) {

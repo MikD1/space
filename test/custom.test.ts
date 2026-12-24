@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import type { Page } from 'playwright'
 import { windowTest } from './browser.ts'
 import { start } from '../server/http.ts'
-import type { LoadedSource } from '../shared/views.ts'
+import { serializeCustom, serializeMetadata, type CustomView, type LoadedSource } from '../shared/views.ts'
 import type { ViewState } from '../shared/bridge.ts'
 
 const shelf = 'Books/Reading List.md'
@@ -14,6 +14,7 @@ const books = '# Books\n\n- [ ] Blackbird — Zhou\n- [ ] East — Alice\n- [x] 
 const frame = (page:Page) => page.frameLocator('iframe[title="Custom view"]')
 async function choose(page:Page,name:string) {
   await page.getByRole('button',{name:'Search Space',exact:true}).click()
+  await page.getByRole('button',{name:'Views',exact:true}).click()
   await page.getByRole('option',{name,exact:true}).click()
 }
 async function save(page:Page,name:string) {
@@ -58,8 +59,8 @@ test('two live shelves, one shared upgrade, independent sort, undo and named ass
   await blackbird.waitFor()
   await file('All Books').click({modifiers:['Control']})
   await view.getByText('3 books').waitFor()
-  assert.match(read('Want to Read.view.md'),/Unread/)
-  assert.match(read('All Books.view.md'),/All/)
+  assert.match(read('Want to Read.view.md'),/"filter":"Unread"/)
+  assert.match(read('All Books.view.md'),/"filter":"All"/)
   const implementation = 'bookshelf'
   const {js,html,css,api,rev} = await service.execute(id,'loadSource',{implementation}) as LoadedSource
   const source = {html,css,api,js:js.replace("['Title']","['Title', 'Author']")}
@@ -111,8 +112,10 @@ test('two live shelves, one shared upgrade, independent sort, undo and named ass
   await page.keyboard.press('Shift+F10')
   await button('Delete view').click()
   await button('Delete').click()
-  await page.getByText('Temporary',{exact:true}).waitFor()
+  await tab('Bookshelf').waitFor()
+  assert.equal(await page.getByText('Temporary',{exact:true}).count(),0)
   await blackbird.waitFor()
+  assert.equal(await filter.inputValue(),'Unread')
   assert.ok(await running!.evaluate(f => f.isConnected))
   assert.equal(read(shelf),books)
   await tab('All Books').click()
@@ -146,32 +149,125 @@ test('offline copy restores saved custom code, missing, invalid and incompatible
   await restored.getByRole('button',{name:'Open '+shelf}).click()
   await restored.getByText(/Blackbird/).first().waitFor()
   await restored.getByRole('button',{name:'Back',exact:true}).click()
-  const {writeFileSync} = await import('node:fs')
+  const {writeFileSync,readFileSync} = await import('node:fs')
   cpSync(join(root,'.space/views/bookshelf'),folder,{recursive:true})
-  writeFileSync(join(folder,'api.md'),'- API: 7\n')
+  const metadata = readFileSync(join(folder,'api.md'),'utf8')
+  writeFileSync(join(folder,'api.md'),metadata.replace('- API: 1','- API: 7'))
   await restored.getByRole('alert').filter({hasText:'Unsupported'}).waitFor()
   writeFileSync(join(folder,'view.js'),'if (')
-  writeFileSync(join(folder,'api.md'),'- API: 1\n')
+  writeFileSync(join(folder,'api.md'),metadata)
   await restored.getByRole('alert').filter({hasText:/syntax|unexpected/i}).waitFor()
   cpSync(join(root,'.space/views/bookshelf'),folder,{recursive:true})
   await frame(restored).getByText('3 books').waitFor()
 })
 
-test('temporary HTML with no SDK components runs only as a view and is forgotten on reload',async t => {
-  const {page,file,service} = await windowTest(t,{'Plain.md':'# Plain\n<script>throw Error("never")</script>'})
+test('Views uses the installed name and exposes the source on an incompatible definition',async t => {
+  const view = {name:'Library',implementation:'bookshelf',settings:{source:shelf}}
+  const path = '.space/views/bookshelf/api.md'
+  const {page,tab,button,put,service} = await windowTest(t,{
+    [shelf]:books, [path]:serializeMetadata(view),
+    '.space/views/bookshelf/index.html':'<p>Ready</p>',
+    '.space/views/bookshelf/styles.css':'', '.space/views/bookshelf/view.js':''
+  })
+  await choose(page,'Library')
+  await tab('Library').waitFor()
+  await frame(page).getByText('Ready').waitFor()
+  await button('Close Library').click()
+  put(path,serializeMetadata(view,7))
+  service.workspace.poll()
+  await choose(page,'Bookshelf')
+  await page.getByRole('alert').filter({hasText:'Unsupported'}).waitFor()
+  await page.locator('pre').filter({hasText:'- API: 7'}).waitFor()
+  assert.equal(await page.locator('iframe').count(),0)
+  await button('Open '+shelf).click()
+  await page.getByText(/Blackbird/).first().waitFor()
+})
+
+test('plain HTML runs only as a view and manual creation saves it in Files and Views',async t => {
+  const {page,file,button,service} = await windowTest(t,{'Plain.md':'# Plain\n<script>throw Error("never")</script>'})
   await file('Plain').click()
   assert.equal(await page.locator('iframe').count(),0)
-  await choose(page,'Open custom view')
-  const dialog = page.getByRole('dialog',{name:'Open custom view'})
+  await button('Search Space').click()
+  await button('Views').click()
+  await button('New view').click()
+  const dialog = page.getByRole('dialog',{name:'New view'})
+  await dialog.getByLabel('Name').fill('Drawing')
   await dialog.getByLabel('Implementation ID').fill('plain')
-  await dialog.getByLabel('Provide temporary code').check()
   await dialog.getByLabel('HTML').fill('<h1>My drawing</h1>')
-  await dialog.getByRole('button',{name:'Open custom view'}).click()
+  await dialog.getByRole('button',{name:'New view'}).click()
+  await file('Drawing').waitFor()
   await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
   await page.reload()
-  await file('Plain').waitFor()
-  assert.equal(await page.locator('iframe').count(),0)
-  assert.equal(service.workspace.history.rows().length,0)
+  await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
+  await file('Plain').click()
+  await page.locator('iframe').waitFor({state:'detached'})
+  await choose(page,'Drawing')
+  await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
+  assert.deepEqual(service.workspace.history.rows().map(r => r.action),['saveCustom'])
+})
+
+test('one agent-created view outlives both files and reopens offline with its initial settings',async t => {
+  const first = 'My shelf', second = 'All novels'
+  const source = 'Novels.md', implementation = 'novels'
+  const settings = {source,filter:'Unread',sort:'Title'}
+  const {page,browser,file,button,read,service,restart} = await windowTest(t,{[source]:books},{},{
+    async connect() {},
+    async run({call,delta}) {
+      const sample = await call({action:'example',args:{implementation:'bookshelf'}}) as CustomView
+      await call({action:'saveCustom',op:'shelf',requested:true,
+        args:{path:first+'.view.md',implementation,source:sample.source,settings}})
+      delta('Added your shelf.')
+    }
+  })
+  await button('Chat').click()
+  await button('Connect Codex').click()
+  await page.getByLabel('Message Codex').fill('Create a shelf for unread novels')
+  await button('Send').click()
+  await page.getByText('Added your shelf.',{exact:true}).waitFor()
+  await button('Hide Chat').click()
+  await file(first).click()
+  const view = frame(page)
+  await view.getByText('2 books').waitFor()
+  await view.getByLabel('Filter').selectOption('All')
+  await view.getByText('3 books').waitFor()
+  await save(page,second)
+  assert.equal(read(first+'.view.md'),serializeCustom({name:first,implementation,settings}))
+  assert.equal(read(second+'.view.md'),serializeCustom({name:second,implementation,settings:{...settings,filter:'All'}}))
+  await button('Search Space').click()
+  await button('Views').click()
+  const entries = page.getByRole('option')
+  await entries.getByText(first,{exact:true}).waitFor()
+  assert.equal(await entries.count(),4)
+  assert.equal(await entries.filter({hasText:second}).count(),0)
+  await page.keyboard.press('Escape')
+  for (const name of [first,second]) {
+    await file(name).focus()
+    await page.keyboard.press('Shift+F10')
+    await button('Delete view').click()
+    await button('Delete').click()
+    await file(name).waitFor({state:'detached'})
+  }
+  await page.getByRole('tab',{name:first,exact:true}).waitFor()
+  await view.getByText('3 books').waitFor()
+  assert.equal(read(source),books)
+  const changes = service.workspace.history.rows().length
+  await page.close()
+
+  const offline = async () => { throw Error('Offline') }
+  const next = await restart({connect:offline,run:offline})
+  const fresh = await browser.newPage()
+  fresh.setDefaultTimeout(7500)
+  await fresh.route('**/*',r => r.request().url().startsWith(next.url+'/') ? r.continue() : r.abort())
+  await fresh.goto(next.url)
+  await frame(fresh).getByText('2 books').waitFor()
+  await fresh.getByRole('button',{name:'Close '+first}).click()
+  await choose(fresh,first)
+  await frame(fresh).getByText('2 books').waitFor()
+  assert.equal(await frame(fresh).getByLabel('Source').inputValue(),source)
+  assert.equal(await frame(fresh).getByLabel('Filter').inputValue(),'Unread')
+  assert.equal(next.workspace.history.rows().length,changes)
+  await save(fresh,'Read next')
+  assert.equal(read('Read next.view.md'),serializeCustom({name:'Read next',implementation,settings}))
 })
 
 test('a pulled shelf can render and subscribe but only one deliberate edit changes Git', async t => {
@@ -234,8 +330,8 @@ test('a pulled shelf can render and subscribe but only one deliberate edit chang
   assert.equal(read(shelf),books)
 })
 
-test('temporary custom settings follow the source through a move and undo',async t => {
-  const {service,page,read,file} = await windowTest(t,{[shelf]:books})
+test('a view opened without a file follows its source through a move and undo',async t => {
+  const {service,page,read,file,tab} = await windowTest(t,{[shelf]:books})
   await file('Books').waitFor()
   await choose(page,'Bookshelf')
   const view = frame(page)
@@ -246,10 +342,39 @@ test('temporary custom settings follow the source through a move and undo',async
   await view.getByText('3 books').waitFor()
   await save(page,'Shelf')
   assert.match(read('Shelf.view.md'),/- Source: Books\/Library.md/)
+  assert.match(read('.space/views/bookshelf/api.md'),/- Source: Books\/Library.md/)
+  await choose(page,'Bookshelf')
+  await tab('Bookshelf').waitFor()
+  await view.getByText('3 books').waitFor()
+  assert.equal(await view.getByLabel('Source').inputValue(),to)
   await service.execute('manual','undo',{id:service.workspace.history.rows().find(r => r.op === 'rename')!.id},'back')
   await view.locator('option[value="Books/Reading List.md"]:checked').waitFor({state:'attached'})
   await view.getByText('3 books').waitFor()
   assert.match(read('Shelf.view.md'),/- Source: Books\/Reading List.md/)
+  assert.match(read('.space/views/bookshelf/api.md'),/- Source: Books\/Reading List.md/)
+})
+
+test('a restored background shelf keeps its saved filter if its file is deleted before activation',async t => {
+  const {page,read,file,tab,button} = await windowTest(t,{[shelf]:books,'Plan.md':'# Plan'})
+  await choose(page,'Bookshelf')
+  const view = frame(page)
+  await view.getByLabel('Filter').selectOption('Unread')
+  await view.getByText('2 books').waitFor()
+  await save(page,'Unread')
+  await file('Plan').click({modifiers:['Control']})
+  await button('Edit Markdown').waitFor()
+  await page.reload()
+  await button('Edit Markdown').waitFor()
+  assert.equal(await tab('Unread').getAttribute('aria-selected'),'false')
+  await file('Unread').focus()
+  await page.keyboard.press('Shift+F10')
+  await button('Delete view').click()
+  await button('Delete').click()
+  await tab('Bookshelf').click()
+  assert.equal(await view.getByLabel('Filter').inputValue(),'Unread')
+  await view.getByText('2 books').waitFor()
+  await save(page,'Read next')
+  assert.match(read('Read next.view.md'),/"filter":"Unread"/)
 })
 
 test('a custom list retains its page and position when opening a source here or in a new tab',async t => {
@@ -273,7 +398,7 @@ test('a custom list retains its page and position when opening a source here or 
   await last.click({modifiers:['Control']})
   await tab('Long').waitFor()
   assert.equal(await page.getByRole('tab').count(),2)
-  await tab('@1. Open').click()
+  await tab('Task overview').click()
   await check()
   await last.click()
   await button('Back').click()
@@ -281,10 +406,11 @@ test('a custom list retains its page and position when opening a source here or 
 })
 
 test('large custom selections across tabs retain a connected active catalog',async t => {
+  const large = {name:'Large',implementation:'large',settings:{}}
   const {service,page,file} = await windowTest(t,{
-    'One.view.md':'# One\n- View: large\n',
-    'Two.view.md':'# Two\n- View: large\n',
-    '.space/views/large/api.md':'- API: 1\n',
+    'One.view.md':serializeCustom({...large,name:'One'}),
+    'Two.view.md':serializeCustom({...large,name:'Two'}),
+    '.space/views/large/api.md':serializeMetadata(large),
     '.space/views/large/index.html':'<p>Loading</p>',
     '.space/views/large/styles.css':'',
     '.space/views/large/view.js':"Space.publish({selection:'X'.repeat(775000)}).then(()=>document.querySelector('p').textContent='Ready')"
