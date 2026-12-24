@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: dropped  # todo | done | dropped
 priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
@@ -17,7 +17,7 @@ Explore editing a formatted note or seeing a live preview while writing. Compare
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Dropped from the Space backlog because a custom view can offer an alternative editor or live preview in its own tab.
 
 ---
 

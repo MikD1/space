@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: dropped  # todo | done | dropped
 priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
@@ -17,7 +17,7 @@ Find a lab result or discharge summary by date and return to the original docume
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Dropped as a standalone feature because the timeline is a use case for custom views and [opening PDF sources](d7mj-evaluate-ways-to-open-pdf-sources.md).
 
 ---
 

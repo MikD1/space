@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: dropped  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
@@ -17,7 +17,7 @@ Let someone turn a whiteboard photograph into meeting decisions in a project not
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Dropped after Codex gained the ability to inspect selected images. Photo transcription quality remains unverified, and image-only PDF pages still need separate text recognition.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 status: todo  # todo | done | dropped
-priority: p2  # p1 (high) | p2 | p3 (low)
+priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
 # Review and compare revisions beyond Markdown

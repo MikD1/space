@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: dropped  # todo | done | dropped
 priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
@@ -17,7 +17,7 @@ Explore a list of notes that link to the current note. A user should be able to 
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Merged into [eyqi](eyqi-explore-a-graph-of-linked-notes.md) so the graph and backlinks share one custom view and the same link rules.
 
 ---
 

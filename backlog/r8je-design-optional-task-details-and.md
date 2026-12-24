@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: dropped  # todo | done | dropped
 priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-23
 ---
@@ -17,7 +17,7 @@ Decide how people could add a priority, separate description, additional status 
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Dropped from the Space backlog because a custom task view can manage extra fields in ordinary Markdown notes.
 
 ---
 

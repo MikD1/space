@@ -1,6 +1,6 @@
 ---
 status: todo  # todo | done | dropped
-priority: p2  # p1 (high) | p2 | p3 (low)
+priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-24
 ---
 # Show all .space entries and preview workspace files in tabs
