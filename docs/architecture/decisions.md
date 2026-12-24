@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-25: Expose note link occurrences through view API 1
+
+Use the shared Markdown parser and [search index](data-model.md#derived-search-data) for the [links query](../../sdk/README.md#note-links). Views can find backlinks without reading and parsing every file. Storing one excerpt per occurrence costs memory and makes index coverage relevant to navigation. Return the source revision with the full mention range so the host can refuse a stale passage. Views join exact target paths with the current note list to identify unresolved links.
+
 ## 2026-12-24: Keep view defaults with their implementation
 
 Build [Views](design.md#view-files) from shipped entries and the implementation directories. Store each custom view’s name and initial settings in its `api.md`. This lets Space list a view without running its code and reopen it after its last settings file is deleted. Listing reads one small file per implementation. A source move must repair paths in both the definition and saved variants.

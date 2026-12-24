@@ -28,9 +28,9 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 
 | Purpose | Actions |
 | --- | --- |
-| Discovery, file lists, links and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
+| Discovery, file lists, incoming file references and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
 | Text, file bytes and embedded images | `read`, `resource`, `attachment` |
-| Find passages and tasks or retry skipped files | `search`, `tasks`, `retryIndex` |
+| Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
 | Markdown, targeted edits, checkboxes and dates | `save`, `patch`, `task` |
 | Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
 | List views, read defaults, inspect a saved file and save task variants | `views`, `resolveView`, `readView`, `saveView` |
@@ -41,7 +41,9 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Bulk work and document extraction | `enumerate`, `processed`, `document`, `batch` |
 | Live window | `inspect`, `command`, `invokeView` |
 
-Search and task queries report `coverage` and return `next` when more results are available. For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
+Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
+
+For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
 
 ## Window controls
 
@@ -59,9 +61,9 @@ Search and task queries report `coverage` and return `next` when more results ar
 | Open a custom or bundled view by implementation ID | `view` |
 | Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
 
-Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. Use the `tasks` command for Tasks. For any other entry, `resolveView` reads its defaults and the `view` command opens it by `implementation`. Use `open` with a file path for a particular saved variant.
+Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. Use the `tasks` command for Tasks. For any other entry, `resolveView` reads its defaults and the `view` command opens it by `implementation`. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.
 
-To create a custom view, use `saveCustom` with its first file path, implementation ID, settings and source. Later saves reuse the code. The top-level `example` action reads the installed SDK sample for authoring.
+To create a custom view, use `saveCustom` with its first file path, implementation ID, settings and source. Later saves reuse the code. The top-level `example` action reads an installed SDK sample for authoring. Choose `overview`, `bookshelf` or `graph`.
 
 Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or a reply is lost, check the window and change history before acting. Repeating an `invokeView` call can fail even with the same operation ID because the view action has already been used.
 

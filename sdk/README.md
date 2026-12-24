@@ -1,11 +1,12 @@
 # Space view API 1
 
-In **Search Space**, select **Views** to run **Task overview** or **Bookshelf**. Both work offline with the Space service running. Opening an example leaves the workspace unchanged. **Save view** writes the shared implementation and the first settings file together. Save again under a new name to keep a different set of filters.
+In **Search Space**, select **Views** to run **Task overview**, **Bookshelf** or **Knowledge Graph**. All three work offline with the Space service running. Opening an example leaves the workspace unchanged. **Save view** writes the shared implementation and the first settings file together. Save again under a new name to keep a different set of filters.
 
 | Example | Try it with your own notes |
 | --- | --- |
 | [Task overview](examples/overview/view.js) | Put `- [ ] Choose a faucet 📅 2026-12-21` in `Projects/Apartment.md` or change **Source**. Each page groups up to 100 open tasks by due period and then by note. The week ends on Sunday in the browser's local calendar. Complete either occurrence and undo once. |
 | [Bookshelf](examples/bookshelf/view.js) | In `Books/Reading List.md`, put `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` on a line. Each checkbox represents a book. Checked means read. Choose another note in **Source**, select a cover, filter to **Unread** or use **Open source**. The shelf sorts all matching books before paging. |
+| [Knowledge Graph](examples/graph/view.js) | In `Trip.md` write `Visit [[Places/Kyoto]]` and create `Places/Kyoto.md`. Choose Kyoto on the map, open **Links** and follow the passage back to the trip. |
 
 Change `const sortOptions = ['Title']` in a saved bookshelf's shared `view.js` to `const sortOptions = ['Title', 'Author']`. Both variants gain the option. Select it in one tab. Reverting the code returns an unavailable order to **Title** and preserves each tab's filter.
 
@@ -13,7 +14,7 @@ When a subscription refreshes a list, restore keyboard focus only if the same co
 
 ## Write a view
 
-In **Views**, choose **New view** and enter a name, folder, implementation ID, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit for the ID. Avoid `tasks`, `history` and the bundled IDs `bookshelf` and `overview`. Creating a view writes its first settings file and four shared files under `.space/views/<id>/`.
+In **Views**, choose **New view** and enter a name, folder, implementation ID, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit for the ID. Avoid `tasks`, `history` and the bundled IDs `bookshelf`, `overview` and `graph`. Creating a view writes its first settings file and four shared files under `.space/views/<id>/`.
 
 - `api.md` declares the version with a line `- API: 1` and stores the original name and settings for **Views**.
 - `index.html` contains the body fragment.
@@ -64,9 +65,29 @@ A variant uses its own name and settings and points to the same implementation. 
 | `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
 | `attachment` | `{note, path}` | `{path, rev, mime, base64}` for a local image referenced by the named note. |
 | `search` | `{query, scope?, cursor?, limit?}` | A page of note hits with `path`, `rev`, `title`, `excerpt`, `from`, `to` and highlight information. The only scope is `notes`. |
+| `links` | `{source?, target?, cursor?, limit?}` | One item per note link occurrence with `source`, `rev`, `target`, `from`, `to`, `excerpt`, `highlight` and `length`. |
 | `tasks` | `{filters, timezone, now?, note?, heading?, due?, cursor?, limit?}` | A page of task items with `path`, `rev`, `from`, `to`, `box`, `text`, `heading`, `done`, `due`, `dateFrom` and `dateTo`. |
 
 Pages contain `{items, coverage, next?}`. Request up to 200 items. Pass `next` as `cursor` while it exists. Restart at zero on refresh. Show incomplete results when `coverage.partial` is true. Check `coverage.indexing` and `coverage.skipped` for the cause.
+
+#### Note links
+
+Use `Space.query('links', {target:'Places/Kyoto.md'})` for backlinks or pass `source` for outgoing links. Both filters together restrict the results to one directed pair. Omit both for the workspace. Paths are exact, root-relative and include the extension. Pages default to 50 occurrences, ordered by source path and position. Coverage concerns the source note when specified and all ordinary notes otherwise.
+
+Each use of a [wiki or Markdown link](../docs/product/notes.md#internal-note-links) counts, including repeated uses of one reference definition. Images, code examples, chats, saved views and private files do not count. Compare targets with the `notes` array from `sources` to find unresolved links. Use the same array to include isolated notes. Group by path for a count of distinct neighbors.
+
+The range `[from, to)` covers the whole link in the source Markdown at `rev`. Offsets count UTF-16 code units. The excerpt is a short line fragment with a display label. Highlight `excerpt.slice(highlight, highlight + length)`. For navigation publish an action using the original range and revision.
+
+```js
+const page = await Space.query('links', {target:'Places/Kyoto.md'})
+const actions = page.items.map((link, index) => ({
+  name: 'passage' + index, description: 'Open passage in ' + link.source.slice(0,480), action: 'open',
+  args: {path: link.source, base: link.rev, selection: [link.from, link.to]}
+}))
+await Space.publish({actions})
+```
+
+#### Task filters
 
 Task filters require all four fields. Use `folder: ''` for the entire workspace, or an ordinary folder path. Dates are `Today`, `Tomorrow`, `Any date` or `No due date`. Status is `Open`, `Completed` or `All tasks`. Group is `Note`, `Heading` or `Due date`. For an exact `due` date use `Any date` and a calendar string such as `2026-12-21`. Use `Intl.DateTimeFormat().resolvedOptions().timeZone` and omit `now` for the current time. A supplied `now` is an ISO timestamp with an offset.
 
@@ -76,7 +97,7 @@ Each action is `{name, description, action, args}`. Give each operation a unique
 
 | Action | Exact arguments |
 | --- | --- |
-| `open` | `{path, selection?: [from, to]}` with UTF-16 offsets into the note. |
+| `open` | `{path, base?, selection?: [from, to]}` with UTF-16 offsets into the note. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
 | `task` | `{path, base, box, edit}`. Choose one of `{done: true}`, `{done: false}`, `{due: '2026-12-21'}`, `{due: null}` or `{postpone: true}`. Postpone adds one day to an open, dated task. |
 | `save` | `{path, base, text}`. Use `base: 'absent'` to create a note. |
 | `move` | `{path, base, to}`. |

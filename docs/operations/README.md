@@ -47,7 +47,7 @@ The browser supplies its time zone. Check the browser clock and time zone if **T
 
 ## Custom views
 
-The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the two examples. Back up `.space/views/<id>/` even if there are no `*.view.md` files. Its `api.md` holds the name, original settings and API version. Check **Views** after restoring the workspace. Listing entries reads metadata only. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
+The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the installed `sdk/` folder for the three bundled examples, including Knowledge Graph. Back up `.space/views/<id>/` even if there are no `*.view.md` files. Its `api.md` holds the name, original settings and API version. Check **Views** after restoring the workspace. Listing entries reads metadata only. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
 
 For a missing or incompatible implementation, inspect the settings and open the source note from the affected tab. Restore the four implementation files together from a backup or Git with Space stopped, or undo the relevant change in **Change history**. Check other variants after the repair.
 

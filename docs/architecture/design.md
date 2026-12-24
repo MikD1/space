@@ -120,7 +120,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | --- | --- |
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. It records the view name, implementation ID, data sources, filters, grouping and other settings. |
-| [View definitions](#view-files) | Space ships Tasks, Task overview and Bookshelf. Each workspace implementation keeps its default settings in `api.md` alongside HTML, CSS and JavaScript under `.space/views/<id>/`. Git tracks these files together. |
+| [View definitions](#view-files) | Space ships Tasks, Task overview, Bookshelf and Knowledge Graph. Each workspace implementation keeps its default settings in `api.md` alongside HTML, CSS and JavaScript under `.space/views/<id>/`. Git tracks these files together. |
 | Workspace settings | Track the folder icon map in `.space/settings.json`. A folder move updates its settings and links in the same commit. |
 | Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
@@ -186,6 +186,8 @@ Use the same path rules for navigation, Codex actions, deletion previews and lin
 
 On a file or folder move, update relative attachment links, view sources and folder filters in original settings and saved files, pinned destinations and structured chat citations. Refresh live tab and navigation references from the same change. Preserve original quoted text. Follow recorded moves by change ID and verify the target revision or source fragment before a pending write or undo. If a replacement occupies the old path and identity is uncertain, report a conflict. An ambiguous citation can offer the historical revision.
 
+The [Knowledge Graph](../product/views.md#knowledge-graph) view combines `sources` with pages of [link occurrences](../../sdk/README.md#note-links) from the index. The parser resolves each Markdown reference at its use site. Group passages by exact path and keep unresolved targets separate. An index update restarts the read. Replace map and lists together and report incomplete coverage. A passage publishes `open` with the indexed source revision and UTF-16 range. Check the disk revision, current buffer and bounds before navigating.
+
 ### Tasks in Markdown
 
 The editor, Codex and custom views use the same [task date format](../product/tasks.md#due-dates-and-completion). A task lives in a Markdown list item. Space writes one line per task.
@@ -214,7 +216,7 @@ Plan for thousands of notes over several years. The Space service in the VM owns
 ### Building and updating the index
 
 1. A dedicated worker in the Space server process owns one long-lived `:memory:` connection. Start observing filesystem changes before enumerating files. Serve the window and allow direct file access while the worker processes small batches. Interleave interactive queries with these batches.
-2. Record note paths, revisions, titles, text fragments, headings, link targets and task positions with their status and due date. Store chat messages separately by conversation and message ID. Follow the [folder rules](#folder-visibility-and-search). Keep PDF contents, raw exports, Git history and view source code outside the text index.
+2. Record note paths, revisions, titles, text fragments, headings, note link occurrences and task positions with their status and due date. Store chat messages separately by conversation and message ID. Follow the [folder rules](#folder-visibility-and-search). Keep PDF contents, raw exports, Git history and view source code outside the text index.
 3. After a successful Space edit, replace the affected file's records together in a SQLite transaction. Update both sides of a rename and all repaired links together. Refresh the open note, matching task occurrences and active queries. A late scan result for an older revision must never replace a newer edit.
 4. Reconcile changes observed during the scan before declaring it complete. On external edits, replacements, moves and deletions, refresh or remove affected records. Rescan after missed filesystem events or a bulk checkout. The index is disposable. If an update fails after a Git commit, keep the committed edit and repair the index from the files.
 
@@ -414,7 +416,7 @@ The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents 
 
 ### View files
 
-Search Space lists views only in **Views**. The `views` action combines the three shipped entries and workspace implementations, one per ID. Listing reads names without executing code or writing to the workspace. `resolveView` supplies the original settings for a custom view. The SDK supplies the two examples until their implementations exist in the workspace. During that time, Space follows recorded moves of their source note or folder when resolving defaults. Tasks uses built-in filters.
+Search Space lists views only in **Views**. The `views` action combines the four shipped entries and workspace implementations, one per ID. Listing reads names without executing code or writing to the workspace. `resolveView` supplies the original settings for a custom view. The SDK supplies the three examples until their implementations exist in the workspace. During that time, Space follows recorded moves of their source note or folder when resolving defaults. Tasks uses built-in filters.
 
 The heading of `.space/views/<id>/api.md` supplies the custom view name. The file holds the implementation ID, source paths, initial settings and API version. This keeps the original view usable when it has no [saved files](../product/views.md#saving-a-view). Each optional `*.view.md` file selects an implementation by ID and supplies independent settings. Renaming or moving it preserves that reference.
 
@@ -503,7 +505,7 @@ Space includes the [SDK and examples](../../sdk/README.md) and [skills for autho
 | Codex authoring skill | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
 | Codex review skill | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
 
-Include two runnable examples in the SDK. One composes the standard task controls and the other mixes a custom layout with the Space theme. Keep these examples outside user workspaces until the user chooses to save a view.
+Include runnable SDK examples for task controls, custom layouts and note links. Keep these examples outside user workspaces until the user chooses to save a view.
 
 ### Saving and checking a view
 
@@ -514,6 +516,7 @@ Deleting a file leaves the open tab usable and its view available in **Views**. 
 - **Views.** Save two differently filtered files, delete both, reload and reopen the one original entry. Save a third file. Use history to restore one of the first two and check its own settings.
 
 - **Task overview.** Build [`@1. Open`](../product/tasks.md#custom-task-overview) with shared task rows and custom grouping. Completing a task shown under both today and its project changes one Markdown checkbox, removes both occurrences and offers one undo. Reopen offline after adding another task and verify that it appears.
+- **Knowledge Graph.** Select and clear a node without changing panel visibility or map width. Open the second of two mentions, then return to the same selection and position. Verify a move and undo update the map and both link lists.
 - **Bookshelf.** Use a custom cover layout with a standard filter and source links. Ask Codex to choose three books from the unread selection. Verify it sees the live filter. Change the layout to a completely custom rendering and verify the same actions still work without the UI library.
 - **Shared update.** Open `All Books` and `Want to Read` in separate tabs. Ask Codex to add sorting by author. Switch between tabs and verify both offer the new option and retain their distinct filters. Select it in one tab and verify the other still sorts by title. Undo the code change once and verify both variants still open with their original filters. Fall back to the saved title order when the temporary author sort becomes unavailable.
 - **Portability.** Open the book list and saved filters in a plain text editor. Copy the workspace including `.space` and `.git` to a new path and reopen the interactive shelf without Codex. In a separate copy, omit the `bookshelf` directory and verify the tab reports the missing code while the book list and filters remain readable.

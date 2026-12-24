@@ -237,7 +237,8 @@ test('one agent-created view outlives both files and reopens offline with its in
   await button('Views').click()
   const entries = page.getByRole('option')
   await entries.getByText(first,{exact:true}).waitFor()
-  assert.equal(await entries.count(),4)
+  assert.equal(await entries.count(),5)
+  assert.equal(await entries.filter({hasText:'Knowledge Graph'}).count(),1)
   assert.equal(await entries.filter({hasText:second}).count(),0)
   await page.keyboard.press('Escape')
   for (const name of [first,second]) {

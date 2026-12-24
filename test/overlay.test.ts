@@ -12,11 +12,11 @@ test('Views has its own results and opens a keyboard selection without saving a 
   const options = overlay.getByRole('option')
   for (const scope of ['All','Notes','Chats','Commands']) {
     await overlay.getByRole('button',{name:scope,exact:true}).click()
-    assert.equal(await options.filter({hasText:/Open tasks|^Tasks$|Task overview|Bookshelf|Open custom view/}).count(),0)
+    assert.equal(await options.filter({hasText:/Open tasks|^Tasks$|Task overview|Bookshelf|Knowledge Graph|Open custom view/}).count(),0)
   }
   await button('Views').click()
-  await options.nth(2).waitFor()
-  assert.deepEqual((await options.allTextContents()).sort(),['Bookshelf','Task overview','Tasks'])
+  await options.nth(3).waitFor()
+  assert.deepEqual((await options.allTextContents()).sort(),['Bookshelf','Knowledge Graph','Task overview','Tasks'])
   assert.ok(await overlay.evaluate(el => el.scrollWidth <= el.clientWidth))
   await query.fill('missing view')
   await overlay.getByText('No matching views').waitFor()

@@ -66,9 +66,13 @@ function Instance({app,page,version}:Props & {version:string}) {
           return new Promise((resolve,reject) => {
             app.run(async () => {
               try {
-                if (!alive() || !app.link.connected) throw Error('View is no longer available.')
+                const guard = () => {
+                  if (!alive() || !app.link.connected) throw Error('View is no longer available.')
+                }
+                guard()
                 if (action === 'open') {
-                  await app.open(args.path,newTab,'selection' in args ? args.selection : undefined)
+                  const selection = 'selection' in args ? args.selection : undefined
+                  await app.navigate({path:args.path,base:args.base,selection,newTab},guard)
                   return resolve(true)
                 }
                 const row = await app.mutate(action,args,undefined,alive)

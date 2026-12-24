@@ -20,7 +20,7 @@ const runScript = z.strictObject({script:z.string().min(1)})
 // contain writes, and even a window command can change the user's state.
 const delegatedReads = new Set([
   'actions','snapshot','sources','references','detail','read','resource','attachment',
-  'search','tasks','views','resolveView','readView','example','loadSource','transcript','enumerate','document'
+  'search','links','tasks','views','resolveView','readView','example','loadSource','transcript','enumerate','document'
 ])
 const tools = [{
   name:'space',

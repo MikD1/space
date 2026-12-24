@@ -1,10 +1,11 @@
 import { Worker } from 'node:worker_threads'
-import { searchArgs, tasksArgs, type Coverage, type SearchArgs, type SearchResult,
+import { linksArgs, searchArgs, tasksArgs, type Coverage, type LinksArgs, type LinksResult, type SearchArgs, type SearchResult,
   type TasksArgs, type TasksResult } from '../shared/search.ts'
 
 export type IndexRequest =
   | { action: 'update', paths: string[] }
   | { id: number, action: 'search', args: SearchArgs }
+  | { id: number, action: 'links', args: LinksArgs }
   | { id: number, action: 'tasks', args: TasksArgs }
   | { id: number, action: 'retryIndex' }
 
@@ -55,6 +56,7 @@ export class SearchIndex {
   }
 
   execute(action: 'search', args: SearchArgs): Promise<SearchResult>
+  execute(action: 'links', args: LinksArgs): Promise<LinksResult>
   execute(action: 'tasks', args: TasksArgs): Promise<TasksResult>
   execute(action: 'retryIndex', args: unknown): Promise<Coverage>
   execute(action: string, args: unknown): Promise<unknown>
@@ -64,6 +66,7 @@ export class SearchIndex {
     let request: IndexRequest
     switch (action) {
       case 'search': request = { id, action, args: searchArgs.parse(args) }; break
+      case 'links': request = { id, action, args: linksArgs.parse(args) }; break
       case 'tasks': request = { id, action, args: tasksArgs.parse(args) }; break
       case 'retryIndex': request = { id, action }; break
       default: throw Error('Unknown index action')

@@ -1,0 +1,84 @@
+<div id="error" role="alert" hidden><span></span><button>Refresh</button></div>
+<div id="scan" role="status">Loading notes…</div>
+<main id="graph" aria-label="Knowledge Graph">
+  <section id="map" aria-label="Note graph">
+    <div class="map-tools">
+      <div id="finder">
+        <div class="search float">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list"
+            aria-label="Find a note by name or path" autocomplete="off" placeholder="Find a note or path" id="query" spellcheck="false">
+          <kbd>/</kbd><button id="clear" aria-label="Clear search" hidden>×</button>
+        </div>
+        <div role="listbox" aria-label="Notes" class="scroll float" id="results" hidden></div>
+      </div>
+      <div class="scope float" role="group" aria-label="Graph scope">
+        <button id="all" aria-pressed="true">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>
+          All notes
+        </button>
+        <button id="local" aria-pressed="false" disabled>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+          Local
+        </button>
+      </div>
+      <button class="float" id="toggleOptions" aria-label="Graph settings" title="Graph settings" aria-expanded="false" aria-controls="options">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 2-.8 2.6-2 .9-2.6-.7-2 3.6L4.5 10v4l-1.9 1.6 2 3.6 2.6-.7 2 .9L10 22h4l.8-2.6 2-.9 2.6.7 2-3.6-1.9-1.6v-4l1.9-1.6-2-3.6-2.6.7-2-.9L14 2z"/></svg>
+      </button>
+      <section id="options" class="float scroll" aria-label="Graph settings" hidden>
+        <header><strong>Graph settings</strong><button id="defaults">Reset</button></header>
+        <label>Show isolated notes<input type="checkbox" id="orphans" checked></label>
+        <label>Color by folder<input type="checkbox" id="folderColors"></label>
+        <label>Show arrows<input type="checkbox" id="arrows"></label>
+        <label>Open notes on click<input type="checkbox" id="direct"></label>
+        <hr>
+        <label>Label visibility<input type="range" min="0" max="100" value="65" id="labels"></label>
+        <label>Node size<input type="range" min="55" max="170" value="100" id="size"></label>
+        <label>Link distance<input type="range" min="45" max="175" value="100" id="spacing"></label>
+      </section>
+      <button class="float" id="togglePanel" aria-label="Toggle links panel" title="Toggle links panel" aria-expanded="false" aria-controls="panel">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>
+        <span>Links</span>
+      </button>
+    </div>
+    <svg id="canvas" tabindex="0" role="group"
+      aria-label="Select a note to inspect links. Click the background or press Escape to clear in All notes. Drag or use arrows to pan. Shift and arrows move the focused node. Use plus and minus to zoom, 0 to fit, slash to find a note.">
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+          <path d="M0 0 8 4 0 8 2 4Z" fill="#9695ae"/>
+        </marker>
+      </defs>
+      <g id="edges"></g>
+      <g id="nodes"></g>
+    </svg>
+    <div id="tip" hidden></div>
+    <div id="empty" role="status" hidden></div>
+    <div class="map-foot">
+      <div id="legend"></div>
+      <div class="zoom float" role="group" aria-label="Zoom and position">
+        <button id="minus" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button id="scale" title="Reset zoom" aria-label="Reset zoom">100%</button>
+        <button id="plus" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <i></i>
+        <button id="fit" title="Fit graph (0)" aria-label="Fit graph">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+  <section id="panel" aria-label="Links" hidden></section>
+</main>
+<template id="details">
+  <div id="heading">
+    <div class="title">
+      <h1 id="noteName"></h1>
+      <button id="open" disabled>Open note<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></button>
+    </div>
+    <p id="notePath"></p>
+  </div>
+  <div role="tablist" aria-label="Link direction" id="tabs">
+    <button role="tab" data-dir="in" id="incoming" aria-controls="list">Backlinks<span class="count"></span></button>
+    <button role="tab" data-dir="out" id="outgoing" aria-controls="list">Outgoing<span class="count"></span></button>
+  </div>
+  <div class="scroll" id="list" role="tabpanel"></div>
+</template>

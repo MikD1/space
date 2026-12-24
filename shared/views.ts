@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { filters } from './tasks.ts'
 
+export const bundledView = z.enum(['overview','bookshelf','graph'])
+export type BundledView = z.infer<typeof bundledView>
 export const implementation = z.string().regex(/^(?!(?:tasks|history)$)[a-z0-9][a-z0-9_-]{0,79}$/i)
 export const source = z.strictObject({
   api:z.int().positive(), html:z.string(), css:z.string(), js:z.string()

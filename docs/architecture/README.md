@@ -21,7 +21,7 @@ Only the user can approve deletion. **Stop** revokes the attempt's tools and pen
 | --- | --- |
 | Browser | React and CodeMirror hold drafts, tabs and navigation. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links. Operation IDs prevent a lost reply from causing a duplicate write. |
-| Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. It reports incomplete coverage while indexing. Task edits target the original Markdown line. |
+| Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. Reports incomplete coverage while indexing. Links and tasks point to occurrences in a specific note revision. |
 | [Views](design.md#view-files) | The service lists one entry per implementation. Files can supply independent settings. Custom views run in isolated frames and the host checks each named action against the input or agent request. |
 | Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images through the normal upload action and owns change records. |
 

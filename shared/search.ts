@@ -26,6 +26,23 @@ const hit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('chat'), ...passage, conversation: id, message: id })
 ])
 export const searchResult = z.strictObject({ items: z.array(hit), coverage, next: offset.optional() })
+
+// Use the index's ordinary-note boundary even for targets that do not exist yet.
+export function indexedNote(path: string) {
+  return path.length <= 4096 && path.isWellFormed() && /\.md$/i.test(path) && !/\.view\.md$/i.test(path) &&
+    !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
+    !path.split('/').some(part => !part || ['.','..','.git'].includes(part.toLowerCase()))
+}
+const notePath = path.refine(indexedNote)
+export const linksArgs = z.strictObject({
+  source: notePath.optional(), target: notePath.optional(), ...page
+})
+export const linksResult = z.strictObject({
+  items: z.array(z.strictObject({
+    source: notePath, rev: z.string(), target: notePath, from: offset, to: offset,
+    excerpt: z.string(), highlight: offset, length: offset
+  })), coverage, next: offset.optional()
+})
 export const tasksArgs = z.strictObject({
   folder: z.string().max(4096).optional(), date: z.string().nullable().optional(),
   done: z.boolean().optional(), note: path.optional(), heading: z.string().optional(), ...page
@@ -39,6 +56,8 @@ export const tasksResult = z.strictObject({
 export type SearchArgs = z.infer<typeof searchArgs>
 export type SearchResult = z.infer<typeof searchResult>
 export type SearchHit = z.infer<typeof hit>
+export type LinksArgs = z.infer<typeof linksArgs>
+export type LinksResult = z.infer<typeof linksResult>
 export type TasksArgs = z.infer<typeof tasksArgs>
 export type TasksResult = z.infer<typeof tasksResult>
 export type Coverage = z.infer<typeof coverage>

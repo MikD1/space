@@ -1,8 +1,8 @@
 import type { AgentState } from './agent.ts'
 import { z } from 'zod'
-import { searchArgs, searchResult, tasksResult, coverage } from './search.ts'
+import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage } from './search.ts'
 import { taskQuery, taskEdit, filters } from './tasks.ts'
-import { savedView, customView, implementation, source, settings } from './views.ts'
+import { bundledView, savedView, customView, implementation, source, settings } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 
 const key = z.string().min(1).max(160)
@@ -27,12 +27,14 @@ export const envelope = z.strictObject({
 })
 export const state = z.looseObject({ revision: z.int().nonnegative() })
 const revision = z.int().nonnegative()
+export const openTarget = target.extend({
+  base: key.optional(), selection: z.tuple([revision,revision]).optional()
+})
 const toggle = z.strictObject({ show: z.boolean() })
-const example = z.strictObject({implementation:z.enum(['overview','bookshelf'])})
+const example = z.strictObject({implementation:bundledView})
 const command = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('open'), args: target.extend({
-    newTab: z.boolean().optional(), background: z.boolean().optional(),
-    selection: z.tuple([revision,revision]).optional()
+  z.strictObject({ action: z.literal('open'), args: openTarget.extend({
+    newTab: z.boolean().optional(), background: z.boolean().optional()
   }), revision }),
   z.strictObject({ action: z.literal('search'), args: z.strictObject({
     query:z.string(), group:z.enum(['All','Commands','Notes','Chats','Views']).optional()
@@ -93,6 +95,7 @@ export const catalog = {
     z.object({ tree: z.array(entry), history: z.array(row), warning: z.string(),
       tabs, icons: z.record(z.string(),z.string()), moveEvents: z.array(moveEvent) })),
   search: action('Find note and message passages. Check coverage and follow page cursors.', searchArgs, searchResult),
+  links: action('List note link occurrences by exact source or target. Check coverage and compare targets with sources for missing notes.', linksArgs, linksResult),
   tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),
   retryIndex: action('Retry indexing skipped sources', empty, coverage),
   task: mutation('Edit the checkbox or final date at the exact source position',
@@ -109,7 +112,7 @@ export const catalog = {
   example: action('Load an installed example without saving it',example,customView),
   loadSource: action('Read versioned custom view code and the saved variants that share it',
     z.strictObject({implementation}),source.extend({rev:key,variants:z.array(path)})),
-  saveCustom: mutation('Create a view and its first file with a new ID and source. Omit source for existing views, including bookshelf and overview.',
+  saveCustom: mutation('Create a view and its first file with a new ID and source. Omit source for existing views, including bookshelf, overview and graph.',
     z.strictObject({path,implementation,settings,source:source.optional()})),
   updateSource: mutation('Change shared view code at its current revision',
     z.strictObject({implementation,base:key,source})),

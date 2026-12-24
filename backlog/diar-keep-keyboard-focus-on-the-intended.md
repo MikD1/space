@@ -34,3 +34,5 @@ In one browser test, pressing Arrow Down after reopening **Move to** focused **D
 ## Log
 
 During the 2jqs checks, `test/files-visual.test.ts` failed at line 49 once in the full suite. Five isolated runs passed. Reproduce the sequence with Shift+F10, F2, Escape, Shift+F10, two Enter presses on Move to, then Arrow Down. Check menu expansion, rendering and focus before changing the test.
+
+The eyqi checks also reproduced a failure earlier in this sequence at line 46, in the full suite and the second isolated run. After the first Enter on **Move to**, **Workspace root** was still visible. Check whether hover changes the expansion state while Playwright focuses the button.

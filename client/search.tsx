@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
+import { BookOpen, Network, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
   MessageSquareText, PanelLeft, Plus, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import { viewTarget, type SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult } from '../shared/search.ts'
@@ -118,7 +118,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     for (const {name} of views) counts.set(fold(name),(counts.get(fold(name)) ?? 0)+1)
     for (const {name,implementation} of views) {
       if (!fold(name).includes(fold(term))) continue
-      const icon = implementation === 'bookshelf' ? BookOpen :
+      const icon = implementation === 'graph' ? Network : implementation === 'bookshelf' ? BookOpen :
         implementation === 'tasks' || implementation === 'overview' ? SquareCheckBig : PanelsTopLeft
       const meta = counts.get(fold(name))! > 1 ? implementation : undefined
       choices.push({title:name,meta,icon,group:'Views',run:newTab => {

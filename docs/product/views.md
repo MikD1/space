@@ -7,6 +7,21 @@ Open **Search Space** (`Ctrl+K` or `Cmd+K`) and select **Views**. Leave the sear
 | [Tasks](tasks.md) | See today's open tasks or choose a folder, due date, status and grouping. |
 | [Task overview](tasks.md#custom-task-overview) | See the same tasks by period and by project. Completing either occurrence changes one checkbox. |
 | Bookshelf | Add `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` to `Books/Reading List.md`, or choose another note under **Source**. Filter to **Unread**. **Mark as read** checks the box in the note. |
+| [Knowledge Graph](#knowledge-graph) | Explore connections and open the passages that link to a note. |
+
+## Knowledge Graph
+
+Start on **All notes** with no selection. Larger dots have more referring notes. Hover to highlight direct connections. Zoom to reveal more names, drag a dot to reposition it or drag the background to pan. Use **Graph settings** to show arrows, color by folder, hide isolated notes or open notes directly on click.
+
+Select a dot or search by name or path. With focus inside the graph, press `/` to start a search. Use the arrow keys and `Enter` to choose between matches. **Local** shows that note and its direct connections. On **All notes**, click the background or press `Esc` to clear the selection.
+
+**Links** is the only control that opens or closes the panel. It starts closed. An open panel stays blank until you select a note. Selecting and clearing a note keeps the map the same size.
+
+- **Backlinks** lists notes linking to the selection. **Outgoing** lists notes it links to and shows unresolved targets separately. Two links from the same note give two passages under one name.
+- Select a note name in the list to focus it on the map. Choose a passage to open its source at that occurrence. **Back** restores the map and panel. If the source changed, refresh before trying again.
+- The map draws up to 180 notes at once and shows the count. Search covers all notes. Lists show up to 40 passages per page. Check for an indexing or skipped-file warning before relying on an empty list.
+
+The graph follows [internal note links](notes.md#internal-note-links). Edits, moves and undo update it automatically. Exploring it leaves notes and history unchanged. **Save view** remembers the selected note, scope, panel and display settings in a separate file.
 
 ## Create a view
 

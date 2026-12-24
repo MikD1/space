@@ -239,7 +239,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       }
       return dispatch(client,request,attempt)
     }
-    if (action === 'search' || action === 'tasks' || action === 'retryIndex') {
+    if (action === 'search' || action === 'links' || action === 'tasks' || action === 'retryIndex') {
       const client = clients.get(window)
       if (client) client.followsIndex = true
       const request = validate(action,args)

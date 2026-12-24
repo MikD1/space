@@ -88,13 +88,15 @@ test('bundled views stay read-only until first save and keep original settings i
   const entries = [
     {implementation:'tasks',name:'Tasks'},
     {implementation:'overview',name:'Task overview'},
-    {implementation:'bookshelf',name:'Bookshelf'}
+    {implementation:'bookshelf',name:'Bookshelf'},
+    {implementation:'graph',name:'Knowledge Graph'}
   ]
   assert.deepEqual(w.views(),entries)
   assert.ok(w.resolve('overview').source?.js)
+  assert.ok(w.resolve('graph').source?.js)
   const shelf = w.resolve('bookshelf')
   assert.ok(shelf.source?.js)
-  for (const id of ['bookshelf','Bookshelf','overview'])
+  for (const id of ['bookshelf','Bookshelf','overview','graph','Graph'])
     assert.throws(() => w.commit('saveCustom',{path:a,implementation:id,source,settings:{}}),/implementation ID/)
   assert.equal(w.app.store.read('.space/views'),null)
   assert.deepEqual(w.app.history.rows(),[])
@@ -194,6 +196,8 @@ test('invalid IDs and failed source storage create no variant. Images require a 
   writeFileSync(join(root,path),body)
   writeFileSync(join(root,'cover.png'),Buffer.from([1,2]))
   writeFileSync(join(root,'other.png'),Buffer.from([2,3]))
+  mkdirSync(join(root,'.SPACE','Hidden'),{recursive:true})
+  writeFileSync(join(root,'.SPACE','Hidden','Private.md'),'')
   writeFileSync(join(root,'.gitignore'),'.space/views/')
   const w = open(root)
   for (const id of ['../other','tasks','history','.git','a/b']) {

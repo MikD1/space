@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { validate } from './api.ts'
+import { openTarget, validate } from './api.ts'
+import { indexedNote } from './search.ts'
 
 const name = z.string().min(1).max(160)
 const dictionary = z.record(z.string(),z.unknown())
@@ -14,21 +15,15 @@ export const viewState = z.strictObject({
 })
 export type ViewState = z.infer<typeof viewState>
 
-const offset = z.int().nonnegative()
-const open = z.strictObject({
-  path:z.string().min(1).max(4096), selection:z.tuple([offset,offset]).optional()
-})
-
 export function ordinaryNote(path: string) {
-  if (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) || /^\.space\//i.test(path))
-    throw Error('A view can only access ordinary Markdown notes.')
+  if (!indexedNote(path)) throw Error('A view can only access ordinary Markdown notes.')
 }
 
 // Both user input and assignments resolve a published name on the trusted side.
 // The invocation carries no replacement arguments or extra authority.
 export function viewOperation({action,args}: Binding) {
   if (action === 'open') {
-    const target = open.parse(args)
+    const target = openTarget.parse(args)
     ordinaryNote(target.path)
     return {action, args:target}
   }

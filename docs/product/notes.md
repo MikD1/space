@@ -26,6 +26,8 @@ Type `[[` and part of a name. Check the folder and text preview, use the arrows 
 
 For example, `[[Projects/Apartment]]` appears as “Apartment” and opens `Projects/Apartment.md`. A bare `[[Apartment]]` points only to `Apartment.md` at the root. If that file is missing, the link stays unresolved.
 
+Use [Knowledge Graph](views.md#knowledge-graph) to see which notes link here. Open **Links** and select a note to read each mention. Ordinary Markdown links resolve relative to the source file. Each use of a reference link counts separately. Plain text, image destinations and code examples create no backlinks.
+
 When you move or rename a file or folder in Space, verified links, image paths, saved view sources, tabs and chat citations follow the move. Unresolved links and original quotations stay as written. One **Undo** reverses the move, any synchronized heading change and the link repairs together.
 
 ## Attachments and images

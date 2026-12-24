@@ -22,7 +22,7 @@ function query(host: Host, name: string, args: unknown) {
       if (request.args.scope && request.args.scope !== 'notes') throw Error('Only note search is available.')
       request.args.scope = 'notes'
       break
-    case 'sources': case 'tasks': break
+    case 'sources': case 'links': case 'tasks': break
     default: throw Error('Unsupported view query.')
   }
   return host.query(request.action,request.args)

@@ -5,8 +5,10 @@ import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setImmediate as yieldBatch } from 'node:timers/promises'
 import { parentPort, workerData } from 'node:worker_threads'
+import { visit } from 'unist-util-visit'
 import { parseMarkdown } from '../shared/markdown.ts'
-import { fold, matchRange, readTranscript, type Coverage, type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
+import { fold, indexedNote, matchRange, readTranscript, type Coverage, type LinksArgs,
+  type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
 import { rev } from './store.ts'
 import type { IndexRequest } from './search.ts'
 
@@ -21,8 +23,9 @@ db.exec(`
   CREATE TABLE headings(path TEXT REFERENCES files ON DELETE CASCADE,
     start INTEGER, end INTEGER, depth INTEGER, text TEXT, PRIMARY KEY(path, start));
   CREATE TABLE links(path TEXT REFERENCES files ON DELETE CASCADE,
-    start INTEGER, end INTEGER, target TEXT, PRIMARY KEY(path, start));
-  CREATE INDEX incoming ON links(target);
+    start INTEGER, end INTEGER, target TEXT, excerpt TEXT, highlight INTEGER, length INTEGER,
+    PRIMARY KEY(path, start));
+  CREATE INDEX incoming ON links(target, path, start);
   CREATE TABLE tasks(path TEXT REFERENCES files ON DELETE CASCADE,
     box INTEGER, due TEXT, done INTEGER, heading TEXT, task TEXT, PRIMARY KEY(path, box));
   CREATE INDEX status ON tasks(done, due);
@@ -37,16 +40,29 @@ const remove = db.prepare('DELETE FROM files WHERE path=?')
 const file = db.prepare('INSERT INTO files VALUES (?,?,?)')
 const passage = db.prepare('INSERT INTO passages VALUES (?,?,?,?,?)')
 const heading = db.prepare('INSERT INTO headings VALUES (?,?,?,?,?)')
-const link = db.prepare('INSERT INTO links VALUES (?,?,?,?)')
+const link = db.prepare('INSERT INTO links VALUES (?,?,?,?,?,?,?)')
 const task = db.prepare('INSERT INTO tasks VALUES (?,?,?,?,?,?)')
 const message = db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?)')
 
 const chat = (path: string) => path.startsWith('.space/chats/')
-const source = (path: string) => {
-  if (!path.isWellFormed() || /[\\\x00-\x1f]/.test(path) ||
-      path.split('/').some(part => !part || ['.','..','.git'].includes(part.toLowerCase()))) return false
-  if (/^\.space\//i.test(path)) return /^\.space\/chats\/[A-Za-z0-9_-]{1,160}\.md$/.test(path)
-  return /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+const source = (path: string) => indexedNote(path) || /^\.space\/chats\/[A-Za-z0-9_-]{1,160}\.md$/.test(path)
+
+// Link repair targets a URL or definition. Backlinks point to each use in the
+// document, including repeated uses of a definition declared later in the file.
+function indexLinks(path: string, text: string, parsed: ReturnType<typeof parseMarkdown>) {
+  visit(parsed.root, node => {
+    if (node.type !== 'link' && node.type !== 'linkReference') return
+    const target = node.type === 'link' ? node.data?.target : parsed.definitions.get(node.identifier)?.target
+    if (!target || !indexedNote(target.path)) return
+    const from = node.position!.start.offset!, to = node.position!.end.offset!
+    const label = node.children.length
+      ? text.slice(node.children[0].position!.start.offset,node.children.at(-1)!.position!.end.offset)
+      : basename(target.path).slice(0,-3)
+    const before = text.slice(Math.max(0,from-80),from).split(/[\r\n]/).at(-1)!.replace(/^[\udc00-\udfff]/,'')
+    const after = text.slice(to,to+100).split(/[\r\n]/)[0].replace(/[\ud800-\udbff]$/,'')
+    const shown = label.slice(0,100).replace(/[\ud800-\udbff]$/,'')
+    link.run(path,from,to,target.path,before+shown+after,before.length,shown.length)
+  })
 }
 
 function prepare(path: string, data: Buffer) {
@@ -79,7 +95,7 @@ function prepare(path: string, data: Buffer) {
     }
     if (!hasTitle) passage.run(path, -1, 1, title, foldedTitle)
     for (const item of parsed.headings) heading.run(path, item.from, item.to, item.depth, item.text)
-    for (const item of parsed.links) link.run(path, item.from, item.to, item.path)
+    if (parsed.links.length) indexLinks(path,text,parsed)
     for (const item of parsed.tasks)
       task.run(path, item.box, item.due, Number(item.done), item.heading, JSON.stringify(item))
   }
@@ -324,6 +340,17 @@ function search({query, scope='all', limit=50, cursor=0}: SearchArgs) {
   return page(rows.map(row => excerpt(row as Match,term)),limit,cursor,coverage(scope))
 }
 
+function links({source,target,limit=50,cursor=0}: LinksArgs) {
+  const conditions: string[] = [], values: string[] = []
+  if (source) { conditions.push('l.path=?'); values.push(source) }
+  if (target) { conditions.push('l.target=?'); values.push(target) }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+  const rows = db.prepare('SELECT l.path AS source, f.rev, l.target, l.start AS "from", l.end AS "to", ' +
+    'l.excerpt, l.highlight, l.length FROM links l JOIN files f ON f.path=l.path ' +
+    where + ' ORDER BY l.path, l.start LIMIT ? OFFSET ?').all(...values,limit+1,cursor)
+  return page(rows,limit,cursor,coverage('notes',{note:source}))
+}
+
 function tasks(args: TasksArgs) {
   const { folder,note,date,done,heading,limit=50,cursor=0 } = args
   const conditions: string[] = []
@@ -357,6 +384,7 @@ port.on('message', (request: IndexRequest) => {
       result = coverage()
       break
     case 'search': result = search(request.args); break
+    case 'links': result = links(request.args); break
     case 'tasks': result = tasks(request.args); break
   }
   port.postMessage({id:request.id,result})

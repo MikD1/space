@@ -88,6 +88,7 @@ export class Workspace {
       case 'loadSource': return loadSource(this.store,args.implementation)
       case 'readView': return readView(this.store,args.path)
       case 'search':
+      case 'links':
       case 'tasks':
       case 'retryIndex': throw Error('Index queries require the asynchronous service')
       case 'saveTabs':

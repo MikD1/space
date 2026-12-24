@@ -122,6 +122,8 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('search',{query:'samples'})
   await use('tasks',{filters,timezone:'UTC'})
   await use('sources')
+  const links = await use('links',{source:path}) as {items:unknown[]}
+  assert.deepEqual(links.items,[])
   await use('references',{path})
   await use('installInstructions',{},'install')
   await use('transcript',{conversation:'c'})
@@ -147,7 +149,7 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('readView',{path:'Tasks.view.md'})
   const implementation = 'overview'
   const views = await use('views') as {implementation:string}[]
-  assert.deepEqual(views.map(view => view.implementation).sort(),['bookshelf','overview','tasks'])
+  assert.deepEqual(views.map(view => view.implementation).sort(),['bookshelf','graph','overview','tasks'])
   const initial = await use('resolveView',{implementation}) as {name:string}
   assert.equal(initial.name,'Task overview')
   const view = await use('example',{implementation}) as {settings:object,source:object}

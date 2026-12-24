@@ -4,7 +4,7 @@ import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { defaults, type Filters } from '../shared/tasks.ts'
 import { viewPath, type SavedView, type CustomView } from '../shared/views.ts'
-import type { ViewState } from '../shared/bridge.ts'
+import { ordinaryNote, type ViewState } from '../shared/bridge.ts'
 import type { TaskEdit } from '../shared/markdown.ts'
 import { pendingHeading } from './editor.tsx'
 
@@ -40,7 +40,7 @@ export type Page = {
   movedSource?:string
   viewRevision?: string
   viewError?: string
-  searchMatch?: boolean
+  reveal?: 'search' | 'passage'
   focusTask?: string
   taskPages?: number
 }
@@ -52,6 +52,9 @@ const current = (t: Tab) => t.stack[t.index]
 const changed = (draft: Draft) => draft.text !== draft.saved
 const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
 type Panel = 'files' | 'chat'
+type Destination = Extract<Command,{action:'open'}>['args'] & {
+  edit?: boolean, searchMatch?: boolean, filters?: Filters
+}
 type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean) => void}
 
 export class SpaceWindow {
@@ -205,20 +208,20 @@ export class SpaceWindow {
         // after this acknowledgment, before persisting a new pin.
         if (!this.agent.current) return this.agent.pinTo(args.path)
         return
-      case 'open': return this.open(args.path, args.newTab, args.selection, false, args.background,false,guard)
+      case 'open': return this.navigate(args,guard)
       case 'search': return this.showSearch(args.query,args.group)
-      case 'view': return this.open(viewTarget(args.implementation),args.newTab,undefined,false,false,false,guard)
-      case 'tasks': return this.open(':tasks',args.newTab,undefined,false,false,false,guard,args.filters)
+      case 'view': return this.navigate({path:viewTarget(args.implementation),newTab:args.newTab},guard)
+      case 'tasks': return this.navigate({path:':tasks',...args},guard)
       case 'filters': return this.setFilters(args.filters)
       case 'resetFilters': return this.resetFilters(guard)
-      case 'builtInTasks': return this.open(':tasks',false,undefined,false,false,false,guard)
+      case 'builtInTasks': return this.navigate({path:':tasks'},guard)
       case 'chat': case 'files': return this.panel(action, args.show)
       case 'space': this.space = args.show; this.changed(); return
       case 'setWidth': return this.resize(args.panel, args.width)
       case 'activate': return this.activate(args.id,guard)
       case 'close': return this.close(args.id,guard)
       case 'reorder': return this.reorder(args.id, args.before)
-      case 'history': return this.open(':history',false,undefined,false,false,false,guard)
+      case 'history': return this.navigate({path:':history'},guard)
       case 'back': case 'forward': return this.go(action === 'back' ? -1 : 1,guard)
       case 'edit': case 'read': return this.mode(action === 'edit',guard)
       default: throw Error('Unsupported window action')
@@ -429,26 +432,44 @@ export class SpaceWindow {
     }
   }
 
-  private async load(page: Page) {
+  private async load(page: Page, base?: string) {
     const {path} = page
     const id = catalogID(path)
+    if (base !== undefined) {
+      if (id) throw Error('Choose a Markdown note.')
+      ordinaryNote(path)
+    }
     if (id) return this.resolveView(page,id)
     if (viewPath(path)) return this.loadView(page)
     if (path === ':tasks') { page.settings = {filters: {...defaults}}; return }
     if (path === ':history') return
     if (!notePath(path)) throw Error('Choose a Markdown note.')
-    if (!this.drafts.has(path)) {
+    if (base !== undefined || !this.drafts.has(path)) {
       const note = await this.link.call<Note>('read',{path})
-      if (!this.drafts.has(path)) this.drafts.set(path,buffer(note))
+      const draft = this.drafts.get(path)
+      // Source offsets belong to the indexed revision. A tab may already have
+      // a different buffer even if the file on disk still matches.
+      if (base !== undefined) {
+        if (note.rev !== base || (draft && (draft.rev !== base || draft.text !== note.text)))
+          throw Error('This note changed. Refresh the results before opening it.')
+        if (page.selection?.some(offset => offset > note.text.length))
+          throw Error('This passage is outside the note.')
+      }
+      if (!draft) this.drafts.set(path,buffer(note))
     }
   }
 
-  async open(path: string, newTab = false, selection?: [number, number], edit = false, background = false,
-    searchMatch = false, guard?:()=>void, filters?:Filters) {
+  open(path: string, newTab = false, selection?: [number, number], edit = false, background = false,
+    searchMatch = false) {
+    return this.navigate({path,newTab,selection,edit,background,searchMatch})
+  }
+
+  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,filters}: Destination,
+    guard?:()=>void) {
     if (!background) await this.save()
     const page = location(path, edit, selection)
-    page.searchMatch = searchMatch
-    await this.load(page)
+    if (selection && (searchMatch || base !== undefined)) page.reveal = searchMatch ? 'search' : 'passage'
+    await this.load(page,base)
     guard?.()
     if (filters) page.settings = {filters}
     await this.place(page,newTab,background)

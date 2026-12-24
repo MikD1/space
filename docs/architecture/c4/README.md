@@ -99,7 +99,8 @@ receives updates`" .-> SpaceApi.Http
   SpaceApi.Http -. "`connects, sends,
 answers and stops`" .-> SpaceApi.Jobs
   SpaceApi.Http -. "`dispatches requests`" .-> SpaceApi.Actions
-  SpaceApi.Http -. "`searches text, messages and tasks`" .-> SpaceApi.Queries
+  SpaceApi.Http -. "`queries text, messages,
+tasks and note links`" .-> SpaceApi.Queries
   SpaceApi.Tools -. "`requests checked actions
 for the originating window`" .-> SpaceApi.Http
   SpaceApi.Jobs -. "`grants and revokes each attempt`" .-> SpaceApi.Tools

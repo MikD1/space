@@ -3,7 +3,7 @@ import './style.css'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, FileText, SquareCheckBig, Search, History, MessageSquareText, PanelLeft,
+  ArrowLeft, ArrowRight, BookOpen, FileText, Network, SquareCheckBig, Search, History, MessageSquareText, PanelLeft,
   Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
@@ -121,8 +121,9 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
           if (id) app.run(() => app.reorder(id, before))
         }}>
         {app.tabs.map((item, index) => {
-          const path = item.stack[item.index].path
-          const name = pageTitle(item.stack[item.index])
+          const currentPage = item.stack[item.index]
+          const path = currentPage.path
+          const name = pageTitle(currentPage)
           const selected = item === tab
           return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
             draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
@@ -137,7 +138,7 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
                   closePanelFocus()
                 })
               }}>
-              {path === ':history' ? <History/> : tasksPath(path) || catalogID(path) ? <SquareCheckBig/> : <FileText/>}<span className="ellipsis">{name}</span>
+              {currentPage.custom?.implementation === 'graph' ? <Network/> : path === ':history' ? <History/> : tasksPath(path) || catalogID(path) ? <SquareCheckBig/> : <FileText/>}<span className="ellipsis">{name}</span>
             </button>
             <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
           </div>

@@ -371,8 +371,12 @@ function Reader({app, draft, page}: Props) {
     element.scrollTop = page.scroll
     if (!page.selection) return
     const [start, end] = page.selection.toSorted((a, b) => a - b)
-    const spans = [...element.querySelectorAll<HTMLElement>('[data-from]')].filter(span =>
-      Number(span.dataset.from) <= end && Number(span.dataset.from) + span.textContent.length >= start)
+    // Ranges exclude their end. Scrolling to a neighbouring span can leave a
+    // link at the end of a long paragraph outside the viewport.
+    const spans = [...element.querySelectorAll<HTMLElement>('[data-from]')].filter(span => {
+      const from = Number(span.dataset.from), to = from + span.textContent.length
+      return start === end ? from <= start && start <= to : from < end && start < to
+    })
     const task = element.querySelector<HTMLElement>('[data-task-from="' + start + '"]')
     if (task) {
       task.classList.add('source-hit')
@@ -380,15 +384,15 @@ function Reader({app, draft, page}: Props) {
     }
     // A due date, image path or link destination may have no visible text
     // in the reader. A source hit must remain reachable in that case.
-    const sourceMatch = page.searchMatch
-    page.searchMatch = false
+    const reveal = page.reveal
+    page.reveal = undefined
     const revealSource = () => {
       page.edit = true
       page.scroll = 0
       app.changed()
     }
     if (!spans.length) {
-      if (sourceMatch) revealSource()
+      if (reveal === 'search' || (reveal === 'passage' && !task && start !== end)) revealSource()
       return
     }
     const first = spans[0], last = spans.at(-1)!
@@ -397,7 +401,7 @@ function Reader({app, draft, page}: Props) {
     const range = document.createRange()
     range.setStart(first.firstChild!, Math.max(0, start - Number(first.dataset.from)))
     range.setEnd(last.firstChild!, Math.min(last.textContent.length, end - Number(last.dataset.from)))
-    if (sourceMatch && range.toString() !== text.slice(start,end)) return revealSource()
+    if (reveal === 'search' && range.toString() !== text.slice(start,end)) return revealSource()
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
