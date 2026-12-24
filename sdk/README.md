@@ -134,7 +134,7 @@ open.onclick = event => Space.invoke(event, 'source').catch(report)
 | Helper | Use |
 | --- | --- |
 | `button(label, click)`, `checkbox(label, checked, click)` | Native controls with a click listener that receives the original event. |
-| `icon(name)`, `iconButton(name, label, click)` | Inline SVG. The button uses the label for both its accessible name and tooltip. Icons include `book`, `calendar`, `check`, `chevron`, `close`, `filter`, `folder`, `layers`, `note`, `postpone` and `restore`. |
+| `icon(name)`, `iconButton(name, label, click)` | For a visible label, prepend an `icon` to a regular `button`. Use `iconButton` for a compact icon with the label as its accessible name and tooltip. Icons include `book`, `calendar`, `check`, `chevron`, `close`, `filter`, `folder`, `layers`, `note`, `postpone` and `restore`. |
 | `menu(label, options, value, change)`, `filter(label, options, value, change)` | A native select or a select with a visible label. Options are strings or `{value, label}`. The callback receives the new string value. |
 | `heading(text)`, `list(items)`, `card(...children)`, `empty(text)` | Section heading, list of nodes or strings, article, or empty status. |
 | `await imagePreview(note, path, alt)` | An image element for a referenced attachment. |

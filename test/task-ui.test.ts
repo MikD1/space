@@ -287,6 +287,28 @@ test('Tasks can reach every row past the SDK action limit and return to the same
   assert.equal(await scope.getByRole('alert',{includeHidden:true}).textContent(),'')
 })
 
+test('saved task actions keep their labels on one line as the window narrows', async t => {
+  const {page,file} = await windowTest(t,{
+    'Projects/Studio.md':'- [ ] Print samples',
+    'Production.view.md':'- View: tasks\n- Settings: {"folder":"Projects","date":"Any date","group":"Due date"}\n'
+  })
+  await file('Production').click()
+  const scope = page.frameLocator('iframe')
+  const restore = scope.getByRole('button',{name:'Restore saved filters'})
+  await restore.waitFor()
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:800})
+    for (const button of [restore,scope.getByRole('button',{name:'Return to built-in Tasks'})]) {
+      const fits = await button.evaluate(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.height < 2 * parseFloat(getComputedStyle(node).lineHeight) &&
+          rect.left >= 0 && rect.right <= document.documentElement.clientWidth && node.scrollWidth <= node.clientWidth
+      })
+      assert.ok(fits,`${await button.textContent()} should fit on one line at ${width}px`)
+    }
+  }
+})
+
 test('incomplete task settings use valid choices and keep the original file unchanged', async t => {
   const fileName = 'Incomplete.view.md'
   const original = '- View: tasks\n- Settings: {"date":"Any date","group":"missing"}\n'

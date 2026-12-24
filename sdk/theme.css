@@ -41,7 +41,7 @@ body { margin: 0 }
 .space-button:enabled:hover, .space-filter:hover { background: var(--hover) }
 .space-button:disabled { opacity: .6; cursor: default }
 .space-icon { width: 17px; height: 17px; flex: none }
-.space-button:has(> .space-icon:only-child) { width: 30px; padding: 0 }
+.space-icon-button { min-width: 30px; padding: 0 }
 .space-menu { border: 1px solid var(--line); background: var(--paper); cursor: pointer; padding: 4px }
 .space-filter { padding: 2px 6px; font-size: 13px; color: var(--subtle) }
 .space-filter .space-menu { border: none; background: transparent; color: var(--ink) }

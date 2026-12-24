@@ -59,6 +59,7 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
 
   function iconButton(name: keyof typeof paths, label: string, click: Click) {
     const control = button('', click)
+    control.classList.add('space-icon-button')
     control.setAttribute('aria-label', label)
     control.title = label
     control.append(icon(name))
