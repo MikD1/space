@@ -45,12 +45,12 @@ Use TypeScript across the Node.js service, web interface and Space SDK. Share th
 | Component | Responsibility |
 | --- | --- |
 | Node.js | Run a single application service in the VM. Serve the built assets, handle the Space API, observe files and supervise assignments. |
-| [React and Vite](https://react.dev/learn/build-a-react-app-from-scratch) | React renders the window, tabs, chat, cards and built-in views. Package the [Vite production build](https://vite.dev/guide/build.html) and SDK assets with the service for offline use. |
+| [React and Vite](https://react.dev/learn/build-a-react-app-from-scratch) | React renders the window, tabs, chat, cards and view host. Package the [Vite production build](https://vite.dev/guide/build.html) and SDK assets with the service for offline use. |
 | [CodeMirror 6](https://github.com/codemirror/lang-markdown) | Edit the Markdown source, show link suggestions, track selections and apply targeted changes. Reading mode uses the shared Markdown rules. |
 | [Node.js SQLite](https://nodejs.org/api/sqlite.html) | Keep the derived index in memory. Put parsing and synchronous SQLite work on a dedicated [worker thread](https://nodejs.org/api/worker_threads.html) so searches and rebuilds leave the main server loop available. |
 | Git CLI | Use the workspace repository for commits, comparisons and recovery. Invoke Git with separate arguments and explicit workspace paths. |
 | [Codex App Server and MCP](#codex-integration) | The installed CLI runs assignments. Space manages their lifetime, supplies private tools and renders the conversation in React. |
-| [Custom views](#interactive-custom-views) | Run HTML, CSS and JavaScript inside isolated frames. The optional Space SDK supplies components and examples. A saved view needs no TypeScript compiler or build server. |
+| [Custom views](#interactive-custom-views) | Run HTML, CSS and JavaScript inside isolated frames. The shared SDK includes optional components. A saved view needs no TypeScript compiler or build server. |
 
 **Browser connection.** Space uses same-origin HTTP for the UI, data requests, file transfers and actions. Use one [WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) per open browser window on the same port for streamed replies, progress, change events and window commands. Bind a window ID and a workspace session ID to each connection. After a disconnect, reconcile with a fresh server snapshot before resuming live updates. Keep the application service independent of browser connections.
 
@@ -119,8 +119,8 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Material | Ownership and portability |
 | --- | --- |
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
-| Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. It records the view name, implementation ID, data sources, filters, grouping and other settings. |
-| [View definitions](#view-files) | Space ships Tasks, Task overview, Bookshelf and Knowledge Graph. Each workspace implementation keeps its default settings in `api.md` alongside HTML, CSS and JavaScript under `.space/views/<id>/`. Git tracks these files together. |
+| Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. The filename supplies the name. The file records the implementation ID and settings, including sources and filters. |
+| [View definitions](#view-files) | Space ships Tasks and Knowledge Graph. Each view keeps its metadata in `view.md` alongside HTML, CSS and JavaScript. Git tracks custom implementations in `.space/views/<id>/` and named variants in ordinary folders. |
 | Workspace settings | Track the folder icon map in `.space/settings.json`. A folder move updates its settings and links in the same commit. |
 | Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
@@ -311,19 +311,19 @@ The main area has one ordered list of tabs and one active tab whenever the list 
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `tasks` or `history` for the built-in pages and `view:<id>` for custom views opened from **Views**. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
 
 The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
 
 **Tab storage.** Space keeps `.space/tabs.json` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone starts with an empty document area.
 
-**Check.** Open a note, `Tasks` and a saved bookshelf in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the empty document area. Closing every tab and reloading must also leave it empty.
+**Check.** Open a note, `Tasks` and a saved custom reading list in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the empty document area. Closing every tab and reloading must also leave it empty.
 
 ## Workspace model and API
 
 ### Logical relationships
 
-A task lives in the Markdown text. A task occurrence is one place where a view shows that line. The [custom task overview](../product/tasks.md#custom-task-overview) can show the same task under both a date and a project. One custom implementation can serve several saved variants. Each variant can open in multiple tabs, each with its own view instance, current state and available actions. Every view can run directly from **Views** without a saved file.
+A task lives in the Markdown text. A task occurrence is one place where a view shows that line. A custom view can show the same task under both a date and a project. One custom implementation can serve several saved variants. Each variant can open in multiple tabs, each with its own view instance, current state and available actions. Every view can run directly from **Views** without a saved file.
 
 ```mermaid
 erDiagram
@@ -335,8 +335,9 @@ erDiagram
     WORKSPACE ||--o| TAB_LIST : remembers
     TAB_LIST ||--o{ TAB : orders
     TAB ||--|| VIEW_INSTANCE : displays
-    WORKSPACE ||--o{ CUSTOM_VIEW_CODE : stores
-    CUSTOM_VIEW_CODE o|--o{ SAVED_VIEW : renders
+    WORKSPACE o|--o{ VIEW_CODE : stores
+    INSTALLATION o|--|{ VIEW_CODE : ships
+    VIEW_CODE o|--o{ SAVED_VIEW : renders
     SAVED_VIEW o|--o{ VIEW_INSTANCE : configures
     VIEW_INSTANCE ||--o{ VIEW_ACTION : exposes
     VIEW_INSTANCE ||--o{ TASK_OCCURRENCE : displays
@@ -416,35 +417,24 @@ The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents 
 
 ### View files
 
-Search Space lists views only in **Views**. The `views` action combines the four shipped entries and workspace implementations, one per ID. Listing reads names without executing code or writing to the workspace. `resolveView` supplies the original settings for a custom view. The SDK supplies the three examples until their implementations exist in the workspace. During that time, Space follows recorded moves of their source note or folder when resolving defaults. Tasks uses built-in filters.
+Search Space lists one entry per implementation in **Views**. Space reads `view.md` from installed directories under `sdk/examples/` and custom directories under `.space/views/`. The directory name supplies the ID. The heading, API version, icon and JSON settings supply the defaults. Listing runs no view code and writes no files. The installed IDs `tasks` and `graph` are reserved.
 
-The heading of `.space/views/<id>/api.md` supplies the custom view name. The file holds the implementation ID, source paths, initial settings and API version. This keeps the original view usable when it has no [saved files](../product/views.md#saving-a-view). Each optional `*.view.md` file selects an implementation by ID and supplies independent settings. Renaming or moving it preserves that reference.
-
-**Example file layout.** The two bookshelf variants share one [implementation](../../sdk/README.md#write-a-view). Its `api.md` declares the required view API with `- API: 1`.
+Both origins use the [same SDK](../../sdk/README.md). `resolveView` supplies the original settings. Opening a file uses that variant's settings and its filename without `.view.md`. The two entries below share the installed graph, even after an update.
 
 ```text
-Books/
-    Reading List.md
-    All Books.view.md
-    Want to Read.view.md
-.space/views/bookshelf/
-    api.md
-    index.html
-    styles.css
-    view.js
+Travel/
+    Trip map.view.md
+    Kyoto links.view.md
 ```
 
-In a text editor, `Want to Read.view.md` reads as follows.
+For example, `Kyoto links.view.md` can open a local map with its links panel.
 
 ```markdown
-# Want to Read
-
-- View: bookshelf
-- Source: Books/Reading List.md
-- Settings: {"filter":"Unread","sort":"Title"}
+- View: graph
+- Settings: {"source":"Places/Kyoto.md","scope":"local","panel":true}
 ```
 
-The book list and reading status stay in the source note. `All Books.view.md` uses the same source with the filter set to `All`. Resolve the `bookshelf` identifier within `.space/views/` independently of the user's absolute workspace path. Tabs and change records refer to the files without embedding source code. Exclude implementation files from note and task results.
+A move repairs structured paths in saved settings and workspace definitions. Renaming a variant leaves its settings and implementation alone. Keep variant files and implementation code out of the note and task indexes.
 
 ### Shared code and independent settings
 
@@ -452,14 +442,14 @@ The book list and reading status stay in the source note. `All Books.view.md` us
 | --- | --- |
 | Save another variant | `Save view` writes a new Markdown file with the same implementation ID and the current settings. The existing variant keeps its settings. |
 | Change a filter or sort order | Update the current tab. Other tabs and saved files keep their own values. |
-| Update the shared implementation | Apply the change to every variant using that ID. Record the code update once and identify the affected variants in the change details. Undo or redo updates all of them together and preserves subsequent settings edits. |
+| Update the shared custom implementation | Apply the change to every variant using that ID. Record the code update once and identify the affected variants in the change details. Undo or redo updates all of them together and preserves subsequent settings edits. |
 | Delete a variant | After confirmation, remove its settings file. Keep the source notes and shared code. Undoing the creation of the first variant must also preserve any code now used by a later variant. |
 
 ### View runtime and Space API
 
 ```mermaid
 flowchart LR
-    subgraph Tab[Custom view in an isolated frame]
+    subgraph Tab[View in an isolated frame]
         Code[View code]
         UI[Optional Space UI components]
         Bridge[View API]
@@ -472,15 +462,15 @@ flowchart LR
     Host <-->|Reads and validated actions| API[Space API in the VM]
     Codex[Integrated Codex] <-->|Discover and invoke specific actions| API
     Settings[Original view defaults or saved file settings] -->|View ID and options| API
-    Source[Shared code in .space/views] -->|Implementation for that ID| API
+    Source[Installed SDK or workspace implementation] -->|Implementation for that ID| API
     API <-->|Read and apply changes| Data[Workspace and Git history]
 ```
 
-Space supplies a small runtime to every custom view. Using the visual components is optional. Every view, including one drawn entirely on a canvas, participates in the same [action catalog](#space-api-and-visible-results).
+Space supplies one isolated runtime for both built-in and custom views. Using the visual components is optional. Every view, including one drawn entirely on a canvas, participates in the same [action catalog](#space-api-and-visible-results).
 
-**Running custom code.** Opening a custom view runs the current implementation without a trust prompt. This includes code created by Codex, edited outside Space or received through Git. Space keeps no trust records for workspaces, authors or code versions. The same frame isolation, API checks and deletion confirmations apply to every view.
+**Running view code.** Opening a view runs the current implementation without a trust prompt. This includes code created by Codex, edited outside Space or received through Git. Space keeps no trust records for workspaces, authors or code versions. The same frame isolation, API checks and deletion confirmations apply to every view.
 
-**When a view can write.** Opening, restoring, rendering and refreshing a view allow reads, calculations and changes to its temporary display state. Timers and subscriptions have the same limits. For example, a bookshelf can recompute reading statistics whenever a note changes. Only choosing `Mark as read` or asking Codex to do so changes the book's Markdown. The edit is immediately undoable.
+**When a view can write.** Opening, restoring, rendering and refreshing a view allow reads, calculations and changes to its temporary display state. Timers and subscriptions have the same limits. For example, a custom reading list can recompute reading statistics whenever a note changes. Only choosing `Mark as read` or asking Codex to do so changes the book's Markdown. The edit is immediately undoable.
 
 1. On opening a view, give the instance its settings, current theme and a channel to the host. Let it query current workspace data, request attachments by reference and subscribe to changes. Close subscriptions and unregister actions when the instance closes.
 2. The view publishes its selection, filters and named actions with their parameters. A custom timeline can expose `Reschedule task` with a task reference and a new date. Dragging a task and asking Codex to move it invoke the same operation. Codex can inspect the resulting state without interpreting pixels.
@@ -505,22 +495,22 @@ Space includes the [SDK and examples](../../sdk/README.md) and [skills for autho
 | Codex authoring skill | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
 | Codex review skill | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
 
-Include runnable SDK examples for task controls, custom layouts and note links. Keep these examples outside user workspaces until the user chooses to save a view.
+Use the installed Tasks and Knowledge Graph sources as examples. Saving a variant leaves these files in the installation. To build a different view, read the source and create a workspace implementation under a new ID.
 
 ### Saving and checking a view
 
-Codex creates a custom view with `saveCustom`. Manual creation uses **New view** in **Views**. Both write the implementation, original settings and first named file in one reversible Git commit. [Save view](../product/views.md#saving-a-view) creates a new file from the current settings. The first save of a bundled example also copies its implementation and original defaults. Subsequent saves follow the [shared code rules](#shared-code-and-independent-settings).
+Codex uses `saveCustom` and the user chooses **New view**. Both write a new workspace implementation, its defaults and the first variant in one reversible change. [Save view](../product/views.md#saving-a-view) uses `saveView` to create only a settings file. It opens the file in the same tab, so **Back** restores the previous view and its temporary state.
 
 Deleting a file leaves the open tab usable and its view available in **Views**. Restore that tab by implementation ID on reload. Undoing the creation of a view is a separate operation. Keep its shared files if any other variant depends on them.
 
 - **Views.** Save two differently filtered files, delete both, reload and reopen the one original entry. Save a third file. Use history to restore one of the first two and check its own settings.
 
-- **Task overview.** Build [`@1. Open`](../product/tasks.md#custom-task-overview) with shared task rows and custom grouping. Completing a task shown under both today and its project changes one Markdown checkbox, removes both occurrences and offers one undo. Reopen offline after adding another task and verify that it appears.
+- **Tasks.** Save a relative date filter and check it across local midnight. Build a custom list with shared task rows and grouping. Completing a task shown under both today and its project changes one Markdown checkbox, removes both occurrences and offers one undo. Reopen offline after adding another task and verify that it appears.
 - **Knowledge Graph.** Select and clear a node without changing panel visibility or map width. Open the second of two mentions, then return to the same selection and position. Verify a move and undo update the map and both link lists.
-- **Bookshelf.** Use a custom cover layout with a standard filter and source links. Ask Codex to choose three books from the unread selection. Verify it sees the live filter. Change the layout to a completely custom rendering and verify the same actions still work without the UI library.
+- **Custom reading list.** Use a custom cover layout with a standard filter and source links. Ask Codex to choose three books from the unread selection. Verify it sees the live filter. Change the layout to a completely custom rendering and verify the same actions still work without the UI library.
 - **Shared update.** Open `All Books` and `Want to Read` in separate tabs. Ask Codex to add sorting by author. Switch between tabs and verify both offer the new option and retain their distinct filters. Select it in one tab and verify the other still sorts by title. Undo the code change once and verify both variants still open with their original filters. Fall back to the saved title order when the temporary author sort becomes unavailable.
-- **Portability.** Open the book list and saved filters in a plain text editor. Copy the workspace including `.space` and `.git` to a new path and reopen the interactive shelf without Codex. In a separate copy, omit the `bookshelf` directory and verify the tab reports the missing code while the book list and filters remain readable.
-- **External update.** With Space closed, pull a bookshelf implementation that tries to mark a book as read on load. Restore the tab, then reopen it from `Files`. Verify that the new code renders without an approval step and that Space rejects the write each time. Repeat on a refresh, a timer and a synthetic click. Check that the book and its history are unchanged. Opening the book list as ordinary Markdown still runs no view code.
+- **Portability.** Open the book list and saved filters in a plain text editor. Copy the workspace including `.space` and `.git` to a new path and reopen the interactive shelf without Codex. In a separate copy, omit the custom view directory and verify the tab reports the missing code while the book list and filters remain readable.
+- **External update.** With Space closed, pull a custom reading list implementation that tries to mark a book as read on load. Restore the tab, then reopen it from `Files`. Verify that the new code renders without an approval step and that Space rejects the write each time. Repeat on a refresh, a timer and a synthetic click. Check that the book and its history are unchanged. Opening the book list as ordinary Markdown still runs no view code.
 - **Explicit edits.** Choose `Mark as read` and verify one reversible edit, even when the resulting refresh triggers another write request. Undo the edit. Ask Codex to open the shelf and verify the book remains unread. Then ask Codex to mark that book as read and verify one change in the original conversation.
 
 ## Codex integration

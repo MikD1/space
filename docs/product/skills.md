@@ -18,7 +18,7 @@ Space asks Codex to delegate or generate images only on explicit request. Subage
 | [inbox](../../guidance/inbox/SKILL.md) | Sort files using your rules and repair links after moves. | “Move the receipts in Inbox into folders by year. Ask about undated ones.” |
 | [retrieval](../../guidance/retrieval/SKILL.md) | Find backlinks, check original passages and cite notes, messages or document pages. | “Which hotel did we settle on? Link the message.” |
 | [decisions](../../guidance/decisions/SKILL.md) | Keep the agreed outcome and reasons in a pinned note. | “Update the transport section of Trip Plan with our decision and why.” |
-| [space-view-author](../../sdk/skills/space-view-author/SKILL.md) | Use SDK examples for tasks, layouts and links. Create a view and its first file together or revise shared code. | “Create a packing list grouped by person in Travel.” |
+| [space-view-author](../../sdk/skills/space-view-author/SKILL.md) | Use the Tasks and Knowledge Graph code as examples. Create a view and its first file together or revise shared code. | “Create a packing list grouped by person in Travel.” |
 | [space-view-review](../../sdk/skills/space-view-review/SKILL.md) | Check opening from Views and Files, source passages, shared settings, interactions and undo. | “Review the packing list for keyboard access and undo.” |
 
 ## Customize a workspace

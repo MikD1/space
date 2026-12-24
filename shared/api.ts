@@ -1,8 +1,8 @@
 import type { AgentState } from './agent.ts'
 import { z } from 'zod'
 import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage } from './search.ts'
-import { taskQuery, taskEdit, filters } from './tasks.ts'
-import { bundledView, savedView, customView, implementation, source, settings } from './views.ts'
+import { taskQuery, taskEdit } from './tasks.ts'
+import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 
 const key = z.string().min(1).max(160)
@@ -31,7 +31,6 @@ export const openTarget = target.extend({
   base: key.optional(), selection: z.tuple([revision,revision]).optional()
 })
 const toggle = z.strictObject({ show: z.boolean() })
-const example = z.strictObject({implementation:bundledView})
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), args: openTarget.extend({
     newTab: z.boolean().optional(), background: z.boolean().optional()
@@ -39,15 +38,11 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('search'), args: z.strictObject({
     query:z.string(), group:z.enum(['All','Commands','Notes','Chats','Views']).optional()
   }), revision }),
-  z.strictObject({ action: z.literal('tasks'), args: z.strictObject({
-    filters:filters.optional(), newTab:z.boolean().optional()
-  }), revision }),
-  z.strictObject({ action: z.literal('filters'), args:z.strictObject({filters}), revision }),
-  z.strictObject({ action: z.literal('resetFilters'), args:empty, revision }),
-  z.strictObject({ action: z.literal('builtInTasks'), args:empty, revision }),
   z.strictObject({ action: z.literal('view'), args:z.strictObject({
-    implementation, newTab:z.boolean().optional()
+    implementation, settings:settings.optional(), newTab:z.boolean().optional()
   }), revision }),
+  z.strictObject({ action: z.literal('viewSettings'), args:z.strictObject({settings}), revision }),
+  z.strictObject({ action: z.literal('resetViewSettings'), args:empty, revision }),
   z.strictObject({ action:z.literal('folder'),args:target,revision }),
   z.strictObject({ action:z.literal('conversation'),args:z.strictObject({conversation:key,message:key.optional()}),revision }),
   z.strictObject({ action:z.literal('pin'),args:z.strictObject({path:path.nullable()}),revision }),
@@ -103,17 +98,17 @@ export const catalog = {
   installInstructions: mutation('Copy missing instructions and skills to this workspace',empty),
   patch: mutation('Apply one Codex-format Markdown or shared source patch at an exact revision',
     z.strictObject({base:key,patch:z.string().min(1)})),
-  saveView: mutation('Save a named task variant as a new *.view.md file', target.extend({ filters })),
-  readView: action('Read a saved view and its default filters',target,z.union([savedView,customView])),
+  saveView: mutation('Save a new *.view.md settings file for an existing built-in or custom view',
+    target.extend({implementation,settings})),
+  readView: action('Read a named variant and its saved settings',target,customView),
   views: action('List the Views tab entries, one per implementation',empty,
-    z.array(z.strictObject({implementation:z.union([z.literal('tasks'),implementation]),name:customView.shape.name}))),
-  resolveView: action('Read the original settings of a view other than Tasks and any bundled source',
-    z.strictObject({implementation}),customView),
-  example: action('Load an installed example without saving it',example,customView),
+    z.array(z.strictObject({implementation,name:customView.shape.name,icon:viewIcon}))),
+  resolveView: action('Read the original view settings and any bundled source',z.strictObject({implementation}),customView),
+  example: action('Load a built-in view and its source without saving it',z.strictObject({implementation}),customView),
   loadSource: action('Read versioned custom view code and the saved variants that share it',
     z.strictObject({implementation}),source.extend({rev:key,variants:z.array(path)})),
-  saveCustom: mutation('Create a view and its first file with a new ID and source. Omit source for existing views, including bookshelf, overview and graph.',
-    z.strictObject({path,implementation,settings,source:source.optional()})),
+  saveCustom: mutation('Create a workspace view and its first *.view.md file with a new ID and source',
+    z.strictObject({path,implementation,settings,source,icon:viewIcon.optional()})),
   updateSource: mutation('Change shared view code at its current revision',
     z.strictObject({implementation,base:key,source})),
   invokeView: action('Invoke one named action published by the current view during an active assignment',

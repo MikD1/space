@@ -10,7 +10,7 @@ const files = (html:string,js:string) => ({
   'cover.png':Buffer.from('cover'),
   'unreferenced.png':Buffer.from('private'),
   'Shelf.view.md':serializeCustom(shelf),
-  '.space/views/shelf/api.md':serializeMetadata(shelf),
+  '.space/views/shelf/view.md':serializeMetadata(shelf),
   '.space/views/shelf/styles.css':'.ready { color: rgb(10 20 30) }',
   '.space/views/shelf/index.html':html,
   '.space/views/shelf/view.js':js
@@ -46,7 +46,7 @@ test('custom code opens, restores and reads offline without access to the applic
       const args = {path:source.path,base:source.rev,text:'Changed'}
       for (const [action,input] of [
         ['attachment',{note:source.path,path:'unreferenced.png'}],
-        ['read',{path:'.space/views/shelf/api.md'}], ['read',{path:'Shelf.view.md'}],
+        ['read',{path:'.space/views/shelf/view.md'}], ['read',{path:'Shelf.view.md'}],
         ['resource',{path:'cover.png',base:imageData.rev}], ['snapshot',{}], ['inspect',{}],
         ['save',args], ['confirm',{token:'forged'}], ['startAssignment',{}]
       ]) await blocked(action, () => Space.query(action,input))

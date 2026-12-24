@@ -33,8 +33,8 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
 | Markdown, targeted edits, checkboxes and dates | `save`, `patch`, `task` |
 | Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
-| List views, read defaults, inspect a saved file and save task variants | `views`, `resolveView`, `readView`, `saveView` |
-| Bundled examples, custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
+| List views, read defaults, inspect a saved file and save a variant of any view | `views`, `resolveView`, `readView`, `saveView` |
+| Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
 | Copy missing instructions and skills | `installInstructions` |
 | Reverse or restore changes individually or by assignment | `undo`, `redo`, `undoGroup`, `redoGroup` |
 | Ask a question, read messages or pin a note in the original chat | `ask`, `transcript`, `pin` |
@@ -49,21 +49,20 @@ For chat work, `ask` waits for an answer, `transcript` reads a conversation by I
 
 `inspect` returns the live revision, tabs, selections, panels, filters and custom controls. Both calls below use this `revision`.
 
-- **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries data. The `tasks` command opens Tasks.
-- **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note or request an edit once per instance and revision in an attempt.
+- **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries task data. Use `view` with `implementation` set to `tasks` to open Tasks.
+- **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note, restore settings, return to a view’s defaults, retry indexing or request an edit once per instance and revision in an attempt.
 
 | Window operation | Nested `command` actions |
 | --- | --- |
 | Navigation, note mode and history | `open`, `back`, `forward`, `read`, `edit`, `history` |
 | Tabs | `activate`, `close`, `reorder` |
 | Search, folders, conversations and the visible chat's pin | `search`, `folder`, `conversation`, `pin` |
-| Tasks and filters | `tasks`, `filters`, `resetFilters`, `builtInTasks` |
-| Open a custom or bundled view by implementation ID | `view` |
+| Open a view, set temporary options or restore settings | `view`, `viewSettings`, `resetViewSettings` |
 | Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
 
-Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. Use the `tasks` command for Tasks. For any other entry, `resolveView` reads its defaults and the `view` command opens it by `implementation`. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.
+Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. For any entry, `resolveView` reads its defaults and `view` opens it by `implementation` with optional `settings`. Use `viewSettings` with the full `settings` object to change this tab. Use `resetViewSettings` to restore the current file’s settings or the catalog defaults. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.
 
-To create a custom view, use `saveCustom` with its first file path, implementation ID, settings and source. Later saves reuse the code. The top-level `example` action reads an installed SDK sample for authoring. Choose `overview`, `bookshelf` or `graph`.
+Use `saveView` with a new `path`, existing `implementation` and current `settings` to create a variant. For independent code, use `saveCustom` with the first file path, a fresh ID, settings, source and optional icon. Read built-in code with `example` (`tasks` or `graph`) and custom code with `loadSource`. Only workspace code can be changed with `updateSource`.
 
 Window controls need a connected browser. In Chat, the original conversation must be visible. A one-off request works with Chat hidden. If the revision changes or a reply is lost, check the window and change history before acting. Repeating an `invokeView` call can fail even with the same operation ID because the view action has already been used.
 

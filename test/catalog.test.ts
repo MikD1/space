@@ -8,16 +8,17 @@ import type { Command, Note, Result } from '../shared/api.ts'
 import { serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import type { Row } from '../shared/model.ts'
 import { writeTranscript } from '../shared/search.ts'
-import { defaults } from '../shared/tasks.ts'
+import { readingFixture, projectFixture } from './view-fixtures.ts'
 import { rev } from '../server/store.ts'
 
+const defaults = {folder:'',date:'Today',status:'Open',group:'Note'}
 const filters = {...defaults,date:'Any date'}
 const transcript = writeTranscript({id:'c',title:'Trip',messages:[{role:'user',id:'m',text:'Question'}]})
 const path = 'Projects/Apartment.md'
 const books = 'Books/Reading List.md'
 const files = {[path]:'# Apartment\n- [ ] Order samples\n',[books]:'- [ ] Dune — Frank Herbert\n',
   'Plan.md':'# Plan\n\nPlanning',
-  'Daily.view.md':'# Daily\n- View: tasks\n- Source: ./\n- Due date: Today\n- Status: Open\n- Group by: Note\n',
+  'Daily.view.md':'- View: tasks\n- Settings: '+JSON.stringify(defaults)+'\n',
   '.space/chats/c.md':transcript}
 
 type State = {revision:number,active:number,tabs:{id:string,edit:boolean,path:string,selection?:number[]}[],
@@ -25,8 +26,8 @@ type State = {revision:number,active:number,tabs:{id:string,edit:boolean,path:st
 test('the private catalog controls every browser command with an acknowledgment and invokes two live views',async t => {
   const control = controller()
   const {service,page,file,button,read} = await windowTest(t,{
-    ...files,
-    '.space/views/custom/api.md':serializeMetadata({name:'Custom',implementation:'custom',settings:{}}),
+    ...files,...readingFixture().files,...projectFixture(),
+    '.space/views/custom/view.md':serializeMetadata({name:'Custom',implementation:'custom',settings:{}}),
     '.space/views/custom/index.html':'<p>Ready</p>',
     '.space/views/custom/styles.css':'',
     '.space/views/custom/view.js':''
@@ -70,22 +71,31 @@ test('the private catalog controls every browser command with an acknowledgment 
   await command('conversation',{conversation:'c',message:'m'})
   await command('pin',{path})
   await command('chat',{show:false})
-  await command('tasks')
-  await command('filters',{filters})
+  const frame = page.frameLocator('iframe')
+  const date = frame.getByRole('combobox',{name:'Due date',exact:true})
+  await command('view',{implementation:'tasks',settings:{...filters,folder:'Projects'}})
+  await frame.getByRole('button',{name:'Order samples',exact:true}).waitFor()
+  assert.equal(await date.inputValue(),'Any date')
+  await command('viewSettings',{settings:{...filters,date:'Tomorrow'}})
+  await frame.getByText('No tasks match these filters.').waitFor()
+  assert.equal(await date.inputValue(),'Tomorrow')
   await command('open',{path:'Daily.view.md'})
-  await command('resetFilters')
-  await command('builtInTasks')
-  await command('search',{query:'Bookshelf',group:'Views'})
-  await page.getByRole('option',{name:'Bookshelf',exact:true}).waitFor()
+  await frame.getByRole('button',{name:'Restore saved filters'}).waitFor()
+  await command('viewSettings',{settings:filters})
+  await frame.getByRole('button',{name:'Order samples',exact:true}).waitFor()
+  await command('resetViewSettings')
+  await frame.getByText('No tasks match these filters.').waitFor()
+  assert.equal(await date.inputValue(),'Today')
+  await command('search',{query:'Reading list',group:'Views'})
+  await page.getByRole('option',{name:'Reading list',exact:true}).waitFor()
   assert.equal(await button('Views').getAttribute('aria-pressed'),'true')
   await page.getByRole('combobox',{name:'Search Space'}).press('Escape')
   await page.getByRole('dialog',{name:'Search Space'}).waitFor({state:'detached'})
   for (let n=0;n<50 && 'search' in await inspect();n++) await page.waitForTimeout(20)
   assert.ok(!all.has('temporary') && !all.has('example'))
   await command('view',{implementation:'custom'})
-  const frame = page.frameLocator('iframe')
   await frame.getByText('Ready').waitFor()
-  await command('view',{implementation:'bookshelf'})
+  await command('view',{implementation:'reading'})
   await frame.getByText('1 book').waitFor()
   assert.equal(service.workspace.history.rows().length,0)
   assert.deepEqual(covered,all)
@@ -98,7 +108,7 @@ test('the private catalog controls every browser command with an acknowledgment 
   }
   await invoke(/^book0\.read$/,'book')
   assert.match(read(books),/\[x\]/)
-  await command('view',{implementation:'overview'})
+  await command('view',{implementation:'groups'})
   await frame.getByText('Order samples',{exact:false}).first().waitFor()
   await invoke(/^task0.*complete/i,'finish')
   await frame.getByText(/No open tasks/).waitFor()
@@ -145,15 +155,15 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('detail',{id:change.change.id})
   await use('undo',{id:change.change.id},'undo')
   await use('redo',{id:change.change.id},'redo')
-  await use('saveView',{path:'Tasks.view.md',filters},'tasks')
+  await use('saveView',{path:'Tasks.view.md',implementation:'tasks',settings:filters},'tasks')
   await use('readView',{path:'Tasks.view.md'})
-  const implementation = 'overview'
+  const implementation = 'desk'
   const views = await use('views') as {implementation:string}[]
-  assert.deepEqual(views.map(view => view.implementation).sort(),['bookshelf','graph','overview','tasks'])
-  const initial = await use('resolveView',{implementation}) as {name:string}
-  assert.equal(initial.name,'Task overview')
-  const view = await use('example',{implementation}) as {settings:object,source:object}
-  await use('saveCustom',{path:'Desk.view.md',implementation,source:view.source,settings:view.settings},'overview')
+  assert.deepEqual(views.map(view => view.implementation).sort(),['graph','tasks'])
+  const initial = await use('resolveView',{implementation:'tasks'}) as {name:string}
+  assert.equal(initial.name,'Tasks')
+  const view = await use('example',{implementation:'tasks'}) as {settings:object,source:object}
+  await use('saveCustom',{path:'Desk.view.md',implementation,source:view.source,settings:view.settings},'desk')
   const {api,html,css,js,rev:base} = await use('loadSource',{implementation}) as LoadedSource
   await use('updateSource',{implementation,base,source:{api,html,js,css:css+'\np {}'}},'layout')
   await use('patch',{base:revision('Book.md'),patch:'*** Begin Patch\n*** Update File: Book.md\n@@\n ![Cover](Images/Cover.png)\n+Read now\n*** End Patch'},'update')

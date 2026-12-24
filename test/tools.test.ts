@@ -160,8 +160,9 @@ test('an implementation patch uses its file revision and records all variants',a
   const {send,call,app} = await local(t)
   await send('preview')
   const implementation = 'custom'
-  for (const name of ['One','Two']) await call('saveCustom',{path:name+'.view.md',implementation,
-    settings:{},source:{api:1,js:'display()',html:'',css:''}},name)
+  await call('saveCustom',{path:'One.view.md',implementation,
+    settings:{},source:{api:1,js:'display()',html:'',css:''}},'One')
+  await call('saveView',{path:'Two.view.md',implementation,settings:{}},'Two')
   const path = '.space/views/custom/view.js'
   const result = await call('patch',{base:version('display()'),patch:patch(path,'@@\n-display()\n+draw()\n')},'layout') as {change:Row}
   assert.equal(result.change.variants?.length,2)

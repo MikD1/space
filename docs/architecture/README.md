@@ -22,11 +22,11 @@ Only the user can approve deletion. **Stop** revokes the attempt's tools and pen
 | Browser | React and CodeMirror hold drafts, tabs and navigation. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links. Operation IDs prevent a lost reply from causing a duplicate write. |
 | Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. Reports incomplete coverage while indexing. Links and tasks point to occurrences in a specific note revision. |
-| [Views](design.md#view-files) | The service lists one entry per implementation. Files can supply independent settings. Custom views run in isolated frames and the host checks each named action against the input or agent request. |
+| [Views](design.md#view-files) | The service lists one entry per implementation. Files can supply independent settings. Tasks, Knowledge Graph and custom views all run in isolated frames and the host checks each named action against the input or agent request. |
 | Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images through the normal upload action and owns change records. |
 
 ## Further reading
 
 - [Data ownership](design.md#data-ownership) and [recovery](design.md#saving-and-recovery) explain what survives interruption, a folder copy or a clone.
-- [View SDK](../../sdk/README.md) covers the browser API for custom views.
+- [View SDK](../../sdk/README.md) covers the browser API shared by all views.
 - [Operations](../operations/README.md) covers installation and backups. The [release report](../../backlog/vwht-release.md#outcome) lists verified workflows and limits.

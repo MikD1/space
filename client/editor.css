@@ -71,7 +71,7 @@
   border-bottom: 2px solid white;
   transform: translateY(-13%) rotate(-45deg);
 }
-.task-line > input:checked + .task-copy p, .task-line > input:checked + .task-source > span {
+.task-line > input:checked + .task-copy p {
   color: var(--dim); text-decoration: line-through; text-decoration-color: #9298a4;
 }
 @media (forced-colors: active) {
@@ -89,7 +89,7 @@
 .note-task input:checked ~ .calendar .calendar-day { background: transparent; color: var(--dim) }
 .calendar > button:hover:enabled, .calendar > button[aria-expanded=true] { background: #e0e7fd; color: #314bb9 }
 @media (hover:hover) {
-  .task-line:not(:hover,:focus-within,:has(dialog[open])) .calendar > :is(.empty-date,.compact),
+  .task-line:not(:hover,:focus-within,:has(dialog[open])) .calendar > .empty-date,
   .note-task .task-line:not(:hover,:focus-within,:has(dialog[open])) .calendar > .postpone { opacity: 0 }
 }
 .calendar dialog {

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { releaseTest } from './release.ts'
+import { projectFixture } from './view-fixtures.ts'
 
 test('Today, source, duplicate custom rows, lost reply, keyboard navigation and offline reopening', async t => {
   const title = 'Выбрать светильник'
@@ -8,28 +9,32 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
   const tasks = Array.from({length:48},(_,i) => '- [ ] '+(i===36?title:'Task '+i)+' 📅 2026-12-21').join('\n')
   let attempts = 0
   const offline = async () => { attempts++; throw Error('Offline') }
-  const env = await releaseTest(t,{[path]:tasks,'Elsewhere.md':'- [ ] Other task 📅 2026-12-21'},
+  const env = await releaseTest(t,{...projectFixture(),[path]:tasks,'Elsewhere.md':'- [ ] Other task 📅 2026-12-21'},
     {connect:offline,run:offline},{viewport:{width:1080,height:550},timezoneId:'Europe/Moscow'},new Date('2026-12-21T11:00:00Z'))
   const {page,read,service} = env
   const button = (name:string) => page.getByRole('button',{name,exact:true})
   const tab = (name:string) => page.getByRole('tab',{name,exact:true})
-  const filter = (name:string) => page.getByRole('combobox',{name,exact:true})
+  const view = page.frameLocator('iframe')
+  const task = view.getByRole('button',{name:title,exact:true})
+  const filter = (name:string) => view.getByRole('combobox',{name,exact:true})
   await button('Projects').click()
   await button('Kyoto').click()
-  for (const name of ['Task overview','Tasks']) {
+  for (const name of ['Project groups','Tasks']) {
     await page.keyboard.press('Control+k')
     await button('Views').click()
     await page.getByRole('option',{name,exact:true}).click({modifiers:['Control']})
-    if (name==='Task overview') await page.frameLocator('iframe').getByText(title).nth(1).waitFor()
+    if (name==='Project groups') await page.frameLocator('iframe').getByText(title).nth(1).waitFor()
   }
+  await view.getByRole('heading',{name:'Tasks', exact:true}).waitFor()
+  await task.waitFor()
   await filter('Source').selectOption('Projects')
-  await button('Other task').waitFor({state:'detached'})
+  await view.getByRole('button',{name:'Other task'}).waitFor({state:'detached'})
   await button('Save view').click()
   const save = page.getByRole('dialog',{name:'Save view'})
   await save.getByLabel('Name').fill('Morning')
   await save.getByRole('button',{name:'Save'}).click()
   await tab('Morning').waitFor()
-  assert.match(read('Morning.view.md'),/Due date: Today/)
+  assert.equal(JSON.parse(read('Morning.view.md').split('- Settings: ')[1]).date, 'Today')
   const ids:string[] = []
   await page.route('**/api', async route => {
     const data = route.request().postDataJSON()
@@ -40,9 +45,9 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
     assert.ok(result.ok())
     return route.abort('failed')
   })
-  const line = page.locator('.task-line').filter({hasText:title})
+  const line = view.locator('.space-task').filter({hasText:title})
   await line.getByRole('button',{name:'Postpone one day'}).click()
-  await button(title).waitFor({state:'detached'})
+  await task.waitFor({state:'detached'})
   await button('Undo').waitFor()
   assert.equal(ids.length,2)
   assert.ok(ids[0] && ids[0]===ids[1])
@@ -50,7 +55,7 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
   assert.equal(service.workspace.history.rows().filter(row=>row.action==='task').length,1)
   await tab('Kyoto').click()
   await page.locator('.note .calendar-day').filter({hasText:'Tomorrow'}).waitFor()
-  await tab('Task overview').click()
+  await tab('Project groups').click()
   const rows = page.frameLocator('iframe').locator('.space-task').filter({hasText:title})
   await rows.filter({hasText:'Tomorrow'}).nth(1).waitFor()
   assert.equal(await rows.count(),2)
@@ -58,21 +63,23 @@ test('Today, source, duplicate custom rows, lost reply, keyboard navigation and 
   await rows.filter({hasText:'Today'}).nth(1).waitFor()
   assert.equal(read(path),tasks)
   await tab('Morning').click()
-  const list = page.locator('.task-list')
-  await button(title).scrollIntoViewIfNeeded()
+  await view.getByRole('heading',{name:'Morning',exact:true}).waitFor()
+  const list = view.locator('html')
+  await task.scrollIntoViewIfNeeded()
   const scroll = await list.evaluate(node=>node.scrollTop)
   assert.ok(scroll>0)
-  await button(title).press('Enter')
+  await task.press('Enter')
   await page.locator('.note .source-hit').waitFor()
   assert.equal(await page.evaluate(()=>getSelection()?.toString()),title)
   await button('Back').click()
   await list.locator('.source-hit').waitFor()
+  await page.mainFrame().childFrames()[0].waitForFunction(y => document.documentElement.scrollTop === y, scroll)
   assert.equal(await list.evaluate(node=>node.scrollTop),scroll)
   assert.equal(await filter('Source').inputValue(),'Projects')
   assert.equal(await filter('Due date').inputValue(),'Today')
   await env.stop()
   env.put(path,'- [ ] 京都 📅 2026-12-21')
-  const again = await env.restart()
+  const again = (await env.restart()).frameLocator('iframe')
   await again.getByRole('button',{name:'京都',exact:true}).waitFor()
   assert.equal(await again.getByRole('button',{name:title}).count(),0)
   assert.equal(await again.getByRole('button',{name:'Other task'}).count(),0)

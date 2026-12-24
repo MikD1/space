@@ -150,7 +150,7 @@ export class Agent {
     const {page} = this.app
     const context:Context = structuredClone({
       path:page?.path,settings:page?.live?.settings ?? page?.custom?.settings ?? page?.settings,
-      selection:page?.live?.selection,filters:page?.live?.filters ?? page?.settings?.filters,
+      selection:page?.live?.selection,filters:page?.live?.filters,
       timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
       quote:prompt.quote,pin:overlay ? undefined : this.pin,
       mentions:[...new Set([...(prompt.mentions ?? [])].filter(([label]) => text.includes(label)).map(([,path]) => path))]

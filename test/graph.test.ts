@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { unlinkSync } from 'node:fs'
+import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { windowTest } from './browser.ts'
 
@@ -23,7 +23,7 @@ async function graph(t:test.TestContext, notes:Record<string,string|Buffer> = fi
   await app.button('Search Space').click()
   await app.button('Views').click()
   await app.page.getByRole('option',{name:'Knowledge Graph',exact:true}).click()
-  const view = app.page.frameLocator('iframe[title="Custom view"]')
+  const view = app.page.frameLocator('iframe')
   if (!holdSecondPage) {
     await view.locator('#legend .stats').waitFor()
     await view.locator('#scan').waitFor({state:'hidden'})
@@ -190,7 +190,7 @@ test('search and passages span the whole workspace beyond the map and API page l
 })
 
 test('a saved graph keeps its own panel and focus while the original still opens on the whole map',async t => {
-  const {page,button,file,view,query,toggle,panel,read} = await graph(t)
+  const {page,button,file,view,query,toggle,panel,read,root} = await graph(t)
   await toggle.click()
   await page.keyboard.press('/')
   assert.ok(await query.evaluate(input => document.activeElement === input))
@@ -203,8 +203,11 @@ test('a saved graph keeps its own panel and focus while the original still opens
   await modal.getByLabel('Name').fill('Kyoto map')
   await modal.getByRole('button',{name:'Save view'}).click()
   await file('Kyoto map').waitFor()
-  assert.match(read('Kyoto map.view.md'),/- Source: Places\/Kyoto.md/)
-  assert.doesNotMatch(read('.space/views/graph/api.md'),/Kyoto/)
+  assert.match(read('Kyoto map.view.md'),/"source":"Places\/Kyoto.md"/)
+  assert.ok(!existsSync(join(root,'.space/views/graph')))
+  await button('Back').click()
+  await panel.getByText(kyoto,{exact:true}).waitFor()
+  await page.getByRole('tab',{name:'Knowledge Graph',exact:true}).waitFor()
   await button('Search Space').click()
   await button('Views').click()
   await page.getByRole('option',{name:'Knowledge Graph',exact:true}).click()

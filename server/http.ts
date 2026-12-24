@@ -9,6 +9,7 @@ import { viewOperation, viewState } from '../shared/bridge.ts'
 import { asQuery } from '../shared/tasks.ts'
 import { SearchIndex } from './search.ts'
 import { Workspace, checkPath } from './workspace.ts'
+import { viewReferences } from './views.ts'
 
 import { agentRequest } from '../shared/agent.ts'
 import type { Driver } from './driver.ts'
@@ -62,8 +63,8 @@ async function dispatch(client: Client, request: WindowRequest, attempt?:string)
   if (client.pending || client.state.revision !== request.args.revision)
     throw new WindowChanged('Window changed. Inspect it again.', client.state)
   if (request.args.action === 'open') checkPath(request.args.args.path)
-  if ((request.args.action === 'tasks' || request.args.action === 'filters') && request.args.args.filters?.folder)
-    checkPath(request.args.args.filters.folder)
+  if ((request.args.action === 'view' || request.args.action === 'viewSettings') && request.args.args.settings)
+    viewReferences(request.args.args.settings)
   const socket = client.socket
   const id = randomUUID()
   let timer: NodeJS.Timeout | undefined
@@ -221,6 +222,16 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       authority.used.add(token)
       if (operation.action === 'open')
         return dispatch(client,{action:'command',args:{...operation,revision:request.revision}},attempt)
+      if (operation.action === 'restoreSettings')
+        return dispatch(client,{action:'command',args:{action:'resetViewSettings',args:{},revision:request.revision}},attempt)
+      if (operation.action === 'openDefault')
+        return dispatch(client,{action:'command',args:catalog.command.args.parse({
+          action:'view',args:{implementation},revision:request.revision
+        })},attempt)
+      if (operation.action === 'retryIndex') {
+        await index.execute('retryIndex',{})
+        return client.state
+      }
       return workspace.execute(operation.action,operation.args,op,{window,assignment,attempt,invocation})
     }
     if (action === 'inspect' || action === 'command') {

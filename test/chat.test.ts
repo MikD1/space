@@ -237,8 +237,10 @@ test('Send captures live task filters, survives a lost reply and retries a stopp
   const chat = page.getByRole('complementary',{name:'Chat'})
   const input = chat.getByRole('textbox',{name:'Message Codex'})
   await input.fill('Which items are on this list?')
-  await page.getByRole('combobox',{name:'Due date'}).selectOption('Any date')
-  await page.getByRole('combobox',{name:'Source'}).selectOption('Projects')
+  const tasks = page.frameLocator('iframe')
+  await tasks.getByRole('combobox',{name:'Due date'}).selectOption('Any date')
+  await tasks.getByRole('combobox',{name:'Source'}).selectOption('Projects')
+  await tasks.getByRole('button',{name:'Choose tile',exact:true}).waitFor()
   let drops = 0
   await page.route('**/api', async route => {
     const {action,args} = route.request().postDataJSON()
@@ -256,7 +258,7 @@ test('Send captures live task filters, survives a lost reply and retries a stopp
   assert.equal(await input.inputValue(),'')
   assert.equal(drops,1)
   assert.equal(calls.length,2)
-  assert.equal(calls[0].path,':tasks')
+  assert.equal(calls[0].path,':view:tasks')
   assert.deepEqual(calls[0].filters,{folder:'Projects',date:'Any date',status:'Open',group:'Note'})
   assert.equal(service.workspace.history.rows().length,0)
   await button('Search Space').click()

@@ -30,16 +30,16 @@ In **Search Space**, select **Views** and open **Tasks**. The list starts with o
 | Status | Open, Completed, All tasks |
 | Group by | Note, Due date, Heading |
 
-If two notes share a name, their group titles include the folder. The count covers loaded tasks. A trailing `+` means more results are available or indexing is incomplete. Use **Load more tasks** for the next page or **Show all tasks** to reset an empty list.
+If two notes share a name, their group titles include the folder. The count covers loaded tasks. A trailing `+` means more results are available or indexing is incomplete. Use **Load more tasks** to extend the list. For large results, **Previous tasks** and **Next tasks** move between batches. Choose **Show all tasks** to reset an empty list.
 
 Select a task's text to highlight its line in the note. **Back** restores the list, filters and scroll position. Postponing a task due today removes it from **Today** and puts it in **Tomorrow**.
 
 [Save the view](views.md#saving-a-view) to reuse your filters. **Today** and **Tomorrow** follow the browser's calendar. Space recalculates both on opening, at local midnight and after reconnecting.
 
-## Custom task overview
+## Independent task lists
 
-Open **Task overview** from **Views** in **Search Space**. The default **Source** is `Projects`. Each page shows up to 100 open tasks twice, first by period and then by project note. The periods are **Today**, **Later this week** (through Sunday) and **Other times**.
+Save **Today** as **Morning**. Switch to **Any date**, choose a project folder and save **Project work**. Both files read current tasks from your notes. In either file, **Restore saved filters** resets changes in this tab. **Return to built-in Tasks** opens the default list.
 
-Complete “Choose a faucet” in either group. Both entries disappear and one undo brings them back. Choose **Save view** to keep this overview under its suggested name, `@1. Open`, or pick your own.
+For a different layout, ask Codex to create a [custom view](views.md#create-a-view) using Tasks as a starting point. For example, show a task under both a date and a project. Checking either occurrence changes one line in the original note.
 
 [Space overview](README.md) · [Custom views](views.md) · [Task actions for Codex](../architecture/tools.md)

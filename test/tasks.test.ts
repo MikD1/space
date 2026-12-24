@@ -9,9 +9,9 @@ import { WebSocket } from 'ws'
 import { setTimeout as pause } from 'node:timers/promises'
 import { start } from '../server/http.ts'
 import { Workspace } from '../server/workspace.ts'
-import { asQuery, defaults, todayIn } from '../shared/tasks.ts'
+import { asQuery, type Filters, todayIn } from '../shared/tasks.ts'
 import type { Row } from '../shared/model.ts'
-import type { SavedView } from '../shared/views.ts'
+import type { CustomView } from '../shared/views.ts'
 import type { SearchResult, TasksResult } from '../shared/search.ts'
 import type { Snapshot } from '../shared/api.ts'
 
@@ -19,6 +19,7 @@ const path = 'Projects/Home/Apartment.md'
 const startTime = '2026-12-30T21:15:00Z'
 const nextYear = '2026-12-31T21:15:00Z'
 const timezone = 'Europe/Moscow'
+const defaults: Filters = {folder:'',date:'Today',status:'Open',group:'Note'}
 const filters = {...defaults,folder:'Projects'}
 const text = [
   '- [ ] Before headings', '',
@@ -86,30 +87,34 @@ test('relative task variants are portable, independent and repaired with the sou
   const app = new Workspace(root)
   const variant = 'Today.view.md', other = 'Other.view.md'
   const run = <T>(action:string,args:object) => app.execute(action,args,randomUUID(),actor) as T
-  const read = (path:string) => run<SavedView>('readView',{path})
-  run('saveView',{path:variant,filters})
-  run('saveView',{path:other,filters:{...defaults,group:'Heading',date:'Any date'}})
-  run('saveTabs',{targets:['tasks',variant,other],active:1})
-  assert.throws(() => run('saveView',{path:'TODAY.view.md',filters}))
-  assert.throws(() => run('saveView',{path:'../Invalid.view.md',filters}))
-  assert.throws(() => run('saveView',{path:'Invalid.view.md',filters:{...defaults,folder:'.space'}}))
+  const read = (path:string) => run<CustomView>('readView',{path})
+  run('saveView',{path:variant,implementation:'tasks',settings:filters})
+  run('saveView',{path:other,implementation:'tasks',settings:{...defaults,group:'Heading',date:'Any date'}})
+  run('saveTabs',{targets:['view:tasks',variant,other],active:1})
+  assert.throws(() => run('saveView',{path:'TODAY.view.md',implementation:'tasks',settings:filters}))
+  assert.throws(() => run('saveView',{path:'../Invalid.view.md',implementation:'tasks',settings:filters}))
+  assert.throws(() => run('saveView',{path:'Invalid.view.md',implementation:'tasks',settings:{...defaults,folder:'.space'}}))
   const source = readFileSync(join(root,variant),'utf8')
-  assert.match(source,/- Due date: Today/)
+  assert.equal(source,'- View: tasks\n- Settings: ' + JSON.stringify(filters) + '\n')
   assert.ok(!source.includes('2026-12-31') && !source.includes(root))
   const {change} = run<{change:Row}>('move',{path:'Projects',base:'dir',to:'Old projects'})
-  assert.equal(read(variant).filters.folder,'Old projects')
-  assert.equal(read(other).filters.folder,'')
+  assert.equal(read(variant).settings.folder,'Old projects')
+  assert.equal(read(other).settings.folder,'')
   run('undo',{id:change.id})
-  assert.deepEqual(read(variant).filters,filters)
+  assert.deepEqual(read(variant).settings,filters)
+  const hidden = run<{change:Row}>('move',{path:'Projects',base:'dir',to:'.space/Archive'})
+  assert.equal(read(variant).settings.folder,'.space/Archive')
+  run('undo',{id:hidden.change.id})
+  assert.deepEqual(read(variant).settings,filters)
   run('move',{path:variant,base:app.store.revision(variant),to:'Daily.view.md'})
   assert.equal(read('Daily.view.md').name,'Daily')
-  assert.deepEqual(run<Snapshot>('snapshot',{}).tabs,{targets:['tasks','Daily.view.md',other],active:1})
+  assert.deepEqual(run<Snapshot>('snapshot',{}).tabs,{targets:['view:tasks','Daily.view.md',other],active:1})
   const {token} = run<{token:string}>('delete',{path:other,base:app.store.revision(other)})
-  assert.equal(read(other).filters.group,'Heading')
+  assert.equal(read(other).settings.group,'Heading')
   const removed = run<{change:Row}>('confirm',{token})
   assert.equal(app.store.read(other),null)
   run('undo',{id:removed.change.id})
-  assert.equal(read(other).filters.group,'Heading')
+  assert.equal(read(other).settings.group,'Heading')
   assert.equal(String(app.store.read(path)),text)
 })
 
@@ -153,7 +158,7 @@ test('HTTP queries support daily filters, source context, index refresh and save
   assert.equal((await tasks({date:'Any date'},startTime,{note:path,heading:'Kitchen'})).length,4)
   assert.equal((await tasks({date:'Any date'},startTime,{heading:''}))[0].text,'Before headings')
   const view = 'Daily.view.md'
-  await call('saveView',{path:view,filters})
+  await call('saveView',{path:view,implementation:'tasks',settings:filters})
   const {box,rev} = initial[1]
   await call('task',{path,base:rev,box,edit:{postpone:true}})
   assert.equal((await tasks()).length,1)
@@ -162,9 +167,9 @@ test('HTTP queries support daily filters, source context, index refresh and save
   await app.close()
   writeFileSync(join(root,'Projects/Later.md'),'- [ ] Added while offline 📅 2027-01-01')
   const next = await client(t,root)
-  const saved = await next.call<SavedView>('readView',{path:view})
-  assert.equal((await next.tasks(saved.filters,nextYear)).length,2)
-  assert.equal((await next.tasks(saved.filters,nextYear,{limit:1})).length,1)
+  const saved = await next.call<CustomView>('readView',{path:view})
+  assert.equal((await next.tasks(saved.settings,nextYear)).length,2)
+  assert.equal((await next.tasks(saved.settings,nextYear,{limit:1})).length,1)
   assert.equal((await next.call<SearchResult>('search',{query:'- View: tasks'})).items.length,0)
 })
 

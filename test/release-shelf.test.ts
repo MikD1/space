@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { example } from '../server/views.ts'
+import { reading, readingFixture } from './view-fixtures.ts'
 import type { Context } from '../shared/agent.ts'
 import type { ViewState } from '../shared/bridge.ts'
 import { readTranscript } from '../shared/search.ts'
-import { serializeCustom, serializeMetadata, type LoadedSource } from '../shared/views.ts'
+import { serializeCustom, type LoadedSource } from '../shared/views.ts'
 import { releaseTest } from './release.ts'
 
 const source = 'Books/Reading List.md'
@@ -16,10 +16,8 @@ const books = `# Reading List
 - [ ] Emma — Austen
 - [ ] Germinal — Zola
 `
-const implementation = 'bookshelf'
-const root = '.space/views/bookshelf/'
-const bookshelf = example(implementation)
-const original = bookshelf.source!
+const {implementation} = reading
+const {source:original,files} = readingFixture()
 const variant = (name:string,filter:string) =>
   serializeCustom({name,implementation,settings:{source,filter,sort:'Title'}})
 
@@ -86,8 +84,7 @@ test('release · Codex chooses three live unread books and marks one through the
   const all = variant('All Books','All'), unread = variant('Want to Read','Unread')
   const {page,service,read} = await releaseTest(t,{
     [source]:books,'All Books.view.md':all,'Want to Read.view.md':unread,
-    [root+'api.md']:serializeMetadata(bookshelf),[root+'view.js']:original.js,
-    [root+'index.html']:original.html,[root+'styles.css']:original.css
+    ...files
   },{
     async connect() {},
     async run({prompt,call,delta}) {
@@ -116,7 +113,7 @@ test('release · Codex chooses three live unread books and marks one through the
       }
     }
   })
-  const shelf = page.frameLocator('iframe[title="Custom view"]')
+  const shelf = page.frameLocator('iframe')
   const chat = page.getByRole('complementary',{name:'Chat'})
   const button = (name:string) => page.getByRole('button',{name,exact:true})
   const tab = (name:string) => page.getByRole('tab',{name,exact:true})

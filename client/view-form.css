@@ -16,18 +16,6 @@
 .save-view h2 { font-size: 21px; font-weight: 650; letter-spacing: -.035em; margin: 0 auto 0 0 }
 .save-view header button { margin-right: -6px; color: var(--subtle) }
 .save-view p { color: var(--subtle); margin: 6px 0 13px; line-height: 1.5 }
-.view-summary {
-  background: #f2f5fc;
-  border-radius: 7px;
-  color: #465575;
-  padding: 10px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.view-summary svg { width: 16px; color: var(--blue) }
 .save-view label { display: block; font-size: 13px; color: #464e5f; font-weight: 550; margin-top: 16px }
 .save-view :is(input, select, textarea) {
   display: block;

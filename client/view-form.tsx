@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Bookmark, SquareCheckBig, X } from 'lucide-react'
-import { defaults } from '../shared/tasks.ts'
+import { Bookmark, X } from 'lucide-react'
+import { viewIcons } from './view-icons.ts'
 import { implementation, settings } from '../shared/views.ts'
 import { join, parent, regular, viewPath, type Page, type SpaceWindow } from './window.ts'
 import './view-form.css'
@@ -10,7 +10,7 @@ type Props = {app:SpaceWindow, page:Page}
 async function create(app:SpaceWindow,path:string,fields:FormData) {
   const field = (key:string) => String(fields.get(key) ?? '')
   const id = field('implementation').trim()
-  if (/^(tasks|history)$/i.test(id)) throw Error('That implementation ID is reserved by Space.')
+  if (/^history$/i.test(id)) throw Error('That implementation ID is reserved by Space.')
   if (!implementation.safeParse(id).success)
     throw Error('Use an ID of up to 80 letters, numbers, underscores or hyphens, starting with a letter or number.')
   const views = await app.link.call<{implementation:string}[]>('views')
@@ -21,7 +21,7 @@ async function create(app:SpaceWindow,path:string,fields:FormData) {
   catch { throw Error('Enter settings as a JSON object.') }
   const source = {api:1,html:field('html'),css:field('css'),js:field('js')}
   await app.save()
-  await app.mutate('saveCustom',{path,implementation:id,settings:initial,source})
+  await app.mutate('saveCustom',{path,implementation:id,settings:initial,source,icon:field('icon')})
   await app.open(path, app.choosingView?.newTab)
 }
 
@@ -30,9 +30,7 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
   const nameField = useRef<HTMLInputElement>(null)
   const [error,setError] = useState('')
   const label = page ? 'Save view' : 'New view'
-  const filters = page && !page.custom ? page.settings?.filters ?? defaults : undefined
-  const suggested = page?.custom && !viewPath(page.path) ?
-    page.custom.implementation === 'overview' ? '@1. Open' : page.custom.name : ''
+  const suggested = page?.custom && !viewPath(page.path) ? page.custom.name : ''
   useLayoutEffect(() => {
     ref.current!.showModal()
     nameField.current!.focus()
@@ -47,11 +45,7 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
       app.run(async () => {
         try {
           if (!page) await create(app,path,fields)
-          else if (page.custom) await app.saveVariant(page,path)
-          else {
-            await app.mutate('saveView',{path,filters})
-            await app.open(path)
-          }
+          else await app.saveVariant(page,path)
           close()
         } catch (e) { setError(String(e)) }
       })
@@ -60,11 +54,8 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
         <h2>{label}</h2>
         <button type="button" className="square" title="Close" aria-label="Close" onClick={close}><X/></button>
       </header>
-      <p id="save-hint">{filters ? 'The view will show the latest tasks that match these filters.' :
-        page ? 'Create a file with the current view settings.' : 'Space adds your view to Views and saves a file in the selected folder.'}</p>
-      {filters && <div className="view-summary">
-        <SquareCheckBig/>{filters.folder || 'Entire workspace'} · {filters.status} · {filters.date} · Group by {filters.group.toLowerCase()}
-      </div>}
+      <p id="save-hint">{page ? 'Create a file with the current view settings.' :
+        'Space adds your view to Views and saves a file in the selected folder.'}</p>
       <label>Name<input ref={nameField} name="name" required autoComplete="off" placeholder="View name" defaultValue={suggested}/></label>
       <label>Folder<select name="folder" defaultValue={page ? parent(page.path) : ''}>
         <option value="">Workspace root</option>
@@ -72,6 +63,8 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
       </select></label>
       {!page && <>
         <label>Implementation ID<input name="implementation" required placeholder="reading-list"/></label>
+        <label>Icon<select name="icon">{viewIcons.map(icon =>
+          <option value={icon} key={icon}>{icon.replaceAll('-', ' ')}</option>)}</select></label>
         <label>Settings (JSON)<textarea name="settings" defaultValue="{}" spellCheck={false}/></label>
         {['HTML','CSS','JS'].map(name =>
           <label key={name}>{name}<textarea name={name.toLowerCase()} spellCheck={false}/></label>)}
@@ -79,7 +72,7 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" onClick={close}>Cancel</button>
-        <button type="submit" disabled={app.busy || !app.link.connected}>{filters ? 'Save' : label}</button>
+        <button type="submit" disabled={app.busy || !app.link.connected}>{label}</button>
       </footer>
     </form>
   </dialog>

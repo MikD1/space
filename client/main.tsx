@@ -3,17 +3,17 @@ import './style.css'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, FileText, Network, SquareCheckBig, Search, History, MessageSquareText, PanelLeft,
+  ArrowLeft, ArrowRight, BookOpen, FileText, Search, History, MessageSquareText, PanelLeft,
   Pencil, Plus, Save, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, tasksPath, catalogID } from './window.ts'
+import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
 import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
 import { CustomPane } from './custom.tsx'
 import { ViewSaveAction, NewView } from './view-form.tsx'
-import { Tasks } from './tasks.tsx'
+import { viewIcon } from './view-icons.ts'
 import { Editor } from './editor.tsx'
 import { attention } from './agent.ts'
 import { ChatPanel, Indicator } from './chat.tsx'
@@ -124,6 +124,8 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
           const currentPage = item.stack[item.index]
           const path = currentPage.path
           const name = pageTitle(currentPage)
+          const Glyph = path === ':history' ? History :
+            catalogID(path) || viewPath(path) ? viewIcon(currentPage.custom?.icon) : FileText
           const selected = item === tab
           return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
             draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
@@ -138,7 +140,7 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
                   closePanelFocus()
                 })
               }}>
-              {currentPage.custom?.implementation === 'graph' ? <Network/> : path === ':history' ? <History/> : tasksPath(path) || catalogID(path) ? <SquareCheckBig/> : <FileText/>}<span className="ellipsis">{name}</span>
+              <Glyph/><span className="ellipsis">{name}</span>
             </button>
             <Icon label={'Close ' + name} icon={X} click={() => app.run(() => app.close(item.id))}/>
           </div>
@@ -169,7 +171,7 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
           <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>
         </span>
       </span>
-      {(tasksPath(page.path) || page.custom) && !page.viewError && <ViewSaveAction app={app} page={page} key={page.id}/>}
+      {page.custom && !page.viewError && <ViewSaveAction app={app} page={page} key={page.id}/>}
       {draft && <div className="tools">
         {page.edit && <>
           <span role="status">{draft.text !== draft.saved ? 'Unsaved' : 'Saved'}</span>
@@ -206,7 +208,7 @@ function Workspace() {
       document.querySelector<HTMLElement>('main [aria-selected=true], main .welcome button')?.focus()
     }
   }, [overlay])
-  useEffect(() => { document.title = (page ? pageTitle(page) : workspace || 'Files') + ' · Space' }, [page?.path, page?.id, workspace])
+  useEffect(() => { document.title = (page ? pageTitle(page) : workspace || 'Files') + ' · Space' }, [page?.path, page?.id, page?.custom?.name, workspace])
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => { app.toast = undefined; app.changed() }, 7000)
@@ -227,7 +229,6 @@ function Workspace() {
       </div>}
       {page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
         page && (page.custom || page.viewError) ? <CustomPane app={app} key={page.id} page={page}/> :
-        page && tasksPath(page.path) ? <Tasks app={app} key={page.id}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
         <section className="welcome scroll">
           <h1>{workspace || 'Space'}</h1>

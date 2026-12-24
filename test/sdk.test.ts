@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { FrameLocator, Page } from 'playwright'
+import { readingFixture, projectFixture } from './view-fixtures.ts'
 import { windowTest } from './browser.ts'
 import { serializeCustom, serializeMetadata } from '../shared/views.ts'
 
@@ -9,7 +10,7 @@ async function open(page: Page, title: string) {
   await page.getByRole('button', {name:'Search Space', exact:true}).click()
   await page.getByRole('button', {name:'Views', exact:true}).click()
   await page.getByRole('option', {name:title, exact:true}).click()
-  return page.frameLocator('iframe[title="Custom view"]')
+  return page.frameLocator('iframe')
 }
 
 async function fits(frame: FrameLocator) {
@@ -20,9 +21,10 @@ async function fits(frame: FrameLocator) {
 
 test('book covers and filters work from the keyboard, including with a missing default source', async t => {
   const {page, read} = await windowTest(t, {
+    ...readingFixture().files,
     'Other.md':'# Books\n- [ ] Zen — Aiko\n- [x] Artemis — Zoe\n- [ ] A very long book title — Yuki'
   }, narrow)
-  const frame = await open(page, 'Bookshelf')
+  const frame = await open(page, 'Reading list')
   await frame.getByText(/Choose a source note/).waitFor()
   await fits(frame)
   await frame.getByLabel('Source').selectOption('Other.md')
@@ -47,8 +49,8 @@ test('book covers and filters work from the keyboard, including with a missing d
 
 test('task rows bind keyboard actions, dates and project groups to the original note', async t => {
   const task = 'A-long-task-without-a-convenient-word-break'
-  const {page, read} = await windowTest(t, {'Root.md': '- [ ] ' + task}, narrow)
-  const frame = await open(page, 'Task overview')
+  const {page, read} = await windowTest(t, {...projectFixture(),'Root.md': '- [ ] ' + task}, narrow)
+  const frame = await open(page, 'Project groups')
   await frame.getByText(/No open tasks/).waitFor()
   await fits(frame)
   await frame.getByLabel('Source').selectOption('')
@@ -75,9 +77,9 @@ test('task rows bind keyboard actions, dates and project groups to the original 
 test('one completion and undo update both groups, saved project overview follows later edits', async t => {
   const path = 'Projects/Apartment.md'
   const note = '- [ ] Choose a faucet 📅 2026-12-21\n- [ ] Order samples 📅 2026-12-23\n- [ ] Budget'
-  const {page, read, button, put, service} = await windowTest(t, {[path]:note, 'Other.md':'- [ ] Elsewhere'}, narrow)
+  const {page, read, button, put, service} = await windowTest(t, {...projectFixture(),[path]:note, 'Other.md':'- [ ] Elsewhere'}, narrow)
   await page.clock.setFixedTime(new Date('2026-12-21T11:00:00Z'))
-  const frame = await open(page, 'Task overview')
+  const frame = await open(page, 'Project groups')
   const faucet = frame.getByRole('checkbox', {name:'Complete Choose a faucet'})
   await faucet.nth(1).waitFor()
   await button('Save view').click()
@@ -86,7 +88,7 @@ test('one completion and undo update both groups, saved project overview follows
   await modal.getByRole('button',{name:'Save view'}).click()
   await modal.waitFor({state:'detached'})
   await faucet.nth(1).waitFor()
-  assert.match(read('Projects/@1. Open.view.md'), /- Folder: Projects/)
+  assert.match(read('Projects/Project groups.view.md'), /"folder":"Projects"/)
   assert.equal(await frame.getByText('Elsewhere').count(),0)
   assert.deepEqual(await frame.locator('h2').allTextContents(), ['Today1','Later this week1','Other times1','By project'])
   await faucet.nth(1).click()
@@ -106,8 +108,8 @@ test('one completion and undo update both groups, saved project overview follows
 })
 
 test('a live update outside the task folder preserves the focused row and its keyboard action', async t => {
-  const {page, put, service} = await windowTest(t, {'Projects/Apartment.md':'- [ ] Order a sink'}, narrow)
-  const frame = await open(page, 'Task overview')
+  const {page, put, service} = await windowTest(t, {...projectFixture(),'Projects/Apartment.md':'- [ ] Order a sink'}, narrow)
+  const frame = await open(page, 'Project groups')
   const target = frame.getByRole('button',{name:'Order a sink'}).nth(1)
   await target.focus()
   put('Elsewhere/Note.md','- [ ] Another task')
@@ -126,7 +128,7 @@ test('icon buttons and a referenced image work in a custom card', async t => {
     'Gallery.view.md':serializeCustom(gallery),
     '.space/views/gallery/index.html':'<main></main>',
     '.space/views/gallery/styles.css':'',
-    '.space/views/gallery/api.md':serializeMetadata(gallery),
+    '.space/views/gallery/view.md':serializeMetadata(gallery),
     '.space/views/gallery/view.js':`
       const {ui} = Space
       ui.imagePreview(Space.settings.source, 'one.gif', 'A photo').then(img => {
@@ -155,7 +157,7 @@ test('a still-visible listener cannot use a later publication of the same name',
     'Changes.view.md':serializeCustom(changes),
     '.space/views/changes/index.html':'<main></main><output></output>',
     '.space/views/changes/styles.css':'',
-    '.space/views/changes/api.md':serializeMetadata(changes),
+    '.space/views/changes/view.md':serializeMetadata(changes),
     '.space/views/changes/view.js':`
       const {ui} = Space
       const status = document.querySelector('output')

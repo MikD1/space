@@ -11,7 +11,7 @@ const servicePath = /^\.space(?:$|\/(?:pending|chats|assignments|(?:tabs|setting
 const isNote = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
 const stem = (path: string) => basename(path).replace(/\.md$/i, '')
 export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')
-export const viewMetadata = (path: string) => /^\.space\/views\/[^/]+\/api\.md$/.test(path)
+export const viewMetadata = (path: string) => /^\.space\/views\/[^/]+\/view\.md$/.test(path)
 
 export function allowed(path: string) {
   return path.isWellFormed() && path.split('/').every(part =>

@@ -5,8 +5,6 @@ Open **Search Space** (`Ctrl+K` or `Cmd+K`) and select **Views**. Leave the sear
 | View | What to try |
 | --- | --- |
 | [Tasks](tasks.md) | See today's open tasks or choose a folder, due date, status and grouping. |
-| [Task overview](tasks.md#custom-task-overview) | See the same tasks by period and by project. Completing either occurrence changes one checkbox. |
-| Bookshelf | Add `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` to `Books/Reading List.md`, or choose another note under **Source**. Filter to **Unread**. **Mark as read** checks the box in the note. |
 | [Knowledge Graph](#knowledge-graph) | Explore connections and open the passages that link to a note. |
 
 ## Knowledge Graph
@@ -25,13 +23,13 @@ The graph follows [internal note links](notes.md#internal-note-links). Edits, mo
 
 ## Create a view
 
-Ask [Codex](codex.md) to create a view, for example “Create a packing list grouped by person in Travel.” Space adds it to **Views** and creates its first file in **Travel** together. You can also choose **New view** in **Views** to [write your own](../../sdk/README.md#write-a-view).
+Ask [Codex](codex.md) to create a view, for example “Create a packing list grouped by person in Travel.” To adapt Tasks or Knowledge Graph, ask Codex to read the original and create a custom view with your changes. Space adds the new view to **Views** and creates its first file in **Travel** together. You can also choose **New view** in **Views** to [write your own](../../sdk/README.md#write-a-view).
 
 ## Saving a view
 
-Changing a filter affects the current tab. To keep those settings in **Files**, choose **Save view** on the right of the navigation row. Select a folder and enter an unused name. Each save creates a new `*.view.md` file.
+Changing a filter affects the current tab. To keep those settings in **Files**, choose **Save view** on the right of the navigation row. Select a folder and enter an unused name. Each save creates a new `*.view.md` settings file and opens it in the same tab. **Back** returns to the previous view. Rename the file to change the variant’s name.
 
-For example, save **Bookshelf** as **All Books**. Switch to **Unread** and save again as **Want to Read**. Open either file to use its filters. **Views** still lists one **Bookshelf** with its original settings. All three show the latest reading list.
+For example, turn on folder colors in **Knowledge Graph** and save **Travel**. Turn on arrows and save **Routes**. Both files open the current graph with their own settings. **Views** still lists one **Knowledge Graph** with its original settings. Both files pick up graph improvements when you update Space.
 
 In a saved task list, **Restore saved filters** discards your changes to the filters. **Return to built-in Tasks** opens the default list.
 
@@ -43,8 +41,8 @@ Even after deleting the last file and restarting Space, you can reopen the view 
 
 ## What runs when you open a view
 
-Listing views runs no custom code. Opening or restoring a custom view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Only you can approve a deletion.
+Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Only you can approve a deletion.
 
-Updating shared code or undoing an update affects every file that uses it. Moving a note or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
+Updating shared custom code or undoing an update affects every file that uses it. Moving a note or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 
 [Space overview](README.md) · [View authoring and review skills](skills.md)

@@ -1,7 +1,7 @@
 import './fonts.ts'
 import { createUI } from '../sdk/ui.ts'
 import css from '../sdk/theme.css?raw'
-import type { ViewState } from '../shared/bridge.ts'
+import type { ViewContext, ViewState } from '../shared/bridge.ts'
 import type { Source } from '../shared/views.ts'
 
 // Bundled as an IIFE. Only the public API is installed on the global object.
@@ -16,12 +16,13 @@ const phase = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Event
 const timestamp = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Event.prototype,'timeStamp')!.get!)
 const data = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data')!.get!)
 const cancel = Function.prototype.call.bind(Event.prototype.preventDefault)
+const keyName = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'key')!.get!)
 const repeat = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'repeat')!.get!)
 const keyModifier = Function.prototype.call.bind(KeyboardEvent.prototype.getModifierState)
 const pointerModifier = Function.prototype.call.bind(MouseEvent.prototype.getModifierState)
 const listeners = new Set<() => void>()
 const pending = new Map<number,{resolve:(value:unknown)=>void, reject:(error:Error)=>void}>()
-let state: ViewState, serial = 0, publication = 0, closed = false
+let state: ViewState, context: ViewContext, serial = 0, publication = 0, closed = false
 let input: Event | undefined, inputVersion = 0, keyboard = false, consumedKey = false, consumedAt = -1
 let openInTab = false
 
@@ -37,7 +38,20 @@ for (const type of ['click','keydown','drop']) {
   window.addEventListener(type, event => {
     if (!event.isTrusted) return
     keyboard = type === 'keydown'
-    if (keyboard) consumedKey = repeat(event)
+    if (keyboard) {
+      consumedKey = repeat(event)
+      // The window cannot receive keyboard events from inside an isolated frame.
+      const key = keyName(event)
+      const search = (key === 'k' || key === 'K') && (keyModifier(event,'Control') || keyModifier(event,'Meta'))
+      const navigate = (key === 'ArrowLeft' || key === 'ArrowRight') && keyModifier(event,'Alt')
+      if (search || navigate) {
+        input = undefined
+        cancel(event)
+        if (!consumedKey) send({type:'shortcut',name:search ? 'search' : key === 'ArrowLeft' ? 'back' : 'forward'})
+        consumedKey = true
+        return
+      }
+    }
     if (type === 'drop') consumedKey = false
     inputVersion = publication
     const modifier = keyboard ? keyModifier : pointerModifier
@@ -112,6 +126,11 @@ function start(source: Source, initial: ViewState, scroll: number) {
   const theme = Object.fromEntries(tokens.map(key => [key,root.getPropertyValue('--' + key).trim()]))
   const api = {
     version:1, theme,
+    get name() { return context.name },
+    get viewName() { return context.viewName },
+    get builtIn() { return context.builtIn },
+    get saved() { return context.saved },
+    get opened() { return context.opened },
     get settings() { return state.settings },
     get selection() { return state.selection },
     get filters() { return state.filters },
@@ -159,9 +178,12 @@ channel.port1.onmessage = event => {
   later(() => {
     if (closed) return
     switch (message.type) {
-      case 'start': return start(message.source,message.state,message.scroll)
+      case 'start':
+        context = message.context
+        return start(message.source,message.state,message.scroll)
       case 'close': return close()
       case 'refresh':
+        context = message.context
         for (const callback of listeners) callback()
         return
       case 'response': {

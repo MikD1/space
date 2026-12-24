@@ -1,47 +1,44 @@
 # Space view API 1
 
-In **Search Space**, select **Views** to run **Task overview**, **Bookshelf** or **Knowledge Graph**. All three work offline with the Space service running. Opening an example leaves the workspace unchanged. **Save view** writes the shared implementation and the first settings file together. Save again under a new name to keep a different set of filters.
+In **Search Space**, open **Views**. Space ships two implementations. Both use the same isolated frame, API and file format as views you create. They work offline with the local service running.
 
-| Example | Try it with your own notes |
+| View | Try it with your own notes |
 | --- | --- |
-| [Task overview](examples/overview/view.js) | Put `- [ ] Choose a faucet 📅 2026-12-21` in `Projects/Apartment.md` or change **Source**. Each page groups up to 100 open tasks by due period and then by note. The week ends on Sunday in the browser's local calendar. Complete either occurrence and undo once. |
-| [Bookshelf](examples/bookshelf/view.js) | In `Books/Reading List.md`, put `- [ ] The Left Hand of Darkness — Ursula K. Le Guin` on a line. Each checkbox represents a book. Checked means read. Choose another note in **Source**, select a cover, filter to **Unread** or use **Open source**. The shelf sorts all matching books before paging. |
-| [Knowledge Graph](examples/graph/view.js) | In `Trip.md` write `Visit [[Places/Kyoto]]` and create `Places/Kyoto.md`. Choose Kyoto on the map, open **Links** and follow the passage back to the trip. |
+| [Tasks](examples/tasks/view.js) | Put `- [ ] Choose a faucet` in `Projects/Apartment.md`. Choose **Any date**, set **Source** to Projects and save **Renovation**. Change a due date and undo it. |
+| [Knowledge Graph](examples/graph/view.js) | Write `Visit [[Places/Kyoto]]` in `Trip.md` and create `Places/Kyoto.md`. Choose Kyoto, open **Links** and follow a passage back to the trip. |
 
-Change `const sortOptions = ['Title']` in a saved bookshelf's shared `view.js` to `const sortOptions = ['Title', 'Author']`. Both variants gain the option. Select it in one tab. Reverting the code returns an unavailable order to **Title** and preserves each tab's filter.
+Opening a view leaves your files unchanged. **Save view** creates a settings file. Updates to Space apply to every saved variant of a built-in view. For an independent implementation, read either example and create a new view with your own ID.
 
 When a subscription refreshes a list, restore keyboard focus only if the same control and source item still exist. Identify a row by source path, revision and checkbox offset. Include the group if the row appears twice. A list position alone can refer to a different action after sorting.
 
 ## Write a view
 
-In **Views**, choose **New view** and enter a name, folder, implementation ID, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit for the ID. Avoid `tasks`, `history` and the bundled IDs `bookshelf`, `overview` and `graph`. Creating a view writes its first settings file and four shared files under `.space/views/<id>/`.
+In **Views**, choose **New view**. Enter a name, folder, ID, icon, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks`, `graph` and `history`. Creation writes the first variant and four files under `.space/views/<id>/` together.
 
-- `api.md` declares the version with a line `- API: 1` and stores the original name and settings for **Views**.
+- `view.md` holds the catalog name, API version, icon and defaults. The directory name gives the stable ID.
 - `index.html` contains the body fragment.
 - `styles.css` extends the [theme](theme.css).
-- `view.js` runs as a classic browser script after the fragment is in place. No imports, build server or network access are needed.
+- `view.js` runs as a classic browser script after the fragment is in place.
 
-Each tab has its own `window.Space`. Scripts run in an isolated frame. Use the bridge below for reads and actions. Use DOM text nodes for workspace text. Keep credentials, confirmations and application controls outside the frame.
+Each tab has its own `window.Space`. Use the bridge for reads and actions and DOM text nodes for workspace text. Keep credentials, confirmations and application controls outside the frame.
 
-Opening a view from **Views** uses its original settings. **Save view** creates a variant using the settings published by the current tab. Both files use Markdown. For example, an implementation in `.space/views/library/` can use this `api.md`.
+The catalog and tabs recognize `panels-top-left`, `square-check-big`, `network`, `book-open`, `calendar`, `layout-grid`, `map`, `chart-column` and `star`. An unknown icon uses the default.
+
+For example, use the following `.space/views/library/view.md` to open a reading list from **Views**.
 
 ```markdown
 # Library
 
-- View: library
-- Source: Books/Reading List.md
-- Settings: {"filter":"All","sort":"Title"}
 - API: 1
+- Icon: book-open
+- Settings: {"source":"Books/Reading List.md","filter":"All","sort":"Title"}
 ```
 
-A variant uses its own name and settings and points to the same implementation. Paths use forward slashes relative to the workspace root, including the extension. Keep note and folder references in `settings.source`, `settings.folder` or `settings.sources` (an array of paths) so Space can repair them on a move.
+A variant such as `Want to Read.view.md` takes its name from the filename and uses its own settings. Space can repair root-relative paths in `settings.source`, `settings.folder` and the `settings.sources` array when you move a note or folder. Keep the extension and use forward slashes.
 
 ```markdown
-# Want to Read
-
 - View: library
-- Source: Books/Reading List.md
-- Settings: {"filter":"Unread","sort":"Title"}
+- Settings: {"source":"Books/Reading List.md","filter":"Unread","sort":"Title"}
 ```
 
 ## Bridge
@@ -50,6 +47,9 @@ A variant uses its own name and settings and points to the same implementation. 
 | --- | --- |
 | `Space.version` | Numeric API version, currently 1. |
 | `Space.theme` | Local CSS tokens as strings. For example, use `Space.theme.ink` on canvas or `var(--ink)` in CSS. Other keys are `subtle`, `dim`, `line`, `hover`, `blue`, `wash`, `paper`, `focus`, `space` and `font`. |
+| `Space.name`, `Space.viewName` | Current tab name and original catalog name. |
+| `Space.saved`, `Space.builtIn` | Whether a file backs this tab and whether Space supplies the code. |
+| `Space.opened` | Last source opened from this view, with `path` and optional `selection`, or null. Use it to restore focus on return. |
 | `Space.settings` | This tab's current settings object. **Save view** uses these values. |
 | `Space.selection`, `Space.filters` | Current JSON values for the active selection and filters. Both may start as `null`. Include useful references such as the note path and range. |
 | `await Space.query(name, args)` | Read current data. See the table below. |
@@ -98,6 +98,9 @@ Each action is `{name, description, action, args}`. Give each operation a unique
 | Action | Exact arguments |
 | --- | --- |
 | `open` | `{path, base?, selection?: [from, to]}` with UTF-16 offsets into the note. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
+| `restoreSettings` | `{}` restores the current file’s settings or the catalog defaults. |
+| `openDefault` | `{}` opens this view from the catalog with its defaults. |
+| `retryIndex` | `{}` retries indexing skipped files. |
 | `task` | `{path, base, box, edit}`. Choose one of `{done: true}`, `{done: false}`, `{due: '2026-12-21'}`, `{due: null}` or `{postpone: true}`. Postpone adds one day to an open, dated task. |
 | `save` | `{path, base, text}`. Use `base: 'absent'` to create a note. |
 | `move` | `{path, base, to}`. |
@@ -131,12 +134,12 @@ open.onclick = event => Space.invoke(event, 'source').catch(report)
 | Helper | Use |
 | --- | --- |
 | `button(label, click)`, `checkbox(label, checked, click)` | Native controls with a click listener that receives the original event. |
-| `icon(name)`, `iconButton(name, label, click)` | Inline SVG. The button uses the label for both its accessible name and tooltip. Icons include `book`, `calendar`, `check`, `close`, `filter`, `note` and `postpone`. |
+| `icon(name)`, `iconButton(name, label, click)` | Inline SVG. The button uses the label for both its accessible name and tooltip. Icons include `book`, `calendar`, `check`, `chevron`, `close`, `filter`, `folder`, `layers`, `note`, `postpone` and `restore`. |
 | `menu(label, options, value, change)`, `filter(label, options, value, change)` | A native select or a select with a visible label. Options are strings or `{value, label}`. The callback receives the new string value. |
 | `heading(text)`, `list(items)`, `card(...children)`, `empty(text)` | Section heading, list of nodes or strings, article, or empty status. |
 | `await imagePreview(note, path, alt)` | An image element for a referenced attachment. |
 | `day(offset = 0)` | Browser-local calendar date as `YYYY-MM-DD`. |
 
-Create `const actions = Space.ui.controls(showError)` for each render. Use `actions.taskRow(id, item)` with a task query item and a short unique ID. Reuse an ID only for the same operation, such as a task repeated in two groups. Use `actions.noteLink(name, path, label, selection?)` to navigate to a note. For custom controls, `actions.bind(declaration)` returns a listener for the named operation. Finish with `await actions.publish({settings, filters, selection})` before showing the controls. This includes all registered actions and routes invocation errors to `showError`. A new action list invalidates controls from an older render. Publishing only filters or selection keeps the existing actions.
+Create `const actions = Space.ui.controls(showError)` for each render. Use `actions.taskRow(id, item, options?)` with a task query item and a short unique ID. Reuse an ID only for the same operation, such as a task repeated in two groups. The row options include `context` for the source label, `compact` for the date control and `shortcuts` for Today and Tomorrow. Use `actions.noteLink(name, path, label, selection?, base?)` to navigate to a note. For custom controls, `actions.bind(declaration)` returns a listener for the named operation. Finish with `await actions.publish({settings, filters, selection})` before showing the controls. This includes all registered actions and routes invocation errors to `showError`. A new action list invalidates controls from an older render. Publishing only filters or selection keeps the existing actions.
 
 See the [authoring skill](skills/space-view-author/SKILL.md) and [review skill](skills/space-view-review/SKILL.md) for the corresponding Codex workflow.

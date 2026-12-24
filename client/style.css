@@ -121,7 +121,7 @@ main { flex: 1; position: relative; min-width: min(320px,100%) }
 .toast .action { padding: 0 4px; color: #c3d3ff; font-weight: 580 }
 .toast .square { width: 24px; color: #c6ccdd }
 .toast button:hover:enabled { background: #ffffff19; color: white }
-main:has(.toast) :is(.task-list > .note,article.note) { padding-bottom: 90px }
+main:has(.toast) article.note { padding-bottom: 90px }
 
 dialog {
   width: min(540px,94vw); max-height: 80dvh;

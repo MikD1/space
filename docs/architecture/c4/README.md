@@ -47,8 +47,8 @@ graph TB
   PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
-  Space.Web -. "`loads code and
-invalidates subscriptions`" .-> Space.Frame
+  Space.Web -. "`opens built-in and custom views
+and revokes their channels`" .-> Space.Frame
   Space.Web -. "`requests actions and
 receives updates`" .-> Space.Api
   Space.Frame -. "`queries data and requests
@@ -150,8 +150,8 @@ graph TB
     LocalVm.Git@{ shape: disk, label: "Repository" }
     LocalVm.Files@{ shape: disk, label: "Workspace" }
   end
-  LocalHost.Web -. "`loads code and
-invalidates subscriptions`" .-> LocalHost.Frame
+  LocalHost.Web -. "`opens built-in and custom views
+and revokes their channels`" .-> LocalHost.Frame
   LocalHost.Frame -. "`queries data and requests
 a named operation`" .-> LocalHost.Web
   LocalVm.Api -. "`controls temporary

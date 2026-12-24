@@ -8,7 +8,7 @@ import { transcriptPath } from './citations.ts'
 import { installInstructions } from './guidance.ts'
 import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
-import { views, resolveView, readView, saveView, saveCustom, updateSource, loadSource, example, attachment, sources } from './views.ts'
+import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { allowed, checkName, checkPath, iconEdit, icons, planMove, planSave,
   references, removeIcons, settings, viewMetadata, within } from './files.ts'
@@ -31,13 +31,15 @@ function historicalPath(path: string) {
 export class Workspace {
   store: Store
   history: History
+  private views: ViewCatalog
   notify: () => void = () => {}
   indexUpdate: (paths:string[]) => void = () => {}
   private pending = new Map<string, Pending>()
 
-  constructor(root: string | Store) {
+  constructor(root: string | Store, viewDirectory?:string) {
     this.store = typeof root === 'string' ? new Store(root) : root
     this.history = new History(this.store)
+    this.views = new ViewCatalog(this.store,viewDirectory)
   }
 
   revoke(assignment:string, attempt:string) {
@@ -82,11 +84,11 @@ export class Workspace {
       }
       case 'sources': return sources(this.store)
       case 'attachment': return attachment(this.store,args.path,args.note)
-      case 'views': return views(this.store)
-      case 'resolveView': return resolveView(this.store,args.implementation,this.history.moveEvents())
-      case 'example': return example(args.implementation)
-      case 'loadSource': return loadSource(this.store,args.implementation)
-      case 'readView': return readView(this.store,args.path)
+      case 'views': return this.views.list()
+      case 'resolveView': return this.views.resolve(args.implementation,this.history.moveEvents())
+      case 'example': return this.views.example(args.implementation)
+      case 'loadSource': return this.views.loadSource(args.implementation)
+      case 'readView': return this.views.read(args.path)
       case 'search':
       case 'links':
       case 'tasks':
@@ -160,22 +162,22 @@ export class Workspace {
       let plan: Plan
       switch (action) {
         case 'patch':
-          plan = planPatch(this.store,args.base,args.patch)
+          plan = planPatch(this.store,this.views,args.base,args.patch)
           break
         case 'installInstructions':
           plan = installInstructions(this.store)
           break
         case 'saveCustom':
-          plan = saveCustom(this.store,args,this.history.moveEvents())
+          plan = this.views.saveCustom(args)
           break
         case 'updateSource':
-          plan = updateSource(this.store,args.implementation,args.base,args.source)
+          plan = this.views.updateSource(args.implementation,args.base,args.source)
           break
         case 'task':
           plan = taskPlan(this.store,args)
           break
         case 'saveView':
-          plan = saveView(this.store,args.path,args.filters)
+          plan = this.views.saveView(args)
           break
         case 'save':
           plan = planSave(this.store,args.path,args.base,args.text)

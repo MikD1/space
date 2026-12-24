@@ -6,7 +6,7 @@ model {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6'
     }
-    frame = webapp 'View runtime' 'Runs workspace code in an opaque sandbox with a local SDK' {
+    frame = webapp 'View runtime' 'Runs built-in and workspace views through the same isolated SDK' {
       technology 'HTML, CSS, JavaScript'
     }
     api = container 'VM service' 'Serves one folder and reconciles each window' {
@@ -23,7 +23,7 @@ model {
       actions = component 'Workspace actions' 'Lists views, validates requests and confirms destructive actions' {
         technology 'TypeScript, Zod'
       }
-      documents = component 'Document operations' 'Resolves view definitions, plans linked moves and checks Markdown source ranges' {
+      documents = component 'Document operations' 'Reads installed and workspace view definitions, plans linked moves and validates edits' {
         technology 'TypeScript, mdast'
       }
       history = component 'History' 'Derives the timeline and selective reversals from commits' {
@@ -48,7 +48,7 @@ model {
     git = database 'Repository' 'File versions, change records and completed assignments' {
       technology 'Git'
     }
-    web -> frame 'loads code and invalidates subscriptions' { technology 'MessageChannel' }
+    web -> frame 'opens built-in and custom views and revokes their channels' { technology 'MessageChannel' }
     frame -> web 'queries data and requests a named operation' { technology 'MessageChannel' }
     web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
     http -> queries 'queries text, messages, tasks and note links'

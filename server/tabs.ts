@@ -8,7 +8,7 @@ import { allowed } from './files.ts'
 const saved = tabs.extend({ lastMove: z.string().nullable() })
 const valid = (target: string) => target.startsWith('view:')
   ? implementation.safeParse(target.slice(5)).success
-  : ['history','tasks'].includes(target) || allowed(target) && /\.md$/i.test(target)
+  : target === 'history' || allowed(target) && /\.md$/i.test(target)
 
 // Persist the move cursor alongside the paths. If the process stops between
 // publishing a Git move and updating local tabs, the next read closes the gap.

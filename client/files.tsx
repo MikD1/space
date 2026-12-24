@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, SquareCheckBig,
+  Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, PanelsTopLeft,
   PanelLeft, Plus, FileImage, Eye, EyeOff, LayoutGrid, Pencil, Trash2, X, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
@@ -25,7 +25,7 @@ function folderIcon(app: SpaceWindow, path: string) {
 
 function fileIcon(path: string) {
   if (notePath(path)) return FileText
-  if (viewPath(path)) return SquareCheckBig
+  if (viewPath(path)) return PanelsTopLeft
   return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
 }
 
@@ -204,7 +204,7 @@ function Actions({app, menu, entries, close, move}: {
         <button aria-pressed={!selected} onClick={() => icon('')}><FolderClosed/>Use default{!selected && <Check/>}</button>
       </div>
     </> : <>
-      {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><SquareCheckBig/>Open</button>}
+      {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><PanelsTopLeft/>Open</button>}
       {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
       {dir && <button onClick={() => { close(); start(app, 'folder', path) }}><FolderPlus/>New folder</button>}
       {path !== '.space' && <>

@@ -2,8 +2,7 @@ import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
-import { defaults, type Filters } from '../shared/tasks.ts'
-import { viewPath, type SavedView, type CustomView } from '../shared/views.ts'
+import { viewPath, type CustomView } from '../shared/views.ts'
 import { ordinaryNote, type ViewState } from '../shared/bridge.ts'
 import type { TaskEdit } from '../shared/markdown.ts'
 import { pendingHeading } from './editor.tsx'
@@ -14,14 +13,13 @@ export const notePath = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i
 export { viewPath }
 const viewPrefix = ':view:'
 export const catalogID = (path:string) => path.startsWith(viewPrefix) ? path.slice(viewPrefix.length) : undefined
-export const viewTarget = (id:string) => id === 'tasks' ? ':tasks' : viewPrefix + id
+export const viewTarget = (id:string) => viewPrefix + id
 export function pageTitle(page:Page) {
   const id = catalogID(page.path)
   return id ? page.custom?.name ?? id : title(page.path)
 }
-export const tasksPath = (path: string) => path === ':tasks' || viewPath(path)
 export const title = (path: string) => path === ':history' ? 'Change history' :
-  path === ':tasks' ? 'Tasks' : path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
+  path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
 export const regular = (entry: Entry) => entry.path.split('/')[0] !== '.space'
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name
@@ -31,8 +29,7 @@ export type Draft = Note & {
 }
 export type Page = {
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
-  settings?: Record<string, unknown> & {filters?: Filters}
-  savedView?: SavedView
+  settings?: Record<string, unknown>
   custom?: CustomView
   live?: ViewState
   instance?: string
@@ -41,8 +38,7 @@ export type Page = {
   viewRevision?: string
   viewError?: string
   reveal?: 'search' | 'passage'
-  focusTask?: string
-  taskPages?: number
+  opened?: {path:string, selection?:[number,number]}
 }
 export type Tab = {id: string, stack: Page[], index: number}
 const location = (path: string, edit = false, selection?: [number, number]): Page =>
@@ -53,7 +49,7 @@ const changed = (draft: Draft) => draft.text !== draft.saved
 const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
 type Panel = 'files' | 'chat'
 type Destination = Extract<Command,{action:'open'}>['args'] & {
-  edit?: boolean, searchMatch?: boolean, filters?: Filters
+  edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings']
 }
 type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean) => void}
 
@@ -120,10 +116,11 @@ export class SpaceWindow {
     this.link.publish({
       custom,
       tabs: this.tabs.map(t => {
-        const {path, edit, selection, settings, custom, live} = current(t)
+        const page = current(t)
+        const {path, edit, selection, settings, custom, live} = page
         let view:object | undefined
         if (custom) {
-          const label = {name:custom.name,implementation:custom.implementation}
+          const label = {name:pageTitle(page),implementation:custom.implementation}
           const detail = {...label,settings:live?.settings ?? custom.settings,filters:live?.filters,selection:live?.selection}
           const bytes = encoder.encode(JSON.stringify(detail)).length
           view = bytes > budget ? {...label,truncated:true} : detail
@@ -164,25 +161,28 @@ export class SpaceWindow {
     this.changed()
   }
 
-  setFilters(filters: Filters) {
+  // Recreate the frame to revoke actions still bound to the old settings.
+  private setViewSettings(settings: CustomView['settings']) {
     const page = this.page
-    if (!page || page.custom || !tasksPath(page.path)) throw Error('Open Tasks first.')
-    page.settings = {...page.settings, filters: {...filters}}
+    if (!page?.custom || page.viewError) throw Error('Open a view first.')
+    page.instance = undefined
+    page.live = {settings,filters:null,selection:null,actions:[]}
+    page.opened = undefined
     page.scroll = 0
-    page.focusTask = undefined
-    page.taskPages = 1
+    page.id = crypto.randomUUID()
     this.changed()
   }
 
-  async resetFilters(guard?:()=>void) {
+  async resetViewSettings(guard?:()=>void) {
     const page = this.page
-    if (!page || page.custom || !viewPath(page.path)) throw Error('Open a saved view first.')
-    const current = {...page}
-    await this.loadView(current)
+    if (!page?.custom) throw Error('Open a view first.')
+    const saved = {...page}
+    await this.load(saved)
     guard?.()
-    if (current.viewError || !current.savedView) throw Error(current.viewError ?? 'Task view changed.')
-    Object.assign(page,current)
-    this.setFilters(current.savedView.filters)
+    if (saved.viewError || !saved.custom || saved.path !== page.path || saved.custom.implementation !== page.custom.implementation)
+      throw Error(saved.viewError ?? 'The view has changed.')
+    Object.assign(page,saved)
+    this.setViewSettings(saved.custom.settings)
   }
 
   private async command(command: Command, guard:()=>void) {
@@ -210,11 +210,9 @@ export class SpaceWindow {
         return
       case 'open': return this.navigate(args,guard)
       case 'search': return this.showSearch(args.query,args.group)
-      case 'view': return this.navigate({path:viewTarget(args.implementation),newTab:args.newTab},guard)
-      case 'tasks': return this.navigate({path:':tasks',...args},guard)
-      case 'filters': return this.setFilters(args.filters)
-      case 'resetFilters': return this.resetFilters(guard)
-      case 'builtInTasks': return this.navigate({path:':tasks'},guard)
+      case 'view': return this.navigate({path:viewTarget(args.implementation),newTab:args.newTab,settings:args.settings},guard)
+      case 'viewSettings': return this.setViewSettings(args.settings)
+      case 'resetViewSettings': return this.resetViewSettings(guard)
       case 'chat': case 'files': return this.panel(action, args.show)
       case 'space': this.space = args.show; this.changed(); return
       case 'setWidth': return this.resize(args.panel, args.width)
@@ -274,9 +272,7 @@ export class SpaceWindow {
     for (const t of this.tabs) for (const page of t.stack) {
       const id = catalogID(page.path)
       if (id) {
-        const root = '.space/views/' + id
-        const rev = files.get(root+'/api.md')?.rev ?? files.get(root)?.rev
-        if (page.catalogRevision !== rev) await this.resolveView(page,id)
+        if (page.catalogRevision !== this.definitionRevision(id)) await this.resolveView(page,id)
         continue
       }
       if (!viewPath(page.path)) continue
@@ -284,21 +280,16 @@ export class SpaceWindow {
       if (!entry) {
         // Keep the running instance and its settings but restore the catalog
         // entry, with its own defaults, on the next launch.
-        page.path = viewTarget(page.custom?.implementation ?? 'tasks')
-        page.savedView = undefined
-        page.viewError = undefined
         if (page.custom) {
+          page.path = viewTarget(page.custom.implementation)
           // A background tab restored from disk may not have mounted a frame yet.
           page.live ??= {settings:page.custom.settings,filters:null,selection:null,actions:[]}
           await this.resolveView(page,page.custom.implementation)
         }
-      } else if (entry.rev !== page.viewRevision) {
+      } else if (entry.rev !== page.viewRevision ||
+          page.custom && page.catalogRevision !== this.definitionRevision(page.custom.implementation)) {
         const previous = page.custom
-        const saved = page.savedView
-        const filters = page.settings?.filters
         await this.loadView(page)
-        if (saved && page.savedView && JSON.stringify(filters) !== JSON.stringify(saved.filters))
-          page.settings = {filters}
         if (page.custom && previous && page.live && previous.implementation === page.custom.implementation) {
           page.live.settings = {...page.custom.settings, ...Object.fromEntries(
             Object.entries(page.live.settings).filter(([k,v]) => JSON.stringify(previous.settings[k]) !== JSON.stringify(v))
@@ -358,8 +349,7 @@ export class SpaceWindow {
           if (Array.isArray(options.sources)) options.sources = options.sources.map(remap)
         }
       }
-      if (page.settings?.filters) page.settings.filters.folder = moved(page.settings.filters.folder)
-      if (page.savedView) page.savedView.filters.folder = moved(page.savedView.filters.folder)
+      if (page.opened) page.opened.path = moved(page.opened.path)
     }
     this.expanded = new Set([...this.expanded].map(moved))
     if (this.folder) this.folder = moved(this.folder)
@@ -401,25 +391,26 @@ export class SpaceWindow {
     return this.storage
   }
 
+  private definitionRevision(implementation:string) {
+    const root = '.space/views/' + implementation
+    return this.data.tree.find(f => f.path === root+'/view.md')?.rev ??
+      this.data.tree.find(f => f.path === root)?.rev
+  }
+
   private async loadView(page: Page) {
+    page.viewRevision = this.data.tree.find(e => e.path === page.path)?.rev
     try {
-      const view = await this.link.call<SavedView|CustomView>('readView', {path:page.path})
-      page.custom = 'settings' in view ? view : undefined
-      page.savedView = 'settings' in view ? undefined : view
-      page.settings = page.savedView ? {filters: {...page.savedView.filters}} : {}
-      page.viewRevision = this.data.tree.find(e => e.path === page.path)?.rev
-      page.viewError = undefined
+      page.custom = await this.link.call<CustomView>('readView', {path:page.path})
+      page.catalogRevision = this.definitionRevision(page.custom.implementation)
+      page.viewError = page.custom.installationError
     } catch (e) {
       page.instance = undefined
-      page.viewRevision = this.data.tree.find(e => e.path === page.path)?.rev
       page.viewError = e instanceof Error ? e.message : String(e)
     }
   }
 
   private async resolveView(page:Page, implementation:string) {
-    const root = '.space/views/' + implementation
-    page.catalogRevision = this.data.tree.find(f => f.path === root+'/api.md')?.rev ??
-      this.data.tree.find(f => f.path === root)?.rev
+    page.catalogRevision = this.definitionRevision(implementation)
     try {
       const view = await this.link.call<CustomView>('resolveView',{implementation})
       if (catalogID(page.path) !== implementation) return
@@ -441,7 +432,6 @@ export class SpaceWindow {
     }
     if (id) return this.resolveView(page,id)
     if (viewPath(path)) return this.loadView(page)
-    if (path === ':tasks') { page.settings = {filters: {...defaults}}; return }
     if (path === ':history') return
     if (!notePath(path)) throw Error('Choose a Markdown note.')
     if (base !== undefined || !this.drafts.has(path)) {
@@ -464,26 +454,22 @@ export class SpaceWindow {
     return this.navigate({path,newTab,selection,edit,background,searchMatch})
   }
 
-  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,filters}: Destination,
+  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings}: Destination,
     guard?:()=>void) {
     if (!background) await this.save()
     const page = location(path, edit, selection)
     if (selection && (searchMatch || base !== undefined)) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)
     guard?.()
-    if (filters) page.settings = {filters}
+    if (settings) page.live = {settings,filters:null,selection:null,actions:[]}
     await this.place(page,newTab,background)
   }
 
   async saveVariant(page:Page, path:string) {
     if (page !== this.page || !page.custom) throw Error('View changed')
-    const {implementation,settings,source} = page.custom
-    const row = await this.mutate('saveCustom',{path,implementation,settings:page.live?.settings ?? settings,source})
-    if (!row) return
-    page.path = path
-    await this.loadView(page)
-    await this.persist()
-    this.changed()
+    const {implementation,settings} = page.custom
+    const row = await this.mutate('saveView',{path,implementation,settings:page.live?.settings ?? settings})
+    if (row) await this.open(path)
   }
 
   private async place(page:Page,newTab:boolean,background:boolean) {
@@ -553,7 +539,15 @@ export class SpaceWindow {
   }
 
   async mutate(action: string, args: object, op = crypto.randomUUID() as string, alive = () => true): Promise<Row | undefined> {
-    let result = await this.link.call<Result>(action, args, op)
+    let result: Result
+    try { result = await this.link.call<Result>(action, args, op) }
+    catch (e) {
+      if (action !== 'task' || !this.link.connected || !(e instanceof TypeError || e instanceof DOMException)) throw e
+      const snapshot = await this.link.call<Snapshot>('snapshot')
+      if (!alive() || !snapshot.history.some(row => row.op === op)) throw e
+      // Only recover an acknowledged edit, with its original operation ID.
+      result = await this.link.call<Result>(action, args, op)
+    }
     while ('token' in result) {
       if (!alive()) throw Error('View closed.')
       const preview = result
@@ -568,31 +562,18 @@ export class SpaceWindow {
     const row = result.change
     this.follow(row.id, row.moves)
     this.toast = row
+    if (action === 'task') {
+      const {edit} = args as {edit:TaskEdit}
+      this.toast = {...row, description: 'postpone' in edit ? 'Postponed by one day' :
+        'done' in edit ? (edit.done ? 'Task completed' : 'Task reopened') :
+        edit.due ? 'Due date updated' : 'Due date removed'}
+    }
     this.changed()
     return row
   }
 
   changeTask(path: string, base: string, box: number, edit: TaskEdit) {
-    const op = crypto.randomUUID()
-    const args = {path, base, box, edit}
-    this.run(async () => {
-      const apply = async () => {
-        const row = await this.mutate('task', args, op)
-        if (row && this.toast === row) {
-          this.toast = {...row, description: 'postpone' in edit ? 'Postponed by one day' :
-            'done' in edit ? (edit.done ? 'Task completed' : 'Task reopened') :
-            edit.due ? 'Due date updated' : 'Due date removed'}
-        }
-      }
-      try { await apply() }
-      catch (e) {
-        if (!this.link.connected || !(e instanceof TypeError || e instanceof DOMException)) throw e
-        const snapshot = await this.link.call<Snapshot>('snapshot')
-        if (!snapshot.history.some(row => row.op === op)) throw e
-        // A lost reply can only be retried under the original operation ID.
-        await apply()
-      }
-    })
+    this.run(async () => { await this.mutate('task', {path,base,box,edit}) })
   }
 
   edit(text: string) {

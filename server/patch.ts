@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer'
 import { checkPath, planSave } from './files.ts'
 import type { Store } from './store.ts'
-import { loadSource, updateSource, variants } from './views.ts'
+import { type ViewCatalog, variants } from './views.ts'
 
 function conflict(text:string):never {
   throw Error('Patch conflict. Read the current revision and check this fragment.\n'+text.slice(0,600))
@@ -48,7 +48,7 @@ export function applyHunks(text:string,lines:string[]) {
   return output.concat(source.slice(cursor)).join(eol)
 }
 
-export function planPatch(store:Store,base:string,patch:string) {
+export function planPatch(store:Store,views:ViewCatalog,base:string,patch:string) {
   const lines = patch.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n')
   if (lines.shift() !== '*** Begin Patch' || lines.pop() !== '*** End Patch') throw Error('Expected a Codex patch')
   const header = /^\*\*\* (Add|Delete|Update) File: (.+)$/.exec(lines.shift() ?? '')
@@ -56,6 +56,7 @@ export function planPatch(store:Store,base:string,patch:string) {
   const [,kind,path] = header
   checkPath(path)
   const code = /^\.space\/views\/([^/]+)\/(view\.js|styles\.css|index\.html)$/.exec(path)
+  if (code) views.requireCustom(code[1])
   if (!code && (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) || path.startsWith('.space/views/')))
     throw Error('Patch a Markdown note, instruction, skill or shared implementation file.')
   const live = store.read(path)
@@ -71,7 +72,7 @@ export function planPatch(store:Store,base:string,patch:string) {
   if (next === text) throw Error('The patch leaves the file unchanged.')
   if (!code) return planSave(store,path,base,next)
   const [,implementation,file] = code
-  const {html,css,js,api,rev} = loadSource(store,implementation)
+  const {html,css,js,api,rev} = views.loadSource(implementation)
   const part = file === 'view.js' ? 'js' : file === 'styles.css' ? 'css' : 'html'
-  return updateSource(store,implementation,rev,{html,css,js,api,[part]:next})
+  return views.updateSource(implementation,rev,{html,css,js,api,[part]:next})
 }

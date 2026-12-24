@@ -9,7 +9,6 @@ export const filters = z.strictObject({
   group: z.enum(['Note','Due date','Heading'])
 })
 export type Filters = z.infer<typeof filters>
-export const defaults: Filters = {folder:'',date:'Today',status:'Open',group:'Note'}
 
 export const taskEdit = z.union([
   z.strictObject({done:z.boolean()}),

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, Network, PanelsTopLeft, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History, SquareCheckBig,
+import { BookOpen, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History,
   MessageSquareText, PanelLeft, Plus, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import { viewTarget, type SpaceWindow } from './window.ts'
-import { fold, matchRange, type SearchHit, type SearchResult } from '../shared/search.ts'
+import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
-import { Coverage } from './tasks.tsx'
+import { viewIcon } from './view-icons.ts'
 import { pending } from './agent.ts'
 import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
@@ -15,7 +15,20 @@ type Choice = {
   title:string, meta?:string, icon:LucideIcon, hit?:SearchHit,
   group:'Commands'|'Chats'|'Notes'|'Views', run:(newTab:boolean) => Promise<void> | void
 }
-type View = {implementation:string,name:string}
+type View = {implementation:string,name:string,icon:string}
+
+function Coverage({app, coverage}: {app: SpaceWindow, coverage: Scope}) {
+  if (!coverage.partial) return null
+  return <div className="index-coverage" role="status">
+    {coverage.indexing && <span>Indexing… Results may be incomplete. {coverage.indexed} of {coverage.total}</span>}
+    {!!coverage.skipped.length && <details>
+      <summary>Incomplete results · {coverage.skipped.length} skipped</summary>
+      <ul>{coverage.skipped.map(path => <li key={path}>{path}</li>)}</ul>
+      <button className="action" disabled={app.busy || !app.link.connected}
+        onClick={() => app.run(async () => { await app.link.call('retryIndex') })}>Retry</button>
+    </details>}
+  </div>
+}
 
 function highlight(text:string, start:number, length:number) {
   if (start < 0 || !length) return text
@@ -116,12 +129,10 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   if (browsingViews && views) {
     const counts = new Map<string,number>()
     for (const {name} of views) counts.set(fold(name),(counts.get(fold(name)) ?? 0)+1)
-    for (const {name,implementation} of views) {
+    for (const {name,implementation,icon} of views) {
       if (!fold(name).includes(fold(term))) continue
-      const icon = implementation === 'graph' ? Network : implementation === 'bookshelf' ? BookOpen :
-        implementation === 'tasks' || implementation === 'overview' ? SquareCheckBig : PanelsTopLeft
       const meta = counts.get(fold(name))! > 1 ? implementation : undefined
-      choices.push({title:name,meta,icon,group:'Views',run:newTab => {
+      choices.push({title:name,meta,icon:viewIcon(icon),group:'Views',run:newTab => {
         close()
         app.run(() => app.open(viewTarget(implementation),newTab))
       }})

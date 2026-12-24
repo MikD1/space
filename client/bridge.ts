@@ -1,14 +1,16 @@
 import { validate } from '../shared/api.ts'
-import { ordinaryNote, viewOperation, viewState, type Binding, type ViewState } from '../shared/bridge.ts'
+import { ordinaryNote, viewOperation, viewState, type Binding, type ViewContext, type ViewState } from '../shared/bridge.ts'
 import type { Source } from '../shared/views.ts'
 
 type Host = {
   current: () => boolean
+  context: () => ViewContext
+  shortcut: (command:'search'|'back'|'forward') => void
   initialScroll?: number
   scroll?: (y:number) => void
   publish: (state: ViewState) => void
   query: (action: string, args: object) => Promise<unknown>
-  perform: (action: Binding['action'], args: ReturnType<typeof viewOperation>['args'],
+  perform: (operation: ReturnType<typeof viewOperation>,
     alive: () => boolean, newTab: boolean) => Promise<unknown>
   failed: (message: string) => void
 }
@@ -40,7 +42,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
   let closed = false, loaded = false, latest = 0, version = 0
   let channel: MessagePort | undefined
   const alive = () => !closed && frame.isConnected && host.current()
-  const timeout = setTimeout(() => fail('The custom view did not start.'),10000)
+  const timeout = setTimeout(() => fail('The view did not start.'),10000)
 
   function close() {
     if (closed) return
@@ -81,6 +83,8 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
     if (!alive()) return close()
     const {type,id,name,payload,publication,newTab,y} = event.data
     if (type === 'ready') return clearTimeout(timeout)
+    if (type === 'shortcut' && (name === 'search' || name === 'back' || name === 'forward'))
+      return host.shortcut(name)
     if (type === 'scroll' && Number.isFinite(y)) return host.scroll?.(Math.max(0,y))
     if (type === 'failed') return fail(String(payload).slice(0,512))
     if (type === 'close') return fail('The view disconnected.')
@@ -91,7 +95,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
       if (type === 'invoke') {
         const operation = bindings.get(name)
         if (publication !== version || !operation) throw Error('View action unavailable. Refresh the view.')
-        result = await host.perform(operation.action,operation.args,alive,operation.action === 'open' && newTab === true)
+        result = await host.perform(operation,alive,operation.action === 'open' && newTab === true)
       } else {
         if (typeof payload !== 'string' || oversized(payload)) throw Error('Invalid or oversized view request.')
         if (type === 'query') result = await query(host,name,JSON.parse(payload))
@@ -112,7 +116,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
     window.removeEventListener('message',connect)
     channel = event.ports[0]
     channel.onmessage = receive
-    channel.postMessage({type:'start',source,state,scroll:host.initialScroll})
+    channel.postMessage({type:'start',source,state,context:host.context(),scroll:host.initialScroll})
   }
   window.addEventListener('message',connect)
   frame.addEventListener('load',load)
@@ -120,6 +124,6 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
   frame.src = '/frame.html'
   return {
     close,
-    refresh() { if (alive()) channel?.postMessage({type:'refresh'}) }
+    refresh() { if (alive()) channel?.postMessage({type:'refresh',context:host.context()}) }
   }
 }

@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p1  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -22,6 +22,12 @@ Ship only Tasks and Knowledge Graph. Run both the same way as custom views. User
 - Support only the new view formats. Space is still in testing ahead of its first release.
 
 ## Outcome
+
+Tasks and Knowledge Graph now use the same SDK, catalog, tabs and settings files as custom views. **Save view** preserves a named set of settings. **New view** creates independent code. Space ships only the two built-ins. The [views guide](../docs/product/views.md) and [SDK guide](../sdk/README.md) describe both workflows.
+
+**Back** restores the previous tab settings after a save. Long task lists switch from loading more rows to paging to stay within the SDK limits. Space supports only the new view formats.
+
+All 214 tests, the build and the backlog check passed. The independent reviewer verified all four fixes. The local stand has a fresh sample workspace with two custom views and eight saved variants. No follow-up tasks remain.
 
 ---
 
@@ -99,4 +105,17 @@ Keep the existing Codex workflow. Read the source with `example` for `tasks` or 
 
 ## Plan
 
+- [x] Unify discovery, metadata, saved settings and operations for both origins.
+- [x] Move Tasks into the SDK, unify tab navigation and remove the two retired views.
+- [x] Exercise the two built-ins and custom views through the browser, agent API and release journeys.
+- [x] Update product guides, SDK guidance, architecture model and operations.
+- [x] Run project checks, review independently and resolve findings.
+- [x] Replace the designated local test workspace, refresh the stand and verify the sample data.
+
 ## Log
+
+- Keep implementation metadata and code in the installation for Tasks and Knowledge Graph. Reuse the settings serializer and isolated frame for every view. New variants use `saveView`. Only `saveCustom` creates code. The workspace can use the names of retired examples. Early test formats are unsupported.
+- Preserve the two former examples as private test fixtures to exercise editing the same task twice, custom selection and portability. They are outside the installation SDK.
+- Saving a variant adds a history entry so Back can recover unsaved filters. Large lists use Previous and Next when loading more would exceed the limits on published actions or state. This bounds the number of rows available for scrolling at once.
+- Fixed Unicode line separators in saved JSON, recovery instructions for a broken installation, date picker placement after a resize and the design description of file names. Independent review confirmed all four fixes. Validated and exported the LikeC4 model. Ran `bk check && npm test && npm run build` with deterministic agent substitutes. No authenticated model calls were made.
+- At the developer's request, replaced the local `space-notes` workspace and removed its previous files and Git history. Tested filters, navigation, task edits and undo on a disposable copy. Restarted `space-test.service` on port 4317 and checked the catalog, five initial tabs and reload in Chromium. The sample contains 17 notes, 40 connections, 19 tasks and eight variants of four views. Field atlas and Studio board live only in the sample workspace.

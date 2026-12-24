@@ -1,3 +1,4 @@
+import { readingFixture } from './view-fixtures.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
@@ -25,14 +26,14 @@ function controls(page:Page) {
   const button = (name:string) => page.getByRole('button',{name,exact:true})
   const tab = (name:string) => page.getByRole('tab',{name,exact:true})
   const file = (name:string) => page.getByRole('complementary',{name:'Files'}).getByRole('button',{name,exact:true})
-  const select = (name:string) => page.getByRole('combobox',{name,exact:true})
-  const shelf = page.frameLocator('iframe[title="Custom view"]')
+  const select = (name:string) => (name === 'Search Space' ? page : shelf).getByRole('combobox',{name,exact:true})
+  const shelf = page.frameLocator('iframe')
   const chat = page.getByRole('complementary',{name:'Chat'})
   return {button,tab,file,select,shelf,chat}
 }
 
 async function checkTabs(page:Page) {
-  await page.getByRole('heading',{name:'Tasks',exact:true}).waitFor()
+  await controls(page).select('Due date').waitFor()
   assert.deepEqual(await page.getByRole('tab').allTextContents(),['Plan','Tasks','Shelf'])
   assert.equal(await controls(page).tab('Tasks').getAttribute('aria-selected'),'true')
 }
@@ -55,11 +56,11 @@ async function saveViews(page:Page) {
   await select('Source').selectOption('Club')
   await select('Due date').selectOption('Any date')
   await select('Group by').selectOption('Heading')
-  await button('Send invitations').waitFor()
+  await shelf.getByRole('button',{name:'Send invitations',exact:true}).waitFor()
   await save('Events')
-  await button('Return to built-in Tasks').click()
+  await shelf.getByRole('button',{name:'Return to built-in Tasks'}).click()
   await tab('Tasks').waitFor()
-  await open('Bookshelf')
+  await open('Reading list')
   await shelf.getByText('2 books').waitFor()
   await shelf.getByLabel('Filter').selectOption('Unread')
   await shelf.getByText('1 book').waitFor()
@@ -81,6 +82,7 @@ function decision(root:string) {
 
 async function generate(t:TestContext) {
   const env = await releaseTest(t,{
+    ...readingFixture().files,
     [plan]:before,
     [list]:'# Reading List\n\n- [ ] Солярис — Станислав Лем\n- [x] Emma — Jane Austen\n',
     [image]:png,
@@ -191,19 +193,19 @@ test(output !== undefined ? 'Export a generated Space workspace for a separate p
   const pdf = readFileSync(join(root,'Venue.pdf'))
   assert.equal(read(plan),saved + later)
   const {targets,active} = JSON.parse(read(tabs))
-  assert.deepEqual(targets,[plan,'tasks','Shelf.view.md'])
+  assert.deepEqual(targets,[plan,'view:tasks','Shelf.view.md'])
   assert.equal(active,1)
   assert.equal(git(root,'ls-files',tabs),'')
   assert.equal(git(root,'status','--porcelain'),'')
   const head = git(root,'rev-parse','HEAD')
   const history = git(root,'rev-list','HEAD')
   const files = [plan,list,image,'Venue.pdf','Guide.md','Club/Calendar.md','Shelf.view.md','Events.view.md',
-    '.space/settings.json',transcript,...['api.md','index.html','styles.css','view.js'].map(name => '.space/views/bookshelf/'+name)]
+    '.space/settings.json',transcript,...['view.md','index.html','styles.css','view.js'].map(name => '.space/views/reading/'+name)]
   assert.deepEqual(JSON.parse(read('.space/settings.json')),{icons:{Club:'Heart'}})
   assert.deepEqual(git(root,'ls-files','.space').split('\n'),files.filter(path => path.startsWith('.space/')).sort())
   const original = files.map(path => readFileSync(join(root,path)))
   assert.match(read('Shelf.view.md'),/Books\/Reading List.md[\s\S]*Unread/)
-  assert.match(read('Events.view.md'),/Club\/[\s\S]*Any date[\s\S]*Heading/)
+  assert.match(read('Events.view.md'),/"folder":"Club"[\s\S]*Any date[\s\S]*Heading/)
 
   if (output !== undefined) {
     const files = transferFixture(root,join(output,'workspace'))
@@ -236,11 +238,11 @@ test(output !== undefined ? 'Export a generated Space workspace for a separate p
       assert.equal(await shelf.getByLabel('Filter').inputValue(),'Unread')
       assert.equal(await shelf.getByRole('button',{name:'Select Emma'}).count(),0)
       await file('Events').click()
-      await button('Send invitations').waitFor()
+      await shelf.getByRole('button',{name:'Send invitations',exact:true}).waitFor()
       assert.equal(await select('Source').inputValue(),'Club')
       assert.equal(await select('Due date').inputValue(),'Any date')
       assert.equal(await select('Group by').inputValue(),'Heading')
-      assert.equal(await button('Print maps').count(),0)
+      assert.equal(await shelf.getByRole('button',{name:'Print maps',exact:true}).count(),0)
       await (destination === copy ? tab('Plan') : file('Plan')).click()
       await restored.getByRole('link',{name:'Guide'}).click()
       const gate = restored.getByRole('img',{name:'Gate'})
@@ -293,11 +295,11 @@ test(output !== undefined ? 'Export a generated Space workspace for a separate p
   }
   await t.test('A copy missing the shelf implementation retains readable settings and notes',async () => {
     const incomplete = join(transfer,'Incomplete')
-    cpSync(join(transfer,'Original'),incomplete,{recursive:true,filter:path => !path.endsWith('.space/views/bookshelf')})
+    cpSync(join(transfer,'Original'),incomplete,{recursive:true,filter:path => !path.endsWith('.space/views/reading')})
     const page = await env.restart({connect:offline,run:offline},incomplete)
     await checkTabs(page)
     await controls(page).tab('Shelf').click()
-    await page.getByRole('alert').filter({hasText:'.space/views/bookshelf/'}).waitFor()
+    await page.getByRole('alert').filter({hasText:'.space/views/reading/'}).waitFor()
     await page.locator('pre').filter({hasText:'Unread'}).waitFor()
     await controls(page).button('Open '+list).click()
     await page.getByRole('article',{name:'Reading mode'}).getByText(/Солярис/).waitFor()

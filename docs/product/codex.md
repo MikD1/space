@@ -18,7 +18,7 @@ When your account supports it, ask “Generate a cover for my travel journal.”
 
 ## Context at send time
 
-- Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. Ask “Which of these books would suit a trip to Kyoto?” with the shelf filtered to unread books.
+- Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. Open Tasks, filter to a project and ask “Which of these tasks are due tomorrow?”
 - Select a passage in a note and open Chat or Search Space. Check the quotation and source, or choose **Remove quotation** before sending. In Chat, expand the note name above your sent message to reread the quotation.
 - Type `@` and choose a note by name, folder and preview. Mentions use a short name such as `@Apartment` or a path such as `@Projects/Kyoto` for duplicate names. [Links inside notes](notes.md#internal-note-links) use full workspace paths for wiki links.
 

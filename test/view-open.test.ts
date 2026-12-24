@@ -24,7 +24,7 @@ const actions = [
 ].map(item => ({...item,description:item.name,action:'open'}))
 const files = {
   [path]:text,'Places/Kyoto.md':'# Kyoto',
-  '.space/views/guard/api.md':serializeMetadata({name:'Guard',implementation:'guard',settings:{}}),
+  '.space/views/guard/view.md':serializeMetadata({name:'Guard',implementation:'guard',settings:{}}),
   '.space/views/guard/index.html':'<main></main><output></output>',
   '.space/views/guard/styles.css':'',
   '.space/views/guard/view.js':`
@@ -50,7 +50,7 @@ async function setup(t:test.TestContext,initial=text) {
   await button('Search Space').click()
   await button('Views').click()
   await page.getByRole('option',{name:'Guard',exact:true}).click()
-  const view = page.frameLocator('iframe[title="Custom view"]')
+  const view = page.frameLocator('iframe')
   const click = (name:string) => view.getByRole('button',{name,exact:true}).click()
   await view.getByText('Formatted').waitFor()
   return {page,button,service,put,id,view,click}

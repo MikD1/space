@@ -290,8 +290,8 @@ function PostponeIcon() {
   </svg>
 }
 
-export function DateControls({task, change, mode = 'note'}: {
-  mode?: 'note' | 'compact' | 'all', task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void
+function DateControls({task, change}: {
+  task: Pick<Task, 'due' | 'done'>, change: (edit: TaskEdit) => void
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement>()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -320,13 +320,12 @@ export function DateControls({task, change, mode = 'note'}: {
     close()
     change({due})
   }
-  const status = mode === 'compact' ? 'compact' : !due ? mode === 'note' ? 'empty-date' : '' :
-    due < today ? 'late' : due === today ? 'today' : ''
+  const status = !due ? 'empty-date' : due < today ? 'late' : due === today ? 'today' : ''
   return <div className="calendar">
     <button className={'calendar-day ' + status} aria-haspopup="dialog" aria-expanded={!!anchor}
       title={due ?? 'Set due date'} aria-label={due ? 'Change due date' : 'Set due date'}
       onClick={e => setAnchor(e.currentTarget)}>
-      <Calendar/>{mode !== 'compact' && <span>{due ? dateLabel(due, today) : mode === 'all' ? 'No due date' : 'Due date'}</span>}
+      <Calendar/><span>{due ? dateLabel(due, today) : 'Due date'}</span>
     </button>
     {!done && due && <button className="square postpone" title="Postpone one day" aria-label="Postpone one day"
       onClick={() => change({postpone: true})}><PostponeIcon/></button>}

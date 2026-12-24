@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { connectFrame } from './bridge.ts'
-import { type Page, type SpaceWindow, catalogID, notePath } from './window.ts'
+import { type Page, type SpaceWindow, catalogID, notePath, pageTitle, viewPath, viewTarget } from './window.ts'
 import type { Source } from '../shared/views.ts'
 import './custom.css'
 
@@ -9,7 +9,7 @@ type Props = {app:SpaceWindow,page:Page}
 function Recovery({page,app,message}:Props & {message:string}) {
   const [text,update] = useState('')
   const id = catalogID(page.path)
-  const path = id ? '.space/views/' + id + '/api.md' : page.path
+  const path = id ? '.space/views/' + id + '/view.md' : page.path
   useEffect(() => {
     update('')
     let valid = true
@@ -17,10 +17,17 @@ function Recovery({page,app,message}:Props & {message:string}) {
       .then(result => {if (valid) update(result.text)}).catch(() => {})
     return () => {valid = false}
   },[path,page.viewRevision,page.catalogRevision])
-  const source = text.match(/^- Source: (.+)$/m)?.[1] ?? page.custom?.settings.source
+  let source = page.custom?.settings.source
+  const options = text.match(/^- Settings: ([^\r\n]+)$/m)?.[1]
+  if (options) {
+    try { source = JSON.parse(options)?.source }
+    catch { /* The malformed settings remain available for inspection below. */ }
+  }
   return <div className="view-error scroll">
     <p role="alert">{message}</p>
-    {page.custom && <p>Check .space/views/{page.custom.implementation}/ and restore the files from Git or undo the change in history.</p>}
+    {page.custom && (page.custom.source || page.custom.installationError ?
+      <p>Check the Space installation and reopen the view.</p> :
+      <p>Check .space/views/{page.custom.implementation}/ and restore the files from Git or undo the change in history.</p>)}
     {typeof source === 'string' && notePath(source) &&
       <button className="action" onClick={() => app.run(() => app.open(source))}>Open {source}</button>}
     <button onClick={() => app.run(() => app.open(':history'))}>Change history</button>
@@ -36,7 +43,7 @@ function Instance({app,page,version}:Props & {version:string}) {
   useLayoutEffect(() => {
     const instance = crypto.randomUUID()
     const frame = document.createElement('iframe')
-    frame.title = 'Custom view'
+    frame.title = pageTitle(page)
     page.instance = instance
     page.live = {...(page.live ?? {settings:view.settings,selection:null,filters:null}),actions:[]}
     const current = () => page.instance === instance && app.page === page && !page.viewError
@@ -60,9 +67,23 @@ function Instance({app,page,version}:Props & {version:string}) {
       if (api !== 1) throw Error('Unsupported Space API version. Expected 1.')
       session.current = connectFrame(frame,{api,html,css,js},page.live!,{
         current, failed, initialScroll:page.scroll, scroll(y) {page.scroll = y},
+        context() {
+          const definition = page.custom!
+          frame.title = pageTitle(page)
+          return {
+            name:frame.title,viewName:definition.viewName ?? definition.name,
+            saved:viewPath(page.path),builtIn:!!definition.source,opened:page.opened ?? null
+          }
+        },
+        shortcut(command) {
+          if (app.overlay || app.busy || document.querySelector('dialog[open]')) return
+          if (command === 'search') return app.showSearch()
+          const delta = command === 'back' ? -1 : 1
+          if (app.tab?.stack[app.tab.index + delta]) app.run(() => app.go(delta))
+        },
         publish(state) {page.live = state; app.changed()},
         query:(action,args) => app.link.call(action,args),
-        perform(action,args,alive,newTab) {
+        perform({action,args},alive,newTab) {
           return new Promise((resolve,reject) => {
             app.run(async () => {
               try {
@@ -71,8 +92,20 @@ function Instance({app,page,version}:Props & {version:string}) {
                 }
                 guard()
                 if (action === 'open') {
-                  const selection = 'selection' in args ? args.selection : undefined
-                  await app.navigate({path:args.path,base:args.base,selection,newTab},guard)
+                  await app.navigate({...args,newTab},guard)
+                  page.opened = {path:args.path,selection:args.selection}
+                  return resolve(true)
+                }
+                if (action === 'openDefault') {
+                  await app.navigate({path:viewTarget(view.implementation)},guard)
+                  return resolve(true)
+                }
+                if (action === 'restoreSettings') {
+                  await app.resetViewSettings(guard)
+                  return resolve(true)
+                }
+                if (action === 'retryIndex') {
+                  await app.link.call('retryIndex')
                   return resolve(true)
                 }
                 const row = await app.mutate(action,args,undefined,alive)
