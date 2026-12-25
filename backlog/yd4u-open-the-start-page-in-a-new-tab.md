@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -19,7 +19,9 @@ Make the plus beside the tabs open the [start page](yfwr-simplify-the-toolbar-an
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The plus opens a [blank tab](../docs/product/workspace.md#tabs-and-navigation) with New note and Open note. The first document takes its place. Order and selection survive a restart, including multiple blank tabs. Closing every tab leaves the same start page with zero tabs.
+
+When naming starts on a blank tab, Space returns to it after a tab switch. If that tab has been closed or filled, Space opens the note separately. A blank tab supplies no document to Codex. No follow-up tasks.
 
 ---
 
@@ -39,8 +41,15 @@ Implement [Open a tab](yfwr-simplify-the-toolbar-and-reveal-the/product.md#open-
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Open the shared start page in a real tab and replace it on first navigation.
+- [x] Restore blank tabs and add a corresponding window command.
+- [x] Test navigation, recovery and agent access and update the documentation.
+- [x] Run project checks, review independently and resolve findings.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Use the reserved blank target in local snapshots and :blank in window state. This keeps empty tabs distinct from an empty list and any real Markdown path. Earlier Space versions may skip these tabs.
+- Replace the placeholder on first navigation. Back stops at the first document. Enable the plus after session restoration to preserve saved order on startup.
+- Review found that switching tabs during naming could replace an unrelated document. Remember the starting blank tab. If the user closes or fills it, create a separate tab for the note.
+- Classify persisted files by their Markdown suffix. A Linux folder named `:blank` can now move without taking a placeholder with it. Refuse non-note pin commands even before a conversation has been saved.
+- Independent review and browser recheck completed. `bk check && npm test && npm run build` passed with 283 tests in the combined branch. Checks used disposable workspaces and deterministic model substitutes. No authenticated model calls.

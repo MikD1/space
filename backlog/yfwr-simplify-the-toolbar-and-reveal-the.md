@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -21,7 +21,9 @@ Try the [interactive sketch](yfwr-simplify-the-toolbar-and-reveal-the/mockup.htm
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The [Files toolbar](../docs/product/workspace.md#file-browser) now creates root notes and folders and expands or collapses the entire tree. Navigation reveals the active note by full path, even after a reload. A hidden panel stays hidden until reopened.
+
+The tree toggle keeps keyboard focus and the insertion point in the editor. It stays disabled while an item is being named. Folder expansion belongs to the current window. No follow-up tasks.
 
 ---
 
@@ -41,8 +43,15 @@ Implement [creation and tree navigation](yfwr-simplify-the-toolbar-and-reveal-th
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Add root creation controls and a single tree control to Files.
+- [x] Reveal the active note on navigation and support tree actions in the window API.
+- [x] Cover the tree in browser tests and update workspace and agent documentation.
+- [x] Run project checks, review independently and resolve findings.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Trigger reveal after foreground navigation. Wait for the matching tree row when the file is new, so snapshot timing cannot hide it. Hidden panels stay closed and collapsed branches stay closed across edits.
+- Publish the number of remembered folder expansions to advance the window revision on a tree command without transmitting every path. The count includes descendants of closed folders.
+- Review found that clicking the tree toggle blurred the editor. Keep pointer focus in the editor and return keyboard focus to the reader when following a link. Preserve an explicit folder selection across history and repeat the reveal on each folder command.
+- The release journey now verifies that Travel is already open after following a link. Its old click closed the branch and hid Booking.
+- Independent review and browser recheck completed. `bk check && npm test && npm run build` passed with 283 tests in the combined branch. Checks used disposable workspaces and deterministic model substitutes. No authenticated model calls.

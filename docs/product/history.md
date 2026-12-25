@@ -1,6 +1,6 @@
 # Change history
 
-Open **Change history** from the toolbar or [Search Space](search.md). **All notes** shows workspace changes, including file and folder creation, edits, moves, renames and deletions. Choose a note to narrow the timeline, or open **Note history** from that note’s menu in **Files**. **Back** returns to the previous document in the tab.
+Open [Search Space](search.md) and choose **Change history** in **All** or **Commands**. **All notes** shows workspace changes, including file and folder creation, edits, moves, renames and deletions. Choose a note to narrow the timeline, or open **Note history** from that note’s menu in **Files**. **Back** returns to the previous document in the tab.
 
 ## Inspect a change
 

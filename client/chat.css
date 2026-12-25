@@ -1,9 +1,11 @@
 .chat { background:#fafbfe; overflow-wrap:anywhere }
-.chat .toolbar { padding-inline:17px 10px; gap:6px }
-.chat .toolbar strong { color:#343947; display:flex; align-items:center; gap:10px; min-width:0; margin-right:5px }
-.chat .toolbar strong svg { color:var(--blue) }
+.chat .toolbar { padding-inline:13px 9px; gap:6px }
+.chat .toolbar strong, .chat-switch { color:#343947 }
+.chat-switch { min-width:0; gap:6px; padding:4px; font-weight:580 }
 .chat .toolbar svg { width:18px; height:18px }
-.chat .toolbar .tools { gap:2px }
+.chat-switch svg:first-child { color:var(--blue); margin-right:2px }
+.chat .chat-switch .lucide-chevron-down { color:var(--subtle); width:14px; height:14px }
+.chat .toolbar .tools { flex:none; gap:2px }
 .chat .toolbar button:hover:enabled, .chat .results-nav button:hover:enabled { color:var(--blue); background:var(--wash) }
 .agent-label { font-size:12px; font-weight:480; display:flex; flex:none; align-items:center; gap:6px }
 .agent-label::before { content:''; width:7px; height:7px; border-radius:50%; background:#309977 }

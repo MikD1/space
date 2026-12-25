@@ -17,7 +17,7 @@ Open **Settings** with the gear at the bottom of **Files**. Connect Codex to see
 
 Choosing a model selects its recommended **Reasoning** level. You can choose a different level from those the model offers. Space saves the pair with the workspace. **Use Codex defaults** clears the setting for that mode. **Refresh models** reloads the catalog.
 
-To change just one conversation, click the button showing the model and reasoning below the message field. Changing either value saves both for this chat. A new chat keeps that choice in its draft until you send the first message. Reopen the conversation from **Chat history** to continue with the same pair.
+To change just one conversation, click the button showing the model and reasoning below the message field. Changing either value saves both for this chat. A new chat keeps that choice in its draft until you send the first message. Reopen the conversation from [Chat history](#chat-history) to continue with the same pair.
 
 **Use Chat defaults** clears the conversation's choice. Changes to the Chat default apply to the next message in every conversation without its own choice, including older chats.
 
@@ -69,7 +69,9 @@ Each request starts an assignment. A clarification belongs to that same assignme
 
 ## Chat history
 
-Open **Chat history** to see conversation titles, previews and dates when available. Choose a conversation to continue or **Search chats** to find a passage. **Copy message link** gives you a link to paste into a note. Opening a search result or message link reveals the original message, including an update inside **Activity**, even after you move the workspace.
+Select the title and chevron at the top of Chat to see recent conversations with previews and dates. The title reads **Chat** until the conversation has a name. Choose a conversation to continue or use the back arrow to return to the current chat. The square with a pencil starts a **New chat** from either screen.
+
+**Search chats** opens [Search Space](search.md) with **Chats** selected. **Copy message link** gives you a link to paste into a note. Opening a search result or message link reveals the original message, including an update inside **Activity**, even after you move the workspace.
 
 Space saves conversations and quotations as Markdown in `.space/chats/` and commits them locally. Anyone with access to a copy of that Git history can read them. Keep secrets out of messages. If you want a preference to apply across conversations, record it in [workspace instructions](skills.md#customize-a-workspace).
 

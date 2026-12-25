@@ -30,7 +30,7 @@ function Recovery({page,app,message}:Props & {message:string}) {
       <p>Check .space/views/{page.custom.implementation}/ and restore the files from Git or undo the change in history.</p>)}
     {typeof source === 'string' && notePath(source) &&
       <button className="action" onClick={() => app.run(() => app.open(source))}>Open {source}</button>}
-    <button onClick={() => app.run(() => app.open(':history'))}>Change history</button>
+    <p>To review changes, open Search Space and choose Change history.</p>
     {(text || page.custom) && <><h3>View settings</h3><pre>{text || JSON.stringify(page.custom?.settings,null,2)}</pre></>}
   </div>
 }

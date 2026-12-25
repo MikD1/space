@@ -33,8 +33,8 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
-| Target | Relative file path, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
-| Tab list | Local JSON in `.space/tabs.json` holds ordered targets, the active index and a move ID for reconciliation |
+| Target | Relative Markdown path, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
+| Tab list | Local `.space/tabs.json` stores ordered targets, the active index and a move ID for reconciliation. An empty list has index `-1` |
 | Settings | Tracked `.space/settings.json` holds folder icons and optional `codex.chat` and `codex.overlay` pairs. Each pair stores a model identifier and effort |
 | Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
 | Saved view | The variant name comes from the filename without `.view.md`. The file holds a view ID and a JSON settings object. References in `source`, `folder` and `sources` follow moves |

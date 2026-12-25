@@ -53,6 +53,8 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('viewSettings'), args:z.strictObject({settings}), revision }),
   z.strictObject({ action: z.literal('resetViewSettings'), args:empty, revision }),
   z.strictObject({ action:z.literal('folder'),args:target,revision }),
+  z.strictObject({ action:z.literal('setFolders'),args:z.strictObject({expand:z.boolean()}),revision }),
+  z.strictObject({ action:z.literal('newTab'),args:empty,revision }),
   z.strictObject({ action:z.literal('conversation'),args:z.strictObject({conversation:key,message:key.optional()}),revision }),
   z.strictObject({ action:z.literal('pin'),args:z.strictObject({path:path.nullable()}),revision }),
   z.strictObject({ action: z.literal('back'), args: empty, revision }),

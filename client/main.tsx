@@ -3,11 +3,11 @@ import './style.css'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, FileText, Search, History, MessageSquareText, PanelLeft,
+  ArrowLeft, ArrowRight, BookOpen, File, FileText, Search, History, MessageSquareText, PanelLeft,
   Pencil, Plus, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
+import { SpaceWindow, blankTarget, chatOverlay, filesOverlay, fileTarget, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
 import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
@@ -102,9 +102,9 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
     }}/>
 }
 
-function Tabs({hasNotes}: {hasNotes: boolean}) {
+function Tabs() {
   const key = 'application/x-space-tab'
-  const {tab, page, draft} = app
+  const {tab, document: page, draft} = app
   const folder = page && parent(page.path)
   useEffect(() => {
     const active = document.querySelector('.tab[aria-current]')
@@ -128,12 +128,12 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
           const currentPage = item.stack[item.index]
           const path = currentPage.path
           const name = pageTitle(currentPage)
-          const Glyph = path === ':history' ? History :
+          const Glyph = path === blankTarget ? File : path === ':history' ? History :
             catalogID(path) || viewPath(path) ? viewIcon(currentPage.custom?.icon) : FileText
           const selected = item === tab
           return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
             draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
-            <button role="tab" title={path.startsWith(':') ? name : path} aria-selected={selected}
+            <button role="tab" title={fileTarget(path) ? path : name} aria-selected={selected}
               onClick={() => app.run(() => app.activate(item.id))}
               onKeyDown={e => {
                 if (e.key === 'Delete') app.run(() => app.close(item.id))
@@ -150,11 +150,11 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
           </div>
         })}
       </div>
-      <Icon label="Open note in new tab" icon={Plus} disabled={!hasNotes}
-        click={() => { app.dialog = 'open'; app.changed() }}/>
+      <Icon label="New tab" icon={Plus} disabled={!app.link.connected} click={({currentTarget}) => app.run(async () => {
+        await app.newTab()
+        if (document.activeElement === currentTarget) closePanelFocus()
+      })}/>
       <div className="tools">
-        <Icon label="Change history" icon={History} disabled={!app.link.connected}
-          click={e => app.run(() => app.open(':history', e.ctrlKey || e.metaKey))}/>
         <button className="square" title="Search Space (Ctrl / Cmd + K)" aria-label="Search Space"
           aria-keyshortcuts="Control+k Meta+k" onClick={() => app.showSearch()}><Search/>
           <Indicator job={attention(app.agent.overlays)}/>
@@ -169,7 +169,7 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
         <Icon label="Back" icon={ArrowLeft} disabled={!tab.index} click={() => app.run(() => app.go(-1))}/>
         <Icon label="Forward" icon={ArrowRight} disabled={!tab.stack[tab.index+1]} click={() => app.run(() => app.go(1))}/>
       </div>
-      <span className="path" title={page.path.startsWith(':') ? pageTitle(page) : page.path}>
+      <span className="path" title={fileTarget(page.path) ? page.path : pageTitle(page)}>
         {folder && <><span className="ellipsis">{folder}</span><span className="separator">/</span></>}
         <span className="ellipsis current">{pageTitle(page)}
           <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>
@@ -220,7 +220,7 @@ function Workspace() {
     {app.files && <><Files app={app} entries={files}/><Divider panel="files"/></>}
     {overlay && <div className="backdrop" onClick={() => closePanel(app, overlay)}/>}
     <main inert={!!overlay}>
-      <Tabs hasNotes={!!notes.length}/>
+      <Tabs/>
       {link.error && <div className="banner" role="alert">{link.error}</div>}
       {data.warning && !(failure && data.warning.includes(failure.message)) &&
         <div className="banner" role="alert">{data.warning}</div>}
@@ -250,9 +250,8 @@ function Workspace() {
       <Notifications app={app}/>
     </main>
     {app.chat && <><Divider panel="chat"/><ChatPanel app={app} covered={overlay === 'files'}/></>}
-    {app.dialog === 'open' && <Modal name={app.tab ? 'Open note in new tab' : 'Open note'}>
-      {notes.map(e => <button key={e.path} className="option" onClick={() => app.run(() =>
-        app.open(e.path, true))}>
+    {app.dialog === 'open' && <Modal name="Open note">
+      {notes.map(e => <button key={e.path} className="option" onClick={() => app.run(() => app.open(e.path))}>
         <FileText/><span>{e.path}</span>
       </button>)}
     </Modal>}

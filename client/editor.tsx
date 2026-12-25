@@ -370,6 +370,10 @@ function Reader({app, draft, page}: Props) {
 
   useLayoutEffect(() => {
     const element = host.current!
+    if (page.focusReader) {
+      page.focusReader = false
+      element.focus({preventScroll:true})
+    }
     element.scrollTop = page.scroll
     if (!page.selection) return
     const [start, end] = page.selection.toSorted((a, b) => a - b)

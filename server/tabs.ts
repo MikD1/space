@@ -8,7 +8,7 @@ import { allowed } from './files.ts'
 const saved = tabs.extend({ lastMove: z.string().nullable() })
 const valid = (target: string) => target.startsWith('view:')
   ? implementation.safeParse(target.slice(5)).success
-  : target === 'history' || allowed(target) && /\.md$/i.test(target)
+  : target === 'blank' || target === 'history' || allowed(target) && /\.md$/i.test(target)
 
 // Persist the move cursor alongside the paths. If the process stops between
 // publishing a Git move and updating local tabs, the next read closes the gap.
@@ -22,7 +22,9 @@ export function readTabs(store: Store, tree: Entry[], moves: MoveEvent[], reconc
   const result: Tabs = {targets:[],active:-1}
   for (const [i, path] of targets.entries()) {
     let target = path
-    for (const {moves} of pending) target = moves.find(m => m.from === target)?.to ?? target
+    if (/\.md$/i.test(path)) {
+      for (const {moves} of pending) target = moves.find(m => m.from === target)?.to ?? target
+    }
     if (!valid(target) || /\.md$/i.test(target) && !existing.has(target)) continue
     if (i >= active && result.active < 0) result.active = result.targets.length
     result.targets.push(target)

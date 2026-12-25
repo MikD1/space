@@ -145,7 +145,7 @@ test('release 1: review old notes and an export, stop, retry and remove only the
 
   const later = 'Booking reference 9247\n'
   app.put('Travel/Booking.md',later)
-  await file('Travel').click()
+  assert.equal(await file('Travel').getAttribute('aria-expanded'),'true')
   await file('Booking').waitFor()
   // A fresh file listing can arrive before the service polls external edits.
   await t.waitFor(() => assert.equal(git('show','HEAD:Travel/Booking.md'),later),{timeout:7500})

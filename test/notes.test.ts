@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { windowTest } from './browser.ts'
+import { openChangeHistory, windowTest } from './browser.ts'
 
 test('navigation and tab restoration keep separate histories without edits', async t => {
   const {page,button,tab,file,service,root} = await windowTest(t,{'Trip.md':'# Trip\n\n[[Books]]','Books.md':'# Books'})
@@ -42,7 +42,7 @@ test('compare complete versions in the scoped history tab and keep later prose o
   put('Book.md','First\nDecision\nLater\n')
   service.workspace.poll()
   await page.getByText(/Later/).first().waitFor()
-  await button('Change history').click()
+  await openChangeHistory(page)
   await page.getByLabel('History scope').selectOption('Book.md')
   const row = page.locator('.change-line').filter({hasText:'save · You'})
   await row.locator('.disclose').click()

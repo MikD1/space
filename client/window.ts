@@ -9,12 +9,15 @@ import { pendingHeading } from './editor.tsx'
 
 export const filesOverlay = matchMedia('(max-width: 989px)')
 export const chatOverlay = matchMedia('(max-width: 770px)')
-export const notePath = (path: string) => /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+export const blankTarget = ':blank'
+export const fileTarget = (path: string) => /\.md$/i.test(path)
+export const notePath = (path: string) => fileTarget(path) && !viewPath(path)
 export { viewPath }
 const viewPrefix = ':view:'
-export const catalogID = (path:string) => path.startsWith(viewPrefix) ? path.slice(viewPrefix.length) : undefined
+export const catalogID = (path:string) => path.startsWith(viewPrefix) && !fileTarget(path) ? path.slice(viewPrefix.length) : undefined
 export const viewTarget = (id:string) => viewPrefix + id
 export function pageTitle(page:Page) {
+  if (page.path === blankTarget) return 'New tab'
   const id = catalogID(page.path)
   return id ? page.custom?.name ?? id : title(page.path)
 }
@@ -41,6 +44,7 @@ export type Page = {
   viewRevision?: string
   viewError?: string
   reveal?: 'search' | 'passage'
+  focusReader?: boolean
   opened?: {path:string, selection?:[number,number]}
 }
 export type Tab = {id: string, stack: Page[], index: number}
@@ -68,8 +72,9 @@ export class SpaceWindow {
   overlay?: Overlay
   folder?: string
   expanded = new Set<string>()
+  treeReveal = 0
   dialog?: 'open' | 'conflict'
-  creating?: {kind: 'folder' | 'note' | 'rename', dir: string, entry?: Entry}
+  creating?: {kind: 'folder' | 'note' | 'rename', dir: string, entry?: Entry, blankTab?: Tab}
   confirmation?: Confirmation
   tabs: Tab[] = []
   active = -1
@@ -108,7 +113,9 @@ export class SpaceWindow {
 
   get tab() { return this.tabs[this.active] }
   get page() { return this.tab ? current(this.tab) : undefined }
+  get document() { return this.page?.path === blankTarget ? undefined : this.page }
   get draft() { return this.page && this.drafts.get(this.page.path) }
+  get pendingSave() { return this.draft?.pending && this.work }
   get dirty() { return Array.from(this.drafts.values()).some(draft => changed(draft) || draft.pending) }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -143,7 +150,7 @@ export class SpaceWindow {
         return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
-      folder:this.folder, conversation:this.agent.browsing ? undefined : this.agent.id,
+      folder:this.folder, expandedFolders:this.expanded.size, conversation:this.agent.browsing ? undefined : this.agent.id,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
       unsaved: [...this.drafts.values()].filter(draft => changed(draft) || draft.pending || draft.conflict !== undefined)
         .map(draft => draft.path),
@@ -211,11 +218,14 @@ export class SpaceWindow {
     if (this.dialog || this.confirmation || this.creating || this.busy) throw new Error('Window busy')
     const {action, args} = command
     switch (action) {
+      case 'newTab': return this.newTab(guard)
+      case 'setFolders': return this.setFolders(args.expand)
       case 'folder': {
         if (args.path && !this.data.tree.some(e => e.dir && e.path === args.path)) throw Error('Folder unavailable.')
         if (args.path.split('/')[0] === '.space') this.space = true
         for (let path = args.path; path; path = parent(path)) this.expanded.add(path)
         this.folder = args.path
+        this.treeReveal++
         this.panel('files',true)
         return
       }
@@ -226,6 +236,7 @@ export class SpaceWindow {
         return this.agent.show(chat.id,{message:args.message})
       }
       case 'pin':
+        if (args.path !== null && !notePath(args.path)) throw Error('Choose an existing Markdown note.')
         // For an existing conversation the service rechecks the attempt
         // after this acknowledgment, before persisting a new pin.
         if (!this.agent.current) return this.agent.pinTo(args.path)
@@ -246,6 +257,24 @@ export class SpaceWindow {
       case 'edit': case 'read': return this.mode(action === 'edit',guard)
       default: throw Error('Unsupported window action')
     }
+  }
+
+  setFolders(expand: boolean) {
+    if (this.creating) return
+    if (expand) {
+      for (const entry of this.data.tree)
+        if (entry.dir && (this.space || regular(entry))) this.expanded.add(entry.path)
+    } else this.expanded.clear()
+    this.changed()
+  }
+
+  private revealNote() {
+    const path = this.document?.path
+    if (path && !notePath(path)) return
+    this.folder = undefined
+    if (!path || !this.space && path.startsWith('.space/')) return
+    for (let dir = parent(path); dir; dir = parent(dir)) this.expanded.add(dir)
+    this.treeReveal++
   }
 
   panel(name: Panel, show: boolean) {
@@ -275,14 +304,15 @@ export class SpaceWindow {
       const {targets, active} = data.tabs
       for (let i = 0; i < targets.length; i++) {
         const target = targets[i]
-        const path = notePath(target) || viewPath(target) ? target : ':' + target
-        if (!path.startsWith(':') && !data.tree.some(e => !e.dir && e.path === path)) continue
+        const path = fileTarget(target) ? target : ':' + target
+        if (fileTarget(target) && !data.tree.some(e => !e.dir && e.path === path)) continue
         const page = location(path)
-        try { await this.load(page) } catch { continue }
+        try { if (path !== blankTarget) await this.load(page) } catch { continue }
         if (i >= active && this.active < 0) this.active = this.tabs.length
         this.tabs.push(tab(page))
       }
       if (this.active < 0) this.active = this.tabs.length - 1
+      this.revealNote()
       this.restored = true
       this.persisted = JSON.stringify(this.targets())
       return
@@ -371,7 +401,7 @@ export class SpaceWindow {
       return match ? match.to + path.slice(match.from.length) : path
     }
     for (const t of this.tabs) for (const page of t.stack) {
-      page.path = moved(page.path)
+      if (fileTarget(page.path)) page.path = moved(page.path)
       if (page.path === ':history' && typeof page.settings?.scope === 'string') page.settings.scope = moved(page.settings.scope)
       if (page.custom) {
         const remap = (value:unknown) => {
@@ -407,6 +437,7 @@ export class SpaceWindow {
 
   private remove(path: string) {
     const active = this.tab
+    const previous = this.page
     for (const tab of this.tabs) {
       const before = tab.stack.slice(0, tab.index).filter(p => p.path !== path)
       tab.stack = tab.stack.filter(p => p.path !== path)
@@ -414,10 +445,15 @@ export class SpaceWindow {
     }
     this.tabs = this.tabs.filter(t => t.stack.length)
     this.active = this.tabs.includes(active) ? this.tabs.indexOf(active) : Math.min(this.active, this.tabs.length - 1)
+    if (previous !== this.page) this.revealNote()
   }
 
   private targets() {
-    return {targets:this.tabs.map(t => current(t).path.replace(/^:/,'')),active:this.active}
+    const targets = this.tabs.map(t => {
+      const {path} = current(t)
+      return fileTarget(path) ? path : path.slice(1)
+    })
+    return {targets,active:this.active}
   }
 
   private persist() {
@@ -494,6 +530,12 @@ export class SpaceWindow {
     return this.navigate({path,newTab,selection,edit,background,searchMatch})
   }
 
+  async newTab(guard?:()=>void) {
+    await this.finish()
+    guard?.()
+    await this.place(location(blankTarget),true,false)
+  }
+
   async openHistory(path?: string, guard?:()=>void) {
     if (path !== undefined && (!notePath(path) || !this.data.tree.some(e => !e.dir && e.path === path)))
       throw Error('Choose a Markdown note.')
@@ -504,13 +546,15 @@ export class SpaceWindow {
     guard?:()=>void) {
     if (!background) await this.finish()
     const page = location(path, edit, selection)
-    if (scope) page.settings = {scope}
+    if (path === ':history') page.settings = {scope}
     if (selection && (searchMatch || base !== undefined)) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)
     // The old editor remains live while loading a different note or view.
     if (!background && this.draft && changed(this.draft)) await this.finish()
     guard?.()
     if (settings) page.live = {settings,filters:null,selection:null,actions:[]}
+    if (!background && notePath(path) && document.activeElement?.closest('article.note'))
+      page.focusReader = true
     await this.place(page,newTab,background)
   }
 
@@ -522,13 +566,15 @@ export class SpaceWindow {
   }
 
   private async place(page:Page,newTab:boolean,background:boolean) {
-    if (!background) this.folder = undefined
     if (!this.tab || newTab || background) {
       this.tabs.push(tab(page))
       if (!background || this.active < 0) this.active = this.tabs.length - 1
+    } else if (this.page?.path === blankTarget) {
+      this.tab.stack[this.tab.index] = page
     } else {
       this.tab.stack.splice(++this.tab.index, Infinity, page)
     }
+    if (!background) this.revealNote()
     this.dialog = undefined
     if (!background && filesOverlay.matches) this.files = false
     if (!background && chatOverlay.matches) this.chat = false
@@ -541,6 +587,7 @@ export class SpaceWindow {
     guard?.()
     if (!this.tab?.stack[this.tab.index + delta]) throw Error('No more pages.')
     this.tab.index += delta
+    this.revealNote()
     this.changed()
     await this.persist()
   }
@@ -559,6 +606,7 @@ export class SpaceWindow {
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
     this.active = index
+    this.revealNote()
     this.changed()
     await this.persist()
   }
@@ -566,10 +614,12 @@ export class SpaceWindow {
   async close(id: string,guard?:()=>void) {
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
-    if (index === this.active) await this.finish()
+    const active = index === this.active
+    if (active) await this.finish()
     guard?.()
     this.tabs.splice(index, 1)
     if (index < this.active || this.active === this.tabs.length) this.active--
+    if (active) this.revealNote()
     this.changed()
     await this.persist()
   }

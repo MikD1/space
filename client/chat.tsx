@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, FileText, History, Link2, LoaderCircle, MessageSquareText, PanelRight,
-  Pin, Plus, Search, SquareTerminal, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, FileText, Link2, LoaderCircle, MessageSquareText,
+  PanelRight, Pin, Search, SquarePen, SquareTerminal, X } from 'lucide-react'
 import type { Chat, ChatMessage, Job } from '../shared/agent.ts'
 import { localDate } from '../shared/markdown.ts'
 import type { Agent } from './agent.ts'
@@ -257,20 +257,18 @@ function Composer({app}:Props) {
 export function ChatPanel({app,covered}:Props & {covered:boolean}) {
   const {agent} = app
   const {state,id,pin,current,browsing} = agent
+  const name = current?.title || 'Chat'
   const intro = !state.connected && !current && !pin && !agent.target && !agent.chats.some(j => j.conversation === id)
   return <aside aria-label="Chat" className="panel chat" inert={covered} style={{flexBasis: app.chatWidth || undefined}}>
     <header className="toolbar">
-      {browsing && <Icon label="Back to chat" icon={ArrowLeft} click={() => agent.show(id)}/>}
-      <strong>
-        {!browsing && <MessageSquareText/>}
-        <span className="ellipsis" title={browsing ? undefined : current?.title}>
-          {browsing ? 'Chat history' : current?.title || 'Chat'}
-        </span>
-      </strong>
+      <button className={browsing ? 'square' : 'chat-switch'} aria-label={browsing ? 'Back to chat' : 'Chat history'}
+        title={browsing ? 'Back to chat' : name} onClick={() => { agent.browsing = !browsing; app.changed() }}>
+        {browsing ? <ArrowLeft/> : <><MessageSquareText/><span className="ellipsis">{name}</span><ChevronDown/></>}
+      </button>
+      {browsing && <strong>Chats</strong>}
       {!browsing && state.connected && app.link.connected && <span className="agent-label" title="Codex connected">Codex</span>}
       <div className="tools">
-        {!browsing && <Icon label="Chat history" icon={History} click={() => { agent.browsing = true; app.changed() }}/>}
-        <Icon label="New chat" icon={Plus} click={() => agent.show(crypto.randomUUID())}/>
+        <Icon label="New chat" icon={SquarePen} click={() => agent.show(crypto.randomUUID())}/>
         <Icon label="Hide Chat" icon={PanelRight} click={() => closePanel(app,'chat')}/>
       </div>
     </header>

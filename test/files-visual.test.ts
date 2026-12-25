@@ -2,6 +2,33 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 
+test('The Files toolbar fits at minimum width and creates at root from the keyboard', async t => {
+  const {page, file, button} = await windowTest(t, {})
+  await page.getByText('No files yet').waitFor()
+  const resize = page.getByRole('separator', {name:'Resize Files'})
+  for (let i = 0; i < 4; i++) await resize.press('ArrowLeft')
+  const toolbar = page.locator('.files .toolbar')
+  assert.ok(await toolbar.evaluate(el => el.clientWidth === 180 && el.scrollWidth <= el.clientWidth))
+  const expand = button('Expand all folders')
+  assert.ok(await expand.isDisabled())
+  const folder = button('New folder at root')
+  await folder.press('Enter')
+  const field = page.getByLabel('Folder name')
+  await field.press('Escape')
+  await toolbar.locator('[title="New folder at root"]:focus').waitFor()
+  await page.keyboard.press('Space')
+  await field.fill('Trips')
+  await field.press('Enter')
+  await file('Trips').press('Enter')
+  await button('New note at root').press('Enter')
+  const name = page.getByLabel('Note name', {exact:true})
+  await name.fill('Outline')
+  assert.ok(await button('Collapse all folders').isDisabled())
+  await name.press('Enter')
+  await page.locator('.tree-item[title="Outline.md"][aria-current="page"]').waitFor()
+  await page.locator('.cm-content:focus').waitFor()
+})
+
 test('Files keeps inline name controls and keyboard destinations available', async t => {
   const {page, file, button, tab, read} = await windowTest(t, {
     'Projects/Kyoto.md': '# Kyoto', 'Inbox/Plan.md': ''
@@ -51,7 +78,7 @@ test('Files keeps inline name controls and keyboard destinations available', asy
   await page.locator('.tree-item[title="Kyoto.md"]').waitFor()
   assert.equal(read('Kyoto.md'), '# Kyoto')
 
-  await button('New folder').click()
+  await button('New folder at root').click()
   await page.getByLabel('Folder name').fill('Travel')
   await button('Create folder').click()
   await file('Travel').click()
@@ -64,6 +91,10 @@ test('Files on a short touch screen scrolls long menus and navigates the five-co
     Object.fromEntries(Array.from({length: 11}, (_, i) => ['Folder ' + i + '/A.md', ''])),
     {hasTouch:true, viewport:{width:390, height:360}})
   await button('Show Files').tap()
+  await button('Expand all folders').tap()
+  await page.locator('.tree-item[title="Folder 0/A.md"]').waitFor()
+  await button('Collapse all folders').tap()
+  assert.equal(await file('A').count(), 0)
   await button('Actions for Folder 0').tap()
   const menu = page.locator('.file-menu')
   assert.equal(await button('Move to').getAttribute('aria-expanded'), 'false')

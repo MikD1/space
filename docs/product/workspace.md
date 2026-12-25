@@ -12,7 +12,11 @@ To switch workspaces, restart the service with a different path and reload the b
 
 ## File browser
 
-**Files** lists folders first, then files, alphabetically within each group. Create a note or folder at the root from the header. Hover over a row to reveal its controls. On devices without hover, they stay visible. Use **+** beside a folder to create a note inside it.
+**Files** lists folders first, then files, alphabetically within each group. The pen and folder with a plus at the top create a note or folder at the workspace root, even when a folder is selected. Use **+** on a folder row to create a note inside it. Row controls appear on hover and stay visible on touchscreens.
+
+The paired chevrons collapse all folders, including nested ones. When every visible folder is closed, the same button expands the entire tree. It is disabled while you name an item or if there are no folders.
+
+Opening a note, following a link or switching tabs expands the note’s parent folders, highlights the row and scrolls it into view. Other branches stay as you left them. You can collapse the branch while reading or editing. It stays closed until you expand it or navigate into it again. If **Files** is hidden, the new location appears when you reopen the panel.
 
 - Open a row’s menu with **…**, right-click or `Shift+F10`. Choose **Note history** on a note to [compare or restore its text](history.md#recover-note-text). **New folder** on a folder creates a subfolder.
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
@@ -48,11 +52,15 @@ Choose **Undo** in the notification or [change history](history.md) to restore a
 
 ## Tabs and navigation
 
-Notes, views, note links and task sources open in the active tab. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a new tab. **+** beside the tabs opens a note picker.
+Each click on **+** beside the tabs opens a blank **New tab** with the workspace name. **New note** starts a note at the root. **Open note** brings up the picker when notes are available. Cancel either action to stay on the start page.
 
-Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab leaves an empty document area and keeps the files.
+When you start a note in a blank tab, you can switch tabs while naming it. Space opens the note in the original tab. If you have closed that tab or filled it with another document, the new note gets its own tab.
 
-Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
+Notes, views, note links and task sources open in the active tab. The first document replaces the start page, so **Back** begins with that document. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a separate tab.
+
+Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab shows the start page with no tabs open. All files stay in place.
+
+Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores blank tabs and opens notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
 
 ## Interface guidelines
 

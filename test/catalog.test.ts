@@ -21,7 +21,8 @@ const files = {[path]:'# Apartment\n- [ ] Order samples\n',[books]:'- [ ] Dune â
   'Daily.view.md':'- View: tasks\n- Settings: '+JSON.stringify(defaults)+'\n',
   '.space/chats/c.md':transcript}
 
-type State = {revision:number,active:number,tabs:{id:string,edit:boolean,path:string,selection?:number[]}[],
+type State = {revision:number,active:number,expandedFolders:number,folder?:string,
+  tabs:{id:string,edit:boolean,path:string,selection?:number[]}[],
   custom?:ViewState & {instance:string}}
 test('the private catalog controls every browser command with an acknowledgment and invokes two live views',async t => {
   const control = controller()
@@ -55,16 +56,42 @@ test('the private catalog controls every browser command with an acknowledgment 
   assert.equal(support.tabs.length,2)
   assert.ok(support.tabs[0].edit)
   assert.equal(support.active,0)
+  assert.equal(support.expandedFolders,0)
   assert.ok('error' in (await call('command',{revision:editing.revision,action:'history',args:{}}) as object))
   await command('read')
-  await command('activate',{id:support.tabs[1].id})
+  const project = await command('activate',{id:support.tabs[1].id})
+  assert.equal(project.expandedFolders,1)
   await command('reorder',{id:support.tabs[1].id,before:support.tabs[0].id})
   await command('close',{id:support.tabs[1].id})
+  const blank = await command('newTab')
+  assert.equal(blank.active,1)
+  assert.equal(blank.tabs[1].path,':blank')
+  assert.equal(blank.tabs[0].path,'Plan.md')
+  const chat = await command('chat',{show:true})
+  const pin = await call('command',{revision:chat.revision,action:'pin',args:{path:':blank'}}) as {error:string}
+  assert.match(pin.error,/Markdown note/)
+  assert.equal(await button('Unpin note').count(),0)
+  const opened = await command('open',{path:books})
+  assert.equal(opened.tabs.length,2)
+  assert.equal(opened.tabs[1].id,blank.tabs[1].id)
+  assert.equal(opened.tabs[1].path,books)
+  await command('close',{id:blank.tabs[1].id})
   await command('history')
   await command('back')
   await command('forward')
   await command('files',{show:false})
-  await command('folder',{path:'Projects'})
+  const folder = await command('folder',{path:'Projects'})
+  assert.equal(folder.folder,'Projects')
+  const history = await command('history')
+  assert.equal(history.folder,'Projects')
+  const collapsed = await command('setFolders',{expand:false})
+  assert.equal(collapsed.expandedFolders,0)
+  assert.ok(collapsed.revision > history.revision)
+  assert.ok('error' in (await call('command',{revision:history.revision,action:'setFolders',args:{expand:true}}) as object))
+  const expanded = await command('setFolders',{expand:true})
+  assert.ok(expanded.expandedFolders >= 2)
+  const note = await command('open',{path})
+  assert.equal(note.folder,undefined)
   await command('setWidth',{panel:'files',width:225})
   await command('space',{show:true})
   await command('chat',{show:true})

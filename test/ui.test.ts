@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { start } from '../server/http.ts'
-import { windowTest } from './browser.ts'
+import { openChangeHistory, windowTest } from './browser.ts'
 
 test('offline first launch, commit, undo, reload and conflicting draft', async t => {
   const root = mkdtempSync(join(tmpdir(), 'space-ui-'))
@@ -37,7 +37,7 @@ test('offline first launch, commit, undo, reload and conflicting draft', async t
   await page.keyboard.insertText('# Работа\nCafé')
   await page.keyboard.press('Control+s')
   await t.waitFor(() => assert.equal(readFileSync(path, 'utf8'), '# Работа\nCafé'))
-  await button('Change history').click()
+  await openChangeHistory(page)
   await page.locator('.history .change-line').nth(1).waitFor()
   const latest = page.locator('.history .change-line').first()
   await latest.getByRole('button', {name:'Undo'}).click()
@@ -48,7 +48,7 @@ test('offline first launch, commit, undo, reload and conflicting draft', async t
   assert.equal(readFileSync(path, 'utf8'), '')
 
   await page.reload()
-  await button('Change history').click()
+  await openChangeHistory(page)
   await button('Redo').click()
   await page.locator('.history').getByRole('button', {name: 'Redo'}).waitFor({state: 'detached'})
   assert.equal(readFileSync(path, 'utf8'), '# Работа\nCafé')
@@ -71,6 +71,56 @@ test('offline first launch, commit, undo, reload and conflicting draft', async t
   assert.match(await dialog.innerText(), /Local text/)
   assert.equal(readFileSync(path, 'utf8'), 'Changed elsewhere')
   assert.deepEqual(errors, [])
+})
+
+test('only docked Files shares its divider with the first tab', async t => {
+  const {page,button,file,tab} = await windowTest(t,{'A.md':'A','B.md':'B'})
+  const files = page.getByRole('complementary',{name:'Files'})
+  const divider = page.getByRole('separator',{name:'Resize Files'})
+  const first = page.locator('.tab').first()
+  const width = async () => (await files.boundingBox())!.width
+  const checkEdge = async () => {
+    assert.equal((await first.boundingBox())!.x,await width())
+    assert.equal(await first.evaluate(el => getComputedStyle(el).borderLeftWidth),'0px')
+  }
+  await file('A').waitFor()
+  assert.equal(await button('Change history').count(),0)
+  assert.equal(await button('Search Space').getAttribute('aria-keyshortcuts'),'Control+k Meta+k')
+  assert.equal(await button('Search Space').innerText(),'')
+  assert.ok((await button('New tab').boundingBox())!.x > await width() + 5)
+  await file('A').click()
+  await tab('A').waitFor()
+  await checkEdge()
+  await file('B').click({modifiers:['Control']})
+  await tab('B').waitFor()
+  assert.equal(await tab('A').getAttribute('aria-selected'),'false')
+  await checkEdge()
+  const original = await width()
+  await divider.press('ArrowRight')
+  assert.ok(await width() > original)
+  await checkEdge()
+  await divider.dblclick()
+  assert.equal(await width(),original)
+  await checkEdge()
+
+  await button('Chat').click()
+  await checkEdge()
+  await page.setViewportSize({width:990,height:720})
+  await checkEdge()
+  await page.mouse.move(await width() + 4,25)
+  await page.mouse.down()
+  await page.mouse.move(320,25)
+  await page.mouse.up()
+  assert.equal(await width(),320)
+  await checkEdge()
+  await button('Hide Files').click()
+  await button('Show Files').waitFor()
+  assert.equal(await first.evaluate(el => getComputedStyle(el).borderLeftWidth),'1px')
+  await page.setViewportSize({width:989,height:720})
+  await button('Show Files').click()
+  await button('Hide Files').waitFor()
+  assert.equal(await first.evaluate(el => getComputedStyle(el).borderLeftWidth),'1px')
+  assert.ok((await first.boundingBox())!.x > 0)
 })
 
 test('folder icons, F2 and drag moves follow every duplicate tab and repair links', async t => {

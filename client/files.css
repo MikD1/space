@@ -1,9 +1,12 @@
-.files .toolbar { gap: 3px }
-.files .toolbar strong { display: flex; align-items: center; gap: 10px; color: #343947 }
-.files .toolbar strong svg { color: var(--blue) }
-.files .toolbar :is(strong, .square:last-child) svg { width: 18px; height: 18px }
-.files .toolbar .square:not(:last-child) svg, .files footer svg { width: 16px; height: 16px }
-.files :is(.toolbar, footer) button:hover { background: #e8edf7 }
+.panel.files .toolbar { padding-inline: 13px 9px; gap: 2px }
+.files .toolbar strong { display: flex; align-items: center; gap: 8px; color: #343947 }
+.files .toolbar strong svg { color: var(--blue); width: 18px; height: 18px }
+.files .folder-tools { display: flex; align-items: center; gap: 1px }
+.files .folder-tools .square svg { width: 17px; height: 17px }
+.files .folder-tools button:focus-visible { outline-offset: 0 }
+.files .folder-tools button:hover:enabled { color: #344470 }
+.files .toolbar-separator { width: 1px; height: 16px; background: var(--line); margin-inline: 3px }
+.files :is(.toolbar, footer) button:hover:enabled { background: #e8edf7 }
 .files footer {
   border-top: 1px solid var(--line);
   padding: 9px 10px 9px 15px;
@@ -14,6 +17,7 @@
   font-size: 13px;
 }
 .files footer strong { font-weight: 560 }
+.files footer svg { width: 16px; height: 16px }
 .files footer .square { height: 32px; margin-left: auto }
 
 .tree { padding: 13px 7px; color: #3e4656; font-size: 13px; letter-spacing: -.015em }
@@ -88,9 +92,12 @@
 .file-name [type=submit]:disabled { opacity: .46 }
 #file-name-info > div { margin: 4px 3px 1px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; color: var(--subtle) }
 #file-name-info [role=alert] { color: #a1382d }
+@container (max-width: 222px) {
+  .panel.files .toolbar { padding-inline: 10px 6px; gap: 1px }
+  .files .toolbar-separator { margin-inline: 2px }
+  .files .toolbar strong svg { display: none }
+}
 @container (max-width: 215px) {
-  .panel.files .toolbar { padding-inline: 12px 6px; gap: 1px }
-  .files .toolbar strong { gap: 6px }
   .tree-row .tree-item[aria-expanded] { padding-inline: 2px; gap: 4px }
   .tree .children { margin-left: 10px; padding-left: 3px }
   .tree-row .tree-item:not([aria-expanded]) { padding-inline: 10px 4px; gap: 6px }
@@ -98,8 +105,12 @@
   .file-name button { width: 24px }
 }
 @container (max-width: 202px) {
-  .files .toolbar strong svg, .children .tree-item .lucide-folder-closed { display: none }
+  .children .tree-item .lucide-folder-closed { display: none }
   .tree-row { --action-size: 24px }
+}
+@container (max-width: 193px) {
+  .panel.files .toolbar { padding-inline: 8px 4px; gap: 0 }
+  .files .toolbar .square { width: 28px }
 }
 
 .file-menu {

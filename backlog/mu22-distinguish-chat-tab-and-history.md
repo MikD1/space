@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -21,7 +21,9 @@ See the [workspace preview](yfwr-simplify-the-toolbar-and-reveal-the/preview.png
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The [conversation title](../docs/product/codex.md#chat-history) opens recent chats. A square with a pencil starts a conversation. Search Space keeps its magnifying glass and provides the only workspace history entry point in the interface. Note history remains on each note.
+
+The first tab shares the docked Files divider, including after resizing. A history request waits for any draft write started by opening the overlay. No follow-up tasks.
 
 ---
 
@@ -40,8 +42,15 @@ Follow [the agreed layout](yfwr-simplify-the-toolbar-and-reveal-the/product.md#o
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Switch chats from the title, use the compose button and remove the history shortcut.
+- [x] Align the first tab with the docked Files panel.
+- [x] Update browser journeys and guides for the new controls.
+- [x] Run project checks, review independently and resolve findings.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Keep one focusable button for the title and the back arrow so keyboard focus survives a switch. Use the title as a tooltip and retain the Chat history accessible name.
+- Draw the shared line from Files and remove the first tab’s left border only when docked. The resize target still straddles the line.
+- Point view recovery to the overlay as well. This adds a step to reach the workspace timeline from a broken view.
+- Review showed that opening the overlay can start a draft write. Wait for that write before inspecting the revision for Change history. Cancel the wait if the overlay has been dismissed. Keep the revision guard on every command.
+- Independent review and browser recheck completed. `bk check && npm test && npm run build` passed with 283 tests in the combined branch. Checks used disposable workspaces and deterministic model substitutes. No authenticated model calls.

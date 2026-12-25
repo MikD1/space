@@ -4,6 +4,7 @@ import type { Locator, Page, Route } from 'playwright'
 import { rev } from '../server/store.ts'
 import type { AgentState, ChatMessage, Context } from '../shared/agent.ts'
 import { readTranscript } from '../shared/search.ts'
+import { openChangeHistory } from './browser.ts'
 import { fixture, type Step } from './fixture.ts'
 import { releaseTest } from './release.ts'
 
@@ -140,7 +141,7 @@ test('release · Inbox work finishes without a browser and group redo restores o
   await button(card(page),'View changes').click()
   await button(first,'Redo').waitFor()
   assert.equal(await button(card(page),'Undo').count(),4)
-  await button(page,'Change history').click()
+  await openChangeHistory(page)
   await page.getByRole('button',{name:/Codex · 5 changes/}).click()
   await page.locator('.history').getByRole('button',{name:/Inbox\/Pendant.md.*Undone/}).waitFor()
   await app.restart()

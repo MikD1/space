@@ -316,22 +316,24 @@ Process group undo in reverse order. Each successful reversal commit records the
 
 ## Tabs and navigation
 
-The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab returns to the empty document area. The user can show or hide `Files` and `Chat` independently. Space saves no window layouts or panel geometry.
+The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently. Space saves no window layouts or panel geometry.
 
-- A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
+- After finishing any active edit, the tab plus adds and selects a blank tab. The start page offers `New note` at the root and a picker under `Open note`. Disable the picker if there are no notes. Canceling keeps the blank tab. It carries no document context for Codex.
+- A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. The first destination replaces a blank tab’s placeholder without adding a Back entry. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
+- On successful foreground navigation or restoration, reveal the active note by full path in `Files`. Expand its ancestors, clear any folder selection and scroll the tree as needed without taking focus or showing hidden panels or paths. Save, refresh and background opens preserve manual collapses. Expand and collapse all apply recursively within the current window.
 - Switching tabs preserves the editor mode, cursor, scroll position and filters for each open tab. [Back and Forward](../product/workspace.md#tabs-and-navigation) navigate within the current tab. Following a task to its Markdown line and going back restores the filtered list at its previous position.
 - `Save view` on the right of the navigation row creates a new file from the current settings. Closing a tab leaves the view and any files intact.
 - When a request calls for an additional document, Codex opens it in a new tab. If the user is editing a note and asks Codex to gather related notes, preserve the editor's focus unless the user asks to switch. A background assignment leaves the active tab alone.
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
 
 The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
 
-**Tab storage.** Space keeps `.space/tabs.json` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone starts with an empty document area.
+**Tab storage.** Space keeps `.space/tabs.json` local to this VM's workspace using a [repository-local Git exclusion](https://git-scm.com/docs/gitignore). Omit it from automatic commits and `Change history`. A full folder copy preserves it. A fresh clone shows the start page with zero tabs.
 
-**Check.** Open a note, `Tasks` and a saved custom reading list in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the empty document area. Closing every tab and reloading must also leave it empty.
+**Check.** Open a note, `Tasks` and a saved custom reading list in that order. Select `Tasks`, reload the browser and restart Space. Check the order and selection after each step. If a target is missing, skip it and retain the other tabs. If the active target is missing, select the next surviving tab or the previous one at the end of the list. With no valid tabs, show the start page with zero tabs. Verify that two blank tabs survive reload and that closing every tab and reloading leaves none.
 
 ## Workspace model and API
 

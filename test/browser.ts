@@ -3,9 +3,16 @@ import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { chromium, type BrowserContextOptions } from 'playwright'
+import { chromium, type BrowserContextOptions, type Page } from 'playwright'
 import type { Driver } from '../server/driver.ts'
 import { start } from '../server/http.ts'
+
+export async function openChangeHistory(page:Page) {
+  await page.getByRole('button',{name:'Search Space',exact:true}).click()
+  const search = page.getByRole('dialog',{name:'Search Space'})
+  await search.getByRole('button',{name:'Commands'}).click()
+  await search.getByRole('option',{name:'Change history',exact:true}).click()
+}
 
 export async function windowTest(t:TestContext, files:Record<string,string|Buffer>, options:BrowserContextOptions = {}, driver?:Driver) {
   const root = mkdtempSync(join(tmpdir(),'space-window-'))

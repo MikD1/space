@@ -122,6 +122,11 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   function command(title:string,icon:LucideIcon,action:string, args:object={}) {
     if (group !== 'Commands' && group !== 'All' || !fold(title).includes(fold(term))) return
     choices.push({title,icon,group:'Commands',run:async () => {
+      // Focusing the overlay can start a save and change the window revision.
+      if (action === 'history' && app.pendingSave) {
+        await app.pendingSave
+        if (app.overlay !== overlay) return
+      }
       close()
       const {revision} = await app.link.call<WindowState>('inspect')
       await app.link.call('command',{action,revision,args})

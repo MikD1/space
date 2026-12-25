@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, PanelsTopLeft,
-  PanelLeft, Plus, FileImage, LayoutGrid, Pencil, Trash2, X, History, type LucideIcon,
+  Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, File, FileText,
+  FolderClosed, FolderPlus, PanelsTopLeft, PanelLeft, Plus, FileImage, LayoutGrid, Pencil, PenLine,
+  Trash2, X, History, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
-import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
+import { SpaceWindow, blankTarget, notePath, viewPath, join, parent, title } from './window.ts'
 import { ModelPicker } from './model-picker.tsx'
 import './files.css'
 
@@ -31,16 +32,19 @@ function fileIcon(path: string) {
   return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
 }
 
-export function Icon({label, icon: Glyph, click, disabled, expanded}: {
+export function Icon({label, icon: Glyph, click, disabled, expanded, keepFocus}: {
   label: string, icon: LucideIcon, click: (e: MouseEvent<HTMLButtonElement>) => void, disabled?: boolean, expanded?: boolean
+  keepFocus?: boolean
 }) {
-  return <button className="square" title={label} aria-label={label} aria-expanded={expanded} onClick={click} disabled={disabled}>
+  return <button className="square" title={label} aria-label={label} aria-expanded={expanded}
+    onMouseDown={keepFocus ? e => e.preventDefault() : undefined} onClick={click} disabled={disabled}>
     <Glyph aria-hidden/>
   </button>
 }
 
 export function start(app: SpaceWindow, kind: 'folder' | 'note' | 'rename', dir = '', entry?: Entry) {
-  app.creating = {kind, dir, entry}
+  const blankTab = kind === 'note' && app.page?.path === blankTarget ? app.tab : undefined
+  app.creating = {kind, dir, entry, blankTab}
   app.error = ''
   if (dir) app.expanded.add(dir)
   app.panel('files', true)
@@ -52,7 +56,7 @@ export function closePanel(app: SpaceWindow, name: 'chat' | 'files') {
 }
 
 function NameField({app}: {app: SpaceWindow}) {
-  const {kind, dir, entry} = app.creating!
+  const {kind, dir, entry, blankTab} = app.creating!
   const note = kind === 'note' || entry && !entry.dir && notePath(entry.path)
   const view = entry && !entry.dir && viewPath(entry.path)
   const Glyph = entry ? entry.dir ? folderIcon(app, entry.path) : fileIcon(entry.path) : note ? FileText : FolderClosed
@@ -75,7 +79,7 @@ function NameField({app}: {app: SpaceWindow}) {
     requestAnimationFrame(() => {
       const path = entry?.path || dir
       document.querySelector<HTMLElement>(path ? `.tree-item[title="${CSS.escape(path)}"]` :
-        note ? '.files .toolbar [title="New note at root"]' : '.files .toolbar [title="New folder"]')?.focus()
+        note ? '.files .toolbar [title="New note at root"]' : '.files .toolbar [title="New folder at root"]')?.focus()
     })
   }
   async function submit() {
@@ -88,8 +92,11 @@ function NameField({app}: {app: SpaceWindow}) {
     if (entry) {
       if (path !== entry.path) await app.mutate('move', {path: entry.path, base: entry.rev, to: path})
     } else if (note) {
+      // The user can switch tabs or close the start page while choosing a name.
+      const reuse = blankTab && app.tabs.includes(blankTab) && blankTab.stack[blankTab.index].path === blankTarget
+      if (reuse && blankTab !== app.tab) await app.activate(blankTab.id)
       await app.mutate('save', {path, text: '', base: 'absent'})
-      await app.open(path, false, undefined, true)
+      await app.open(path, !!blankTab && !reuse, undefined, true)
     } else await app.mutate('mkdir', {path})
     app.creating = undefined
   }
@@ -242,11 +249,13 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   const [menu, setMenu] = useState<Menu>()
   const [target, setTarget] = useState<string>()
   const drag = useRef<{entry: Entry, opened: Set<string>, timer?: ReturnType<typeof setTimeout>} | null>(null)
-  useEffect(() => {
-    if (app.folder) document.querySelector('.tree-item[aria-current="true"]')?.scrollIntoView({block:'nearest'})
-  },[app.folder])
+  const treeRef = useRef<HTMLDivElement>(null)
   const folders = new Map<string, Entry[]>()
+  // A newly created note can open before its row arrives in the next snapshot.
+  const note = app.draft?.path
+  let listed = false
   for (const item of entries) {
+    if (item.path === note) listed = true
     const dir = parent(item.path)
     if (!folders.has(dir)) folders.set(dir, [])
     folders.get(dir)!.push(item)
@@ -254,6 +263,16 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   for (const group of folders.values()) {
     group.sort((a, b) => Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path, 'en'))
   }
+  const reveal = app.folder || listed ? app.treeReveal : undefined
+  useLayoutEffect(() => {
+    if (reveal === undefined) return
+    const container = treeRef.current!
+    const row = container.querySelector('.tree-item[aria-current]')?.getBoundingClientRect()
+    if (!row) return
+    const bounds = container.getBoundingClientRect()
+    if (row.top < bounds.top) container.scrollTop += row.top - bounds.top
+    else if (row.bottom > bounds.bottom) container.scrollTop += row.bottom - bounds.bottom
+  }, [reveal, app.folder])
 
   function show(entry: Entry, anchor: HTMLElement) {
     setMenu({entry, anchor})
@@ -332,7 +351,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                     app.changed()
                   } else if (note || saved) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
                 }}
-                aria-current={app.folder ? app.folder === path || undefined : app.page?.path === path ? 'page' : undefined}
+                aria-current={app.folder ? app.folder === path || undefined : app.document?.path === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>
                 {dir && (open ? <ChevronDown/> : <ChevronRight/>)}
                 <Glyph/>
@@ -348,14 +367,22 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
     </>
   }
 
+  // Expanded descendants under a closed root are invisible.
+  const roots = folders.get('')?.filter(entry => entry.dir) ?? []
+  const collapse = roots.some(entry => app.expanded.has(entry.path))
   return <aside aria-label="Files" className="panel files" style={{flexBasis: app.filesWidth || undefined}}>
     <header className="toolbar">
       <strong><FolderClosed/>Files</strong>
-      <Icon label="New note at root" icon={Plus} click={() => start(app, 'note')}/>
-      <Icon label="New folder" icon={FolderPlus} click={() => start(app, 'folder')}/>
+      <div className="folder-tools" role="group" aria-label="File actions">
+        <Icon label="New note at root" icon={PenLine} click={() => start(app, 'note')}/>
+        <Icon label="New folder at root" icon={FolderPlus} click={() => start(app, 'folder')}/>
+        <Icon label={collapse ? 'Collapse all folders' : 'Expand all folders'} icon={collapse ? ChevronsDownUp : ChevronsUpDown}
+          keepFocus disabled={!roots.length || !!app.creating} click={() => app.setFolders(!collapse)}/>
+      </div>
+      <span className="toolbar-separator"/>
       <Icon label="Hide Files" icon={PanelLeft} click={() => closePanel(app, 'files')}/>
     </header>
-    <div className={'tree scroll' + (target === '' ? ' drop' : '')} onDragOver={e => over(e, '')} onDrop={drop}>
+    <div ref={treeRef} className={'tree scroll' + (target === '' ? ' drop' : '')} onDragOver={e => over(e, '')} onDrop={drop}>
       {!app.creating && !entries.length && app.link.connected && <div className="empty">No files yet</div>}
       {tree('')}
     </div>

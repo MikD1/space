@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { windowTest } from './browser.ts'
+import { openChangeHistory, windowTest } from './browser.ts'
 import { controller, helpers } from './control.ts'
 
 test('open note history with the keyboard, compare a selected version and restore from a pinned preview',async t => {
@@ -150,7 +150,7 @@ test('five changed intervals yield exactly five Git commits and five visible ver
   const path = 'Trip.md'
   let now = Date.parse('2026-12-10T10:00:00Z')
   const clock = t.mock.method(Date,'now',()=>now)
-  const {service,page,button} = await windowTest(t,{[path]:'Plan'})
+  const {service,page} = await windowTest(t,{[path]:'Plan'})
   clock.mock.restore()
   const {workspace:app} = service
   const {store} = app
@@ -162,7 +162,7 @@ test('five changed intervals yield exactly five Git commits and five visible ver
     app.poll()
   }
   assert.equal(store.git(['rev-list','--count',head+'..HEAD']).toString().trim(),'5')
-  await button('Change history').click()
+  await openChangeHistory(page)
   const rows = page.locator('.timeline .change-line')
   await rows.nth(4).waitFor()
   assert.equal(await rows.count(),5)

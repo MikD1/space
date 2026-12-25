@@ -173,7 +173,7 @@ export class Agent {
     const prompt = overlay ?? draft
     const text = (overlay ? overlay.query : draft.text).trim()
     if (!text || this.busy || (!overlay && (!this.state.connected || this.active))) return
-    const {page} = this.app
+    const page = this.app.document
     const context:Context = structuredClone({
       path:page?.path,settings:page?.live?.settings ?? page?.custom?.settings ?? page?.settings,
       selection:page?.live?.selection,filters:page?.live?.filters,

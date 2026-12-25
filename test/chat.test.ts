@@ -75,6 +75,29 @@ test('Chat sends only explicit context, remembers drafts and follows Markdown ci
   assert.equal(calls.length,1)
 })
 
+test('a blank tab supplies no document, selection or pin to a new conversation', async t => {
+  const calls:Context[] = []
+  const {page,button,tab,file} = await windowTest(t,{'Plan.md':'Train tickets'},{},{
+    async connect() {},
+    async run({delta,prompt}) {
+      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      delta('Ready.')
+    }
+  })
+  await file('Plan').click()
+  await page.getByText('Train tickets').evaluate(el => window.getSelection()!.selectAllChildren(el))
+  await button('New tab').click()
+  await tab('New tab').waitFor()
+  await button('Chat').click()
+  await button('Connect Codex').click()
+  await page.getByLabel('Message Codex').fill('What can you do?')
+  assert.equal(await button('Pin current note').count(),0)
+  await button('Send').click()
+  await page.getByText('Ready.',{exact:true}).waitFor()
+  assert.equal(calls.length,1)
+  for (const key of ['path','quote','pin','selection','settings','filters']) assert.ok(!(key in calls[0]),key)
+})
+
 test('Message search and Results work without connecting, even in a narrow window', async t => {
   const {page,button} = await windowTest(t,{
     '.space/chats/draft.md':writeTranscript({id:'draft',title:'Trip plan',messages:[

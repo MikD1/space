@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { start } from '../server/http.ts'
-import { windowTest } from './browser.ts'
+import { openChangeHistory, windowTest } from './browser.ts'
 
 const wait = {timeout: 7500}
 
@@ -31,7 +31,7 @@ test('brief typing pauses, blur and shortcuts save quietly until leaving the not
   await button('Chat').focus()
   await t.waitFor(() => assert.equal(read('Trip.md'),'Plan abc'),wait)
   assert.equal(history.rows().length,0)
-  await button('Change history').click()
+  await openChangeHistory(page)
   await page.locator('.history .change-line').waitFor()
   assert.equal(history.rows().length,1)
   assert.deepEqual(history.detail(history.rows()[0].id),[{path:'Trip.md',before:'Plan ',after:'Plan abc'}])
@@ -39,6 +39,30 @@ test('brief typing pauses, blur and shortcuts save quietly until leaving the not
   await button('Read note').click()
   await button('Edit Markdown').waitFor()
   assert.equal(history.rows().length,1)
+})
+
+test('Change history from the overlay waits for the save triggered by opening it', async t => {
+  const {page,button,file,read} = await windowTest(t,{'Trip.md':'Plan'})
+  await file('Trip').click()
+  await button('Edit Markdown').click()
+  const editor = page.getByRole('textbox',{name:'Markdown'})
+  await editor.press('Control+End')
+  const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>()
+  await page.route('**/api',async route => {
+    if (route.request().postDataJSON().action === 'writeDraft') {
+      started.resolve()
+      await finish.promise
+    }
+    await route.fallback()
+  })
+  await page.keyboard.insertText(' ahead')
+  await page.keyboard.press('Control+k')
+  await started.promise
+  await page.getByRole('option',{name:'Change history',exact:true}).click()
+  assert.ok(await page.getByRole('dialog',{name:'Search Space'}).isVisible())
+  finish.resolve()
+  await page.locator('.history .change-line').waitFor()
+  assert.equal(read('Trip.md'),'Plan ahead')
 })
 
 test('typing keeps the earlier task notification and its Undo target', async t => {
