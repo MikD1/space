@@ -438,7 +438,7 @@ for (const point of ['before-ref','after-ref']) {
       job:{id:'finish',attempt:'first',conversation:'chat',status:'running',time:new Date().toISOString(),
         partial:'',progress:'Working',changes:[],unsolicited:[]}
     }
-    files.save(entry,{}, {id:'request',role:'user',text:'Question',assignment:'finish'},'Test')
+    files.save(entry,{}, {id:'request',role:'user',text:'Question',assignment:'finish'},files.prepareChat('chat','Test'))
     entry.job.stream = [{id:'reply',role:'assistant',assignment:'finish',phase:'final_answer',text:'Answer'}]
     files.checkpoint(entry)
     crash = true

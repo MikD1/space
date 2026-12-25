@@ -4,7 +4,7 @@ import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { indexedNote } from '../shared/search.ts'
-import { allowed, planMove, within } from './files.ts'
+import { allowed, planMove, reverseSettings, settings, within } from './files.ts'
 import { codeRoot, variants } from './views.ts'
 import { viewPath } from '../shared/views.ts'
 import { rev, type Store } from './store.ts'
@@ -404,6 +404,12 @@ export class History {
       if (current !== path && this.store.read(path) !== null) throw Error('Original path has been reused: ' + path)
       if (from !== null) this.checkIdentity(row,path)
       const live = this.store.read(current)
+      if (path === settings && !equal(from,live)) {
+        const merged = reverseSettings(from,to,live,row.action)
+        if (merged === undefined) return kept
+        add(current,live,merged)
+        continue
+      }
       if (from === null && live !== null) throw new Error('Name already taken: ' + current)
       const value = row.action === 'task' ? reverseTask(from,to,live) : apply(from, to, live)
       if (value === undefined) return kept

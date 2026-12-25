@@ -12,7 +12,7 @@ The browser sends the text after a second of quiet or about two seconds of typin
 
 Suppose you ask, “Record our decision in the trip plan.”
 
-1. Space captures the conversation, pinned destination, active view and any quote you sent. It starts a temporary Codex thread for this attempt.
+1. Space captures the conversation, pinned destination, active view and any quote you sent. It resolves the [model and reasoning effort](design.md#model-selection) for this attempt and starts a temporary Codex thread.
 2. The [workspace instructions and skills](../product/skills.md) guide the work. The `decisions` skill tells Codex to check the destination and preserve the reasons for the choice.
 3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. Codex can look up public sources through the model service.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.

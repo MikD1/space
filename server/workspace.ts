@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
+import { requireChoice, type AgentModel } from '../shared/models.ts'
 import { Store, rev } from './store.ts'
 import { planPatch } from './patch.ts'
 import { transcriptPath } from './citations.ts'
@@ -10,8 +11,8 @@ import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
-import { allowed, checkName, checkPath, iconEdit, icons, planMove, planSave,
-  references, removeIcons, settings, viewMetadata, within } from './files.ts'
+import { allowed, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
+  references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
 
 export type Actor = {
@@ -40,6 +41,7 @@ function draftReceipt(history: History, row: Row, path: string, text: string) {
 export class Workspace {
   store: Store
   history: History
+  models: AgentModel[] = []
   private views: ViewCatalog
   notify: () => void = () => {}
   indexUpdate: (paths:string[]) => void = () => {}
@@ -98,8 +100,9 @@ export class Workspace {
         try { tabs = readTabs(this.store,tree,moveEvents) }
         catch { warning = (warning + ' Cannot restore local tabs.').trim() }
         const drafts = actor.assignment ? undefined : this.store.draftWrites()
-        return { tree, history: this.history.rows(true), drafts, warning, tabs, moveEvents, icons: icons(this.store) }
+        return { tree, history: this.history.rows(true), drafts, warning, tabs, moveEvents, ...workspaceSettings(this.store) }
       }
+      case 'modelSettings': return {...modelSettings(this.store), models:this.models}
       case 'sources': return sources(this.store)
       case 'attachment': return attachment(this.store,args.path,args.note)
       case 'views': return this.views.list()
@@ -127,7 +130,10 @@ export class Workspace {
         const row = this.history.rows(true).find(row => row.id === args.id)
         if (!row) throw Error('Unknown change')
         row.paths.forEach(historicalPath)
-        return this.history.detail(args.id)
+        const detail = this.history.detail(args.id)
+        if (!actor.assignment) return detail
+        return detail.map(file => file.path === settings
+          ? {...file,before:settingsPreview(file.before),after:settingsPreview(file.after)} : file)
       }
       case 'read':
       case 'resource': {
@@ -230,6 +236,10 @@ export class Workspace {
         case 'icon':
           plan = { edits:[iconEdit(this.store,args.path,args.icon)] }
           break
+        case 'setModel':
+          if (args.choice) requireChoice(this.models,args.choice)
+          plan = { edits:[modelEdit(this.store,args.base,args.scope,args.choice)] }
+          break
         case 'upload': {
           if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(args.path) || !args.base64)
             throw Error('Expected an image')
@@ -265,7 +275,7 @@ export class Workspace {
         if (moves && transcriptPath(edit.path) && Buffer.isBuffer(edit.data)) continue
         // A move may repair source references in place, never move the implementation itself.
         if (moves && viewMetadata(edit.path) && Buffer.isBuffer(edit.data) && edit.base !== 'absent') continue
-        if (edit.path === settings && (inverse || action === 'icon' || action === 'delete' || moves)) continue
+        if (edit.path === settings && (inverse || action === 'icon' || action === 'setModel' || action === 'delete' || moves)) continue
         checkPath(edit.path)
         if (within(edit.path,'.space/views') && !inverse && action !== 'saveCustom' && action !== 'updateSource' && action !== 'patch')
           throw Error('Use the shared implementation editor to change view code')

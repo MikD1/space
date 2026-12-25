@@ -35,12 +35,12 @@ erDiagram
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
 | Target | Relative file path, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
 | Tab list | Local JSON in `.space/tabs.json` holds ordered targets, the active index and a move ID for reconciliation |
-| Settings | Tracked JSON in `.space/settings.json` maps folder paths to icon names |
+| Settings | Tracked `.space/settings.json` holds folder icons and optional `codex.chat` and `codex.overlay` pairs. Each pair stores a model identifier and effort |
 | Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
 | Saved view | The variant name comes from the filename without `.view.md`. The file holds a view ID and a JSON settings object. References in `source`, `folder` and `sources` follow moves |
 | Installation | Space supplies Tasks and Knowledge Graph under `sdk/examples/<id>/` |
 | Implementation | The directory name gives the ID. Each installed view or workspace view in `.space/views/<id>/` has `view.md` (name, API version, icon and defaults), `index.html`, `styles.css` and `view.js`. An edit to shared custom code records the affected variant paths |
-| Transcript | A Markdown file under `.space/chats/` with stable conversation metadata and a title |
+| Transcript | A Markdown file under `.space/chats/` with a title, stable ID, optional pin and optional `codex` pair in its header. Omitting the pair follows the current Chat default |
 | Message | Stable ID, author and quoted Markdown body. The [codec](../../shared/search.ts) keeps the assignment, quotation, optional assistant phase, question flag and activity group boundary separate from searchable text |
 | Assignment | Tracked `.space/assignments/<id>.json` holds unfinished work and any chat context for retry. On success the final commit removes this file and stores the result in its `completion` field |
 | Completion | Assignment and attempt IDs, optional conversation ID, time, status, request digest, processed inputs and the IDs of changes and unsolicited edits |
@@ -55,6 +55,10 @@ erDiagram
 The first-parent history supplies the timeline and operation IDs. Merges contribute one combined external change. Space reads completions across reachable branches, including requests that made no edits. A duplicate operation or change ID cannot replace the original undo target. The latest reversal determines the visible state. A `Kept` reversal records an ambiguous edit or a folder with remaining children without altering those files. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
 
 Service commits keep chat messages and assignment state together at send, pause, answer, completion and interruption. Quotes retain their original text. A linked move repairs the pin, quote path and parsed destinations in the latest transcript. Cards use the committed assignment ID even if the final response was lost. Stopped or interrupted work needs an explicit retry. The service never restores a tool capability from disk.
+
+The [model catalog](design.md#model-selection) lives in memory. Only explicit choices travel with the workspace. Older settings and conversations without a pair follow the same defaults as new ones. Conversation metadata stays out of searchable message text.
+
+An unaccepted one-off draft stays in the window while the user corrects the choice in Settings. The browser tab stores only the latest accepted one-off assignment ID in `sessionStorage` to find a failed request after reload. The service keeps its recoverable content in the local checkpoint.
 
 ## Derived search data
 

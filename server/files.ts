@@ -3,6 +3,8 @@ import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { diffChars } from 'diff'
 import type { Entry, Edit, Move } from '../shared/model.ts'
+import type { ModelSettings } from '../shared/api.ts'
+import { modelChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
 import { parseMarkdown, destination, patch, firstHeading } from '../shared/markdown.ts'
 import { rev, type Store } from './store.ts'
 
@@ -42,22 +44,112 @@ export function checkName(tree: Entry[], path: string, except?: string) {
 }
 
 const layout = z.looseObject({ icons: z.record(z.string(), z.string()).default({}) })
-function readSettings(store: Store) {
-  const data = store.read(settings)
-  const value = data === null ? {icons:{}} : layout.parse(JSON.parse(data.toString()))
-  return { base: rev(data), value }
+const choices = z.looseObject({}).default({})
+const optionalChoice = modelChoice.optional()
+const invalidSettings = 'Cannot read workspace settings. Check .space/settings.json.'
+const settingsData = (value:unknown) => Buffer.from(JSON.stringify(value,null,2) + '\n')
+
+function parseSettings(data:Edit['data']) {
+  try {
+    if (data === null) return layout.parse({})
+    if (Buffer.isBuffer(data) && isUtf8(data)) return layout.parse(JSON.parse(data.toString()))
+  } catch { /* Do not include file contents in diagnostics. */ }
+  throw Error(invalidSettings)
 }
 
-export function icons(store: Store): Record<string,string> {
-  try { return readSettings(store).value.icons }
-  catch { return {} }
+function readSettings(store: Store) {
+  const data = store.read(settings)
+  return { base: rev(data), value:parseSettings(data) }
+}
+
+// Check each preference separately. An invalid edit to one mode must not
+// change the other mode's selection or turn it into an implicit default.
+function publicChoices(value:unknown, base:string):ModelSettings {
+  try {
+    const raw = choices.parse(value)
+    const chat = optionalChoice.safeParse(raw.chat), overlay = optionalChoice.safeParse(raw.overlay)
+    if (chat.success && overlay.success) return {base,chat:chat.data,overlay:overlay.data}
+    if (chat.success || overlay.success) {
+      const invalidScope = chat.success ? 'overlay' : 'chat'
+      const name = chat.success ? 'Search Space' : 'Chat'
+      return {base,chat:chat.data,overlay:overlay.data,invalidScope,
+        error:'Cannot read the '+name+' default. Check .space/settings.json.'}
+    }
+  } catch { /* The whole codex section is invalid. */ }
+  return {base,error:invalidSettings}
+}
+
+export function workspaceSettings(store:Store): {icons:Record<string,string>,codex:ModelSettings} {
+  try {
+    const {base,value} = readSettings(store)
+    return {icons:value.icons,codex:publicChoices(value.codex,base)}
+  } catch { return {icons:{},codex:{base:'invalid',error:invalidSettings}} }
+}
+
+// Agent history can describe public preferences without disclosing unrelated
+// fields from the protected settings file, even in an older revision.
+export function settingsPreview(text:string|null) {
+  if (text === null) return null
+  try {
+    const value = parseSettings(Buffer.from(text))
+    const {chat,overlay} = publicChoices(value.codex,'')
+    return settingsData({icons:value.icons,codex:{chat,overlay}}).toString()
+  } catch { return '[Invalid settings]' }
+}
+
+export function modelSettings(store:Store) {
+  return workspaceSettings(store).codex
+}
+
+function setChoice(value:z.infer<typeof layout>, scope:'chat'|'overlay', choice?:ModelChoice|null) {
+  const codex = choices.parse(value.codex)
+  optionalChoice.parse(codex[scope])
+  if (choice) codex[scope] = choice
+  else delete codex[scope]
+  if (Object.keys(codex).length) value.codex = codex
+  else delete value.codex
+}
+
+export function modelEdit(store:Store, base:string, scope:'chat'|'overlay', choice:ModelChoice|null):Edit {
+  const saved = readSettings(store)
+  if (saved.base !== base) throw Error('Stale revision for workspace settings. Review the current selection.')
+  try { setChoice(saved.value,scope,choice) }
+  catch { throw Error(invalidSettings) }
+  return {path:settings,base,data:settingsData(saved.value)}
+}
+
+// Model and effort form one preference. A text patch could accidentally
+// combine a restored model with a newer effort, or remove unrelated settings.
+export function reverseSettings(from:Edit['data'], to:Edit['data'], live:Edit['data'], action:string) {
+  try {
+    const source = parseSettings(from), target = parseSettings(to), current = parseSettings(live)
+    if (action === 'setModel') {
+      const [a,b,c] = [source,target,current].map(s => choices.parse(s.codex))
+      for (const scope of ['chat','overlay'] as const) {
+        if (JSON.stringify(a[scope]) === JSON.stringify(b[scope])) continue
+        if (!sameChoice(optionalChoice.parse(a[scope]),optionalChoice.parse(c[scope]))) return
+        setChoice(current,scope,optionalChoice.parse(b[scope]))
+      }
+    } else if (action === 'icon' || action === 'delete') {
+      const [a,b,icons] = [source,target,current].map(s => new Map(Object.entries(s.icons)))
+      for (const path of new Set([...a.keys(),...b.keys()])) {
+        const before = a.get(path), after = b.get(path)
+        if (before === after) continue
+        if (icons.get(path) !== before) return
+        if (after === undefined) icons.delete(path)
+        else icons.set(path,after)
+      }
+      current.icons = Object.fromEntries(icons)
+    } else return
+    return settingsData(current)
+  } catch { /* Keep malformed or unrecognized settings intact. */ }
 }
 
 function updateIcons(store: Store, transform: (icons: Map<string,string>) => void): Edit {
   const { base, value } = readSettings(store)
   const items = new Map<string,string>(Object.entries(value.icons))
   transform(items)
-  const data = Buffer.from(JSON.stringify({...value, icons: Object.fromEntries(items)}, null, 2) + '\n')
+  const data = settingsData({...value, icons: Object.fromEntries(items)})
   return { path: settings, base, data }
 }
 
@@ -67,7 +159,7 @@ export function iconEdit(store: Store, path: string, icon: string) {
 }
 
 export function removeIcons(store: Store, paths: Set<string>) {
-  if (!Object.keys(icons(store)).some(key => paths.has(key))) return []
+  if (!Object.keys(workspaceSettings(store).icons).some(key => paths.has(key))) return []
   return [updateIcons(store, items => {
     for (const path of paths) items.delete(path)
   })]
@@ -217,7 +309,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
       edits.push({ path:target, base:'absent', data }, { path, base:entry.rev, data:null })
     } else if (rev(data) !== entry.rev) edits.push({ path, base:entry.rev, data })
   }
-  if (Object.keys(icons(store)).some(path => targets.has(path))) {
+  if (Object.keys(workspaceSettings(store).icons).some(path => targets.has(path))) {
     edits.push(updateIcons(store, items => {
       for (const [path, icon] of items) {
         const target = targets.get(path)

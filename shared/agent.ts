@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Entry } from './model.ts'
+import { modelChoice, type AgentModel, type ModelChoice } from './models.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const path = z.string().min(1).max(4096)
@@ -15,7 +16,8 @@ export const agentRequest = z.discriminatedUnion('action',[
   z.strictObject({action:z.literal('status')}),
   z.strictObject({action:z.literal('connect')}),
   z.strictObject({action:z.literal('chat'),conversation:key}),
-  z.strictObject({action:z.literal('send'),id:key,conversation:key.optional(),text,context}),
+  z.strictObject({action:z.literal('send'),id:key,conversation:key.optional(),text,context,codex:modelChoice.optional()}),
+  z.strictObject({action:z.literal('chatModel'),conversation:key,previous:modelChoice.nullable(),choice:modelChoice.nullable()}),
   z.strictObject({action:z.literal('pin'),conversation:key,path:path.nullable()}),
   z.strictObject({action:z.literal('answer'),...identity,questionId:key,text}),
   z.strictObject({action:z.literal('approve'),...identity,token:key,allow:z.boolean()}),
@@ -29,7 +31,9 @@ export type ChatMessage = {
   id:string,role:'user'|'assistant',text:string,assignment?:string,quote?:Context['quote']
   phase?:z.infer<typeof messagePhase>,question?:true,startsGroup?:true
 }
-export type Chat = {id:string,title:string,pin?:string,messages:ChatMessage[]}
+export type Chat = {
+  id:string,title:string,pin?:string,codex?:ModelChoice,codexError?:string,messages:ChatMessage[]
+}
 export type ChatHeader = Omit<Chat,'messages'> & {preview?:string}
 export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
@@ -38,5 +42,5 @@ export type Job = {
   question?:string,questionId?:string,deletion?:{token:string,targets:Entry[],references:string[]}
 }
 export type AgentState = {
-  connected:boolean,error?:string,chats:ChatHeader[],jobs:Job[]
+  connected:boolean,error?:string,models?:AgentModel[],chats:ChatHeader[],jobs:Job[]
 }

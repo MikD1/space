@@ -53,8 +53,8 @@ and revokes their channels`" .-> Space.Frame
 receives updates`" .-> Space.Api
   Space.Frame -. "`queries data and requests
 a named operation`" .-> Space.Web
-  Space.Api -. "`controls temporary
-threads and turns`" .-> Space.Codex
+  Space.Api -. "`lists models and starts
+temporary threads and turns`" .-> Space.Codex
   Space.Api -. "`runs offline scripts and commands`" .-> Space.Scripts
   Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`commits files and
@@ -118,8 +118,8 @@ and requests commits`" .-> SpaceApi.Store
   SpaceApi.History -. "`resolves links again on reversal`" .-> SpaceApi.Documents
   SpaceApi.History -. "`reads file versions
 and commit metadata`" .-> SpaceApi.Store
-  SpaceApi.Jobs -. "`controls temporary
-threads and turns`" .-> SpaceCodex
+  SpaceApi.Jobs -. "`lists models and starts
+temporary threads and turns`" .-> SpaceCodex
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks files and persists
@@ -156,8 +156,8 @@ graph TB
 and revokes their channels`" .-> LocalHost.Frame
   LocalHost.Frame -. "`queries data and requests
 a named operation`" .-> LocalHost.Web
-  LocalVm.Api -. "`controls temporary
-threads and turns`" .-> LocalVm.Codex
+  LocalVm.Api -. "`lists models and starts
+temporary threads and turns`" .-> LocalVm.Codex
   LocalVm.Api -. "`runs offline scripts and commands`" .-> LocalVm.Scripts
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`commits files and

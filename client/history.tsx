@@ -181,7 +181,8 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
   const path = moved?.to ?? row.paths[0]
   const Glyph = row.dirsAfter?.includes(path) || row.dirsBefore?.includes(path) ? FolderClosed :
     ['save','patch','task','restore'].includes(row.action) ? Pencil : FileText
-  const info = row.action + ' · ' + row.origin
+  const action = row.action === 'setModel' ? 'Set Codex default' : row.action
+  const info = action + ' · ' + row.origin
   const extra = row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)
   const state = row.state !== 'Applied' && ' · ' + row.state
   return <div className="change-line">
@@ -189,7 +190,7 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
       <button className="disclose" aria-expanded={open} onClick={toggle}
         title={card ? info + ' · ' + new Date(row.time).toLocaleString('en') : undefined}>
         {card ? <><Glyph/><span>{path ? title(path) : row.action}{extra}{state}
-          <small>{!moved && row.action + ' · '}{label}</small></span></> :
+          <small>{!moved && action + ' · '}{label}</small></span></> :
           <><ChevronRight/><span>{label}{extra}
             <small>{info} · <Time value={row.time}/>{state}</small></span></>}
       </button>

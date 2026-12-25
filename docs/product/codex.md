@@ -8,6 +8,21 @@ Use **Chat** for a conversation you can resume. Use [Search Space](search.md) fo
 
 Codex can read materials across the current workspace, including selected sources under `.space`. There are no per-note or per-folder access controls. Use separate workspaces for material you want to keep apart. Space protects Git internals, recovery records and account credentials.
 
+## Choose a model
+
+Open **Settings** with the gear at the bottom of **Files**. Connect Codex to see the available models. Until you make a choice, each mode follows Codex defaults.
+
+- Set **Chat** for ongoing conversations. For example, choose a higher reasoning level to compare several project plans.
+- Set **Search Space** for one-off requests. You can use a faster model here without changing Chat. The overlay always uses this setting.
+
+Choosing a model selects its recommended **Reasoning** level. You can choose a different level from those the model offers. Space saves the pair with the workspace. **Use Codex defaults** clears the setting for that mode. **Refresh models** reloads the catalog.
+
+To change just one conversation, click the button showing the model and reasoning below the message field. Changing either value saves both for this chat. A new chat keeps that choice in its draft until you send the first message. Reopen the conversation from **Chat history** to continue with the same pair.
+
+**Use Chat defaults** clears the conversation's choice. Changes to the Chat default apply to the next message in every conversation without its own choice, including older chats.
+
+Changing the selection leaves work in progress alone. **Retry** uses the current choice for the original conversation or Search Space. If a saved choice becomes unavailable, reconnect to refresh the list or select a replacement before sending or retrying.
+
 ## Search the web, analyze files and work with images
 
 Ask “Check the latest Node.js release online and link the official announcement.” Space shows **Searching the web** during a lookup. Follow the source in the answer to check it. Queries may reach external services. Avoid including private details. Typing in **Search Space** alone stays local.
@@ -41,6 +56,8 @@ You can also ask to save part of a reply as a note. Name the destination when it
 Enter a request in **Search Space** and select **Ask Codex**. **Connect and ask** connects and sends the request in one step. A short reply appears above the local results. Try “Find my Kyoto plan and open it in another tab.”
 
 A one-off request leaves no conversation in **Chats**. Changes still appear in a notification and in **Change history**. Reopen **Search Space** to answer a pending question, review a deletion or stop the assignment.
+
+If Space cannot accept your request because a model is unavailable, you can close the overlay, correct the choice in **Settings** and reopen **Search Space** to send the same draft. The unsent text lasts until you edit it or reload the page. If the last accepted one-off request failed, the same browser tab can show **Retry** after a reload. **Dismiss** hides that failure.
 
 ## Long-running assignments
 

@@ -33,6 +33,7 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
 | Markdown, targeted edits, checkboxes, dates and earlier note text | `save`, `patch`, `task`, `restore` |
 | Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
+| Read model choices, set a workspace default or change the original chat | `modelSettings`, `setModel`, `chatModel` |
 | List views, read defaults, inspect a saved file and save a variant of any view | `views`, `resolveView`, `readView`, `saveView` |
 | Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
 | Copy missing instructions and skills | `installInstructions` |
@@ -44,6 +45,14 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
 
 For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
+
+### Model preferences
+
+Space instructs Codex to change [model or reasoning preferences](../product/codex.md#choose-a-model) only on explicit request. Each change affects future sends and retries. The current attempt keeps its selection.
+
+- Use `modelSettings` with `{}` to read the workspace defaults, their `base` revision and the connected model catalog. Choose a supported `{model, effort}` pair.
+- To update a workspace default, call `setModel` with `scope` set to `chat` or `overlay`, the current `base`, and the pair as `choice`. Pass `null` to follow Codex defaults. Supply an operation ID. The change appears in history. For workspace settings, `detail` exposes only icons and validated model preferences to Codex.
+- For the original Chat conversation, read its `transcript` and pass its current `codex` pair as `previous` to `chatModel`. Use `null` if absent. Set `choice` to a pair or `null` to follow Chat defaults. This updates conversation metadata like a pin. One-off requests and subagents cannot change a conversation's choice.
 
 ## Window controls
 

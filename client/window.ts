@@ -173,10 +173,14 @@ export class SpaceWindow {
     })
   }
 
-  showSearch(query = '', group: Overlay['group'] = 'All') {
-    this.overlay = {query, group}
-    this.agent.quote(this.overlay)
-    this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob
+  showSearch(query?: string, group?: Overlay['group']) {
+    if (query === undefined && group === undefined && this.agent.unsentOverlay) {
+      this.overlay = this.agent.unsentOverlay
+    } else {
+      this.overlay = {query:query ?? '', group:group ?? 'All'}
+      this.agent.quote(this.overlay)
+    }
+    this.agent.overlayJob = attention(this.agent.overlays)?.id ?? this.agent.overlayJob ?? this.agent.failedOverlay
     this.changed()
   }
 
@@ -228,7 +232,7 @@ export class SpaceWindow {
         if (!this.agent.current) return this.agent.pinTo(args.path)
         return
       case 'open': return this.navigate(args,guard)
-      case 'search': return this.showSearch(args.query,args.group)
+      case 'search': return this.showSearch(args.query ?? '',args.group)
       case 'view': return this.navigate({path:viewTarget(args.implementation),newTab:args.newTab,settings:args.settings},guard)
       case 'viewSettings': return this.setViewSettings(args.settings)
       case 'resetViewSettings': return this.resetViewSettings(guard)
@@ -608,6 +612,7 @@ export class SpaceWindow {
     const row = result.change
     this.follow(row.id, row.moves)
     this.toast = row
+    if (action === 'setModel') this.toast = {...row,description:'Codex settings updated'}
     if (action === 'task') {
       const {edit} = args as {edit:TaskEdit}
       this.toast = {...row, description: 'postpone' in edit ? 'Postponed by one day' :

@@ -90,6 +90,11 @@ export function Progress({app,job,questionShown=false,statusShown=false}:Props &
             onClick={() => agent.run(() => agent.request({action:'stop',id,attempt}))}><Square/>Stop Codex</button>
         : <button className="action" disabled={disabled || !agent.state.connected || !!(job.conversation && agent.active)}
             onClick={() => agent.run(() => agent.request({action:'retry',id,attempt}))}>Retry</button>}
+      {!job.conversation && status === 'failed' && <button onClick={() => {
+        agent.overlayJob = undefined
+        agent.rememberOverlay()
+        app.changed()
+      }}>Dismiss</button>}
     </>}
   </div>
 }

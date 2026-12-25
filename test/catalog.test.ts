@@ -128,6 +128,17 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   }
   const revision = (path:string) => app.workspace.store.revision(path)
   await use('snapshot')
+  const choice = {model:'test-model',effort:'low'}
+  app.workspace.models = [{model:choice.model,displayName:'Test',isDefault:true,defaultEffort:'low',efforts:['low']}]
+  const settings = await use('modelSettings') as {base:string}
+  const selection = {scope:'chat',base:settings.base,choice}
+  await assert.rejects(call('setModel',selection),/stable op/)
+  const selected = await use('setModel',selection,'default') as {change:Row}
+  assert.equal(selected.change.assignment,'data')
+  assert.equal(selected.change.origin,'Codex')
+  assert.equal((await call('setModel',selection,'default') as {change:Row}).change.id,selected.change.id)
+  await use('chatModel',{previous:null,choice})
+  await use('chatModel',{previous:choice,choice:null})
   await use('retryIndex')
   await use('search',{query:'samples'})
   await use('tasks',{filters,timezone:'UTC'})

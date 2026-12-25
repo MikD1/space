@@ -8,7 +8,7 @@ A workspace is one folder you own. It can hold [Markdown notes](notes.md), attac
 
 Open the forwarded address in your browser. Choose **New note**, enter a name in the tree and press `Enter` to start writing. Use **Open note** to pick an existing note. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
 
-To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries folder icons, conversations, file versions and completed assignments. Each clone starts with its own empty tab list. Codex credentials stay outside the workspace.
+To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries settings, conversations, file versions and completed assignments. Each clone starts with its own empty tab list. Codex credentials stay outside the workspace.
 
 ## File browser
 
@@ -19,6 +19,12 @@ To switch workspaces, restart the service with a different path and reload the b
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
 - Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
 
+## Settings
+
+Open the gear beside the workspace name at the bottom of **Files**. **Show .space folder** changes the file tree in this window, even while Codex is disconnected. The same command is available in **Search Space**.
+
+Choose [a model and reasoning level](codex.md#choose-a-model) separately for Chat and Search Space. These preferences belong to the workspace. You can undo a change in **Change history**.
+
 ## Inside the workspace folder
 
 Space keeps its files in `.space` at the root of your workspace.
@@ -26,13 +32,13 @@ Space keeps its files in `.space` at the root of your workspace.
 | Contents | What travels with a full Git clone |
 | --- | --- |
 | `instructions.md`, `skills/`, `chats/` | [Workspace instructions and skills](skills.md) and conversation transcripts in Markdown |
-| `settings.json`, `views/` | Folder icons, custom view code and its original settings |
+| `settings.json`, `views/` | Folder icons, Codex defaults, custom view code and its original settings |
 | `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |
 | `tabs.json`, `pending/` | These stay on this copy. They hold open tabs and recovery data. |
 
 Git keeps [change history](history.md) and completed assignments in the commits themselves. While you write, the file on disk can be newer than the last commit. Space keeps temporary recovery data in `.space/pending/` until it records the version. Finish editing before making a clone.
 
-The `.space` folder is hidden by default. Use **Show .space folder** in the footer or **Search Space** to see accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
+The `.space` folder starts hidden. [Showing it](#settings) reveals accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
 
 ## Deletion and recovery
 

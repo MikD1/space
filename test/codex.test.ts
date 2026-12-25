@@ -58,6 +58,31 @@ test('absent CLI, unavailable isolation, expired login and API keys all fail clo
   }
 })
 
+test('model discovery pages through visible entries and each turn checks its model and effort', async t => {
+  const {root,home} = disposable(t)
+  const driver = new Codex({offline:{home,executable}})
+  const choice = {model:'beta',effort:'max'}
+  const configure = (catalog?:string,expected?:typeof choice) =>
+    writeFileSync(join(home,'auth.json'),JSON.stringify({mode:'chatgpt',catalog,expected}))
+  configure(undefined,choice)
+  assert.deepEqual(await driver.connect(root),[
+    {model:'alpha',displayName:'Alpha',isDefault:true,defaultEffort:'medium',efforts:['medium','high']},
+    {model:'beta',displayName:'Beta',isDefault:false,defaultEffort:'low',efforts:['low','max']}
+  ])
+  const {turn,deltas} = capture(root,JSON.stringify({steps:[{delta:'selected'}]}))
+  await driver.run({...turn,codex:choice})
+  assert.deepEqual(deltas,['selected'])
+  for (const codex of [{model:'gone',effort:'low'},{model:'beta',effort:'medium'}])
+    await assert.rejects(driver.run({...turn,codex}),/model or reasoning level is unavailable/)
+  configure('mismatch')
+  await assert.rejects(driver.run(turn),/model or reasoning level is unavailable/)
+  for (const catalog of ['loop','empty']) {
+    configure(catalog)
+    await assert.rejects(driver.connect(root),/could not list available models/)
+  }
+  assert.deepEqual(deltas,['selected'])
+})
+
 test('stdio streams, reports tools, forwards only attempt-bound calls and redacts unsafe errors', async t => {
   const {root} = disposable(t)
   const {turn,deltas,calls,progress} = capture(root)
@@ -181,7 +206,7 @@ test('only CLI metadata for the active main thread authorizes Space edits or use
     return JSON.parse((await replies.next()).value!).result
   }
   for (const thread of ['child',undefined]) {
-    for (const action of ['save','upload','delete','batch','ask','pin','command','invokeView','processed']) {
+    for (const action of ['save','upload','delete','batch','ask','pin','chatModel','setModel','command','invokeView','processed']) {
       const reply = await invoke(thread,action)
       assert.equal(reply.isError,true)
       assert.match(reply.content[0].text,/main thread/)

@@ -4,6 +4,7 @@ import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage
 import { taskQuery, taskEdit } from './tasks.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
+import { agentModel, modelChoice } from './models.ts'
 
 const key = z.string().min(1).max(160)
 const path = z.string().min(1).max(4096)
@@ -14,6 +15,11 @@ const entry = z.object({ path, dir: z.boolean(), rev: key })
 const fileChange = z.object({ path, before: z.string().nullable(), after: z.string().nullable(), restoreUnavailable: z.string().optional() })
 export type FileChange = z.infer<typeof fileChange>
 const pendingDraft = z.object({ path, rev: key, op: key })
+const modelSettings = z.strictObject({
+  base:key, chat:modelChoice.optional(), overlay:modelChoice.optional(), error:z.string().optional(),
+  invalidScope:z.enum(['chat','overlay']).optional()
+})
+export type ModelSettings = z.infer<typeof modelSettings>
 const row = z.looseObject({
   id: key, op: key, hash: z.string(), time: z.string(), origin: z.string(), action: key,
   paths: z.array(path), commit: key, state: z.enum(['Applied','Undone','Kept'])
@@ -76,6 +82,7 @@ export type MoveEvent = { id: string, moves: Move[] }
 export type Snapshot = {
   drafts?: z.infer<typeof pendingDraft>[]
   agent?: AgentState
+  codex?: ModelSettings
   tree: Entry[], history: Row[], warning: string,
   tabs: Tabs, icons: Record<string,string>, moveEvents: MoveEvent[]
 }
@@ -93,7 +100,11 @@ export const catalog = {
   actions: action('Discover available actions and schemas', empty, z.array(z.object({ name: key }))),
   snapshot: action('Read files, change history and recovery warnings', empty,
     z.object({ tree: z.array(entry), history: z.array(row), drafts:z.array(pendingDraft).optional(), warning: z.string(),
-      tabs, icons: z.record(z.string(),z.string()), moveEvents: z.array(moveEvent) })),
+      tabs, icons: z.record(z.string(),z.string()), codex:modelSettings, moveEvents: z.array(moveEvent) })),
+  modelSettings: action('Read Chat and Search Space defaults, their revision and the connected Codex models', empty,
+    modelSettings.extend({models:z.array(agentModel)})),
+  setModel: mutation('On explicit request, set a Chat or Search Space default at the modelSettings revision, or pass null to follow Codex',
+    z.strictObject({scope:z.enum(['chat','overlay']), base:key, choice:modelChoice.nullable()})),
   search: action('Find note and message passages. Check coverage and follow page cursors.', searchArgs, searchResult),
   links: action('List note link occurrences by exact source or target. Check coverage and compare targets with sources for missing notes.', linksArgs, linksResult),
   tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),

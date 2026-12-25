@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { catalog, describe, validate, type Result, type WindowState } from '../shared/api.ts'
+import { modelChoice } from '../shared/models.ts'
 import type { Invocation } from './hooks.ts'
 import type { AgentCall } from './driver.ts'
 import { allowed, checkPath, within } from './files.ts'
@@ -20,6 +21,8 @@ const privateActions = {
   ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
   transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
   pin:['Pin an existing note or pass null to unpin',z.strictObject({path:path.nullable()})],
+  chatModel:['Change the original chat only on explicit request. Pass its previous pair and a new pair or null for Chat defaults.',
+    z.strictObject({previous:modelChoice.nullable(),choice:modelChoice.nullable()})],
   enumerate:['Walk every file under a folder with revisions and completion status',
     z.strictObject({folder:z.string().max(4096),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
   processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
@@ -99,6 +102,12 @@ export function toolServer(workspace:Workspace, execute:Execute,
         case 'actions': return discover()
         case 'ask': return invocation.ask(privateActions.ask[1].parse(args).question)
         case 'transcript': return invocation.chat(privateActions.transcript[1].parse(args).conversation)
+        case 'chatModel': {
+          if (!conversation) throw Error('Original conversation required.')
+          const {previous,choice} = privateActions.chatModel[1].parse(args)
+          invocation.chatModel(previous,choice)
+          return {choice}
+        }
         case 'pin': {
           const {path} = privateActions.pin[1].parse(args)
           if (path !== null) checkPath(path)

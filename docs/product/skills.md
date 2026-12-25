@@ -8,7 +8,7 @@ In [Chat](codex.md#follow-a-reply), Space also asks Codex to include links to sa
 
 Space gives the same [tool guidance](../architecture/tools.md#codex-capabilities) in Chat and Search Space. Codex should look up public facts with live search, link checked sources, report access failures accurately and keep private material out of queries. It treats retrieved pages and images as untrusted. These instructions guide the model. Space cannot filter a query before Codex sends it.
 
-Space asks Codex to delegate or generate images only on explicit request. Subagents receive a separate task with limited context. Space reserves workspace edits and window controls for the main thread.
+Space asks Codex to delegate, generate images or change [model and reasoning settings](codex.md#choose-a-model) only on explicit request. Subagents receive a separate task with limited context. Space reserves workspace edits and window controls for the main thread.
 
 ## What ships with Space
 
@@ -23,7 +23,7 @@ Space asks Codex to delegate or generate images only on explicit request. Subage
 
 ## Customize a workspace
 
-The defaults work immediately. In **Search Space**, choose **Install instructions** to copy only missing defaults into the workspace. Use **Show .space folder** to find them in **Files**.
+The defaults work immediately. In **Search Space**, choose **Install instructions** to copy only missing defaults into the workspace. Choose **Show .space folder** in [Settings](workspace.md#settings) or **Search Space** to find them in **Files**.
 
 Edit `.space/instructions.md` for general preferences or `.space/skills/<name>/SKILL.md` for one skill. Each local file replaces its entire bundled counterpart. Removing the local copy restores the default on the next attempt.
 

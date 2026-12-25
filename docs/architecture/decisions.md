@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-25: Keep model choices with the workspace
+
+Store explicit [model and effort pairs](design.md#model-selection) in workspace settings and individual conversation headers. An absent pair lets future changes to the default reach existing conversations. A full clone retains these preferences even when the new account offers different models. In that case the user must choose a replacement. Each retry resolves the current choice so an unavailable model need not strand unfinished work.
+
 ## 2026-12-25: Save note files frequently and version them every five minutes
 
 Keep the Markdown file current for other readers. Group typing at the [Git commit boundary](design.md#version-boundaries) so every recorded version remains visible and recoverable. A pending edit costs one additional local copy of the note until Space publishes it. Finish the edit before cloning. A clean shutdown also records pending text. Restoring historical text appends a version and preserves subsequent work.

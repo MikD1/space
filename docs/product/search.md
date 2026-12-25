@@ -2,7 +2,7 @@
 
 Open **Search Space** with the search button, `Ctrl+K` or `Cmd+K`. Start typing to see local matches. **All** shows commands, notes and chat messages. Choose a filter to narrow the results or press `Esc` to close.
 
-Outside **Views**, **Ask Codex** is selected first. Typing stays local. To open a local result, click it or use the arrow keys to select it before pressing `Enter`. Pressing `Enter` on **Ask Codex** with a nonempty prompt starts a [one-off request](codex.md#one-off-requests) if connected, or offers to connect.
+Outside **Views**, **Ask Codex** is selected first. Typing stays local. To open a local result, click it or use the arrow keys to select it before pressing `Enter`. Pressing `Enter` on **Ask Codex** with a nonempty prompt starts a [one-off request](codex.md#one-off-requests) if connected, or offers to connect. Set the [model and reasoning](codex.md#choose-a-model) for these requests under **Search Space** in **Settings**. The conversation open in Chat has no effect on this choice.
 
 | Filter | What you can do |
 | --- | --- |

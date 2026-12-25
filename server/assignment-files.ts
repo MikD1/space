@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { context, messagePhase, type Chat, type ChatHeader, type ChatMessage, type Context, type Job } from '../shared/agent.ts'
+import { modelChoice, requireChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
 import type { Edit } from '../shared/model.ts'
 import { readTranscript, writeTranscript } from '../shared/search.ts'
 import { completedAssignment, type CompletedAssignment } from './completion.ts'
@@ -16,6 +17,8 @@ const message = z.looseObject({
 const chat = z.looseObject({
   id:key, title:z.string(), pin:context.shape.pin, messages:z.array(message)
 })
+type ChatFile = {base:string,chat:Chat}
+const invalidChoice = 'Invalid conversation settings. Choose a model in Chat or use Chat defaults.'
 const record = completedAssignment.extend({
   status:z.enum(['running','waiting','interrupted','stopped','failed']),
   context:context.optional()
@@ -42,16 +45,37 @@ export class AssignmentFiles {
 
   constructor(workspace:Workspace) { this.workspace = workspace }
 
-  private read(id:string, title?:string) {
+  private read(id:string, title?:string):ChatFile {
     const data = this.workspace.store.read(chatPath(id))
     if (data === null && title) return {base:'absent', chat:{id,title,messages:[]} as Chat}
     if (!Buffer.isBuffer(data)) throw Error('Conversation unavailable')
     const value = chat.parse(readTranscript(data.toString()))
     if (value.id !== id) throw Error('Conversation ID mismatch')
+    delete value.codexError
     return {base:rev(data), chat:value as Chat}
   }
 
-  chat(id:string) { return this.read(id).chat }
+  // Keep a malformed external choice intact on unrelated writes. Only expose
+  // a fixed warning to readers, who can still see the conversation and reset.
+  chat(id:string) {
+    const {chat} = this.read(id)
+    if (chat.codex !== undefined && !modelChoice.safeParse(chat.codex).success) {
+      delete chat.codex
+      chat.codexError = invalidChoice
+    }
+    return chat
+  }
+
+  prepareChat(id:string, title?:string, draft?:ModelChoice) {
+    const file = this.read(id,title)
+    if (draft) {
+      if (file.base !== 'absent') throw Error('This conversation already exists. Change the model in Chat.')
+      file.chat.codex = draft
+    }
+    if (file.chat.codex !== undefined && !modelChoice.safeParse(file.chat.codex).success)
+      throw Error(invalidChoice)
+    return file
+  }
 
   list() {
     const result: ChatHeader[] = []
@@ -61,10 +85,10 @@ export class AssignmentFiles {
       try {
         let cached = this.headers.get(id)
         if (cached?.rev !== rev) {
-          const {title,pin,messages} = this.chat(id)
+          const {title,pin,codex,codexError,messages} = this.chat(id)
           const last = messages.findLast(m => m.role === 'user' || m.phase !== 'commentary')
           const preview = last?.text.slice(0,256).toWellFormed()
-          cached = {rev,header:{id,title,pin,preview}}
+          cached = {rev,header:{id,title,pin,preview,codex,codexError}}
           this.headers.set(id,cached)
         }
         result.push(cached.header)
@@ -94,6 +118,17 @@ export class AssignmentFiles {
   pin(id:string, path:string|null) {
     const {chat,base} = this.read(id)
     chat.pin = path === null ? undefined : this.pinTarget(path)
+    this.commit([{path:chatPath(id),base,data:Buffer.from(writeTranscript(chat))}])
+  }
+
+  chatModel(id:string, previous:ModelChoice|null, choice:ModelChoice|null) {
+    const {chat,base} = this.read(id)
+    const current = modelChoice.safeParse(chat.codex).data
+    if (!sameChoice(current,previous)) throw Error('Stale revision for Chat. Review the current selection.')
+    if (choice) requireChoice(this.workspace.models,choice)
+    if (sameChoice(current,choice) && (current || chat.codex === undefined)) return
+    if (choice) chat.codex = choice
+    else delete chat.codex
     this.commit([{path:chatPath(id),base,data:Buffer.from(writeTranscript(chat))}])
   }
 
@@ -132,7 +167,7 @@ export class AssignmentFiles {
 
   // Commit a turn boundary and any transcript edits together. Always append to
   // the latest revision, which may contain a repaired citation or a new pin.
-  save(entry:Assignment, update:Partial<Job>, message?:ChatMessage, title?:string) {
+  save(entry:Assignment, update:Partial<Job>, message?:ChatMessage, prepared?:ChatFile) {
     const next = {...entry.job, ...update}
     const {id,attempt,conversation,time,status,changes,unsolicited,processed} = next
     const fields = {id,attempt,conversation,time,changes,unsolicited,processed,hash:entry.hash}
@@ -144,7 +179,7 @@ export class AssignmentFiles {
     if (entry.base === 'absent' && this.workspace.store.localJob(id))
       throw Error('A local checkpoint already exists for this assignment.')
     if (conversation && (next.stream?.length || message)) {
-      const {chat,base} = this.read(conversation,title)
+      const {chat,base} = prepared ?? this.read(conversation)
       if (base === 'absent' && entry.context?.pin) chat.pin = this.pinTarget(entry.context.pin)
       for (const output of next.stream ?? []) {
         // A question echoed just before ask should be visible exactly once.

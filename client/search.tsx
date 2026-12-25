@@ -98,6 +98,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     if (filter !== group) mentions.clear()
     if (text !== query) {
       explain(false)
+      if (overlay === agent.unsentOverlay) delete agent.unsentOverlay
       if (!jobs.some(pending)) agent.overlayJob = undefined
     }
     Object.assign(overlay,{query:text,group:filter})

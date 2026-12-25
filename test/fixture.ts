@@ -23,5 +23,5 @@ export function fixture(steps:Step[] | ((turn:Turn)=>Step[]) = [],mode='chatgpt'
       })})
     } finally { rmSync(home,{recursive:true,force:true}) }
   }
-  return {connect:root => session(root),run:turn => session(turn.root,turn)}
+  return {connect:root => session(root),run:async turn => { await session(turn.root,turn) }}
 }

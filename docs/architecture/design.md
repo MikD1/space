@@ -97,7 +97,7 @@ The browser renders views, reports interaction state, sends user actions and app
 
 The startup path identifies the workspace itself. For example, starting Space with `~/notes` makes `~/notes/Projects` a folder inside that workspace. To use another workspace, restart the service with a different path. The Space API cannot select another root.
 
-On [first launch](../product/workspace.md#first-launch), the browser opens the configured workspace directly. The footer in `Files` shows the folder name.
+On [first launch](../product/workspace.md#first-launch), the browser opens the configured workspace directly. The footer in `Files` shows the folder name and opens [Settings](../product/workspace.md#settings).
 
 | Situation | Expected behavior |
 | --- | --- |
@@ -121,7 +121,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. The filename supplies the name. The file records the implementation ID and settings, including sources and filters. |
 | [View definitions](#view-files) | Space ships Tasks and Knowledge Graph. Each view keeps its metadata in `view.md` alongside HTML, CSS and JavaScript. Git tracks custom implementations in `.space/views/<id>/` and named variants in ordinary folders. |
-| Workspace settings | Track the folder icon map in `.space/settings.json`. A folder move updates its settings and links in the same commit. |
+| Workspace settings | Track folder icons and optional [model choices](#model-selection) for Chat and Search Space in `.space/settings.json`. A folder move updates its icons and links in the same commit. |
 | Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
 | Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
@@ -534,11 +534,19 @@ Space owns the UI, Markdown transcripts, source links, notifications, change car
 ### Connection and account
 
 1. Install the Codex CLI separately in the VM. For personal local use, sign in with ChatGPT under the account that will run Codex. On a headless VM, enable device code login where available and run `codex login --device-auth`. Complete the flow in a browser on the host. Check the active mode with `codex login status`. [Codex authentication](https://learn.chatgpt.com/docs/auth)
-2. Discover the executable on first use. Present [Connect Codex](../product/mockup.html#chat) in Chat or `Connect and ask` in the overlay. Explain access to workspace content and that the [model receives the prompt and relevant tool results](https://openai.com/index/unrolling-the-codex-agent-loop/). Typing a local search never sends it to Codex.
-3. On connection, the service starts `codex app-server` as a child process. Exchange JSON-RPC messages over standard input and output. Only the Space port is forwarded. After `initialize` and `initialized`, call `account/read` to check authentication. This [installation](../operations/README.md#codex-in-the-vm) uses the CLI's file-based ChatGPT login outside the workspace. Return only the connection status needed by the browser. A fresh VM needs its own Codex sign-in to send new requests.
+2. Discover the executable on first use. Present [Connect Codex](../product/codex.md#connect-codex) in Chat and Settings or `Connect and ask` in the overlay. Explain access to workspace content and that the [model receives the prompt and relevant tool results](https://openai.com/index/unrolling-the-codex-agent-loop/). Typing a local search never sends it to Codex.
+3. On connection, the service starts `codex app-server` as a child process. Exchange JSON-RPC messages over standard input and output. Only the Space port is forwarded. After `initialize` and `initialized`, call `account/read` to check authentication. This [installation](../operations/README.md#codex-in-the-vm) uses the CLI's file-based ChatGPT login outside the workspace. Return connection status and the visible model catalog to the browser. A fresh VM needs its own Codex sign-in to send new requests.
 4. Use the user's [ChatGPT plan and available limits](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan). Never silently switch to API-key billing. Missing CLI, expired sign-in, exhausted limits and network errors should explain the remedy and leave notes, search, history and tasks available.
 
 This decision covers a personal installation in a local VM. Before offering a hosted or commercial service, revisit authentication. The [App Server account documentation](https://learn.chatgpt.com/docs/app-server#auth-endpoints) restricts that use. OpenAI documents [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) separately.
+
+### Model selection
+
+On explicit connection, read the pages of [`model/list`](https://learn.chatgpt.com/docs/app-server#models). Keep visible model identifiers, labels, effort levels and recommendations in memory. The list describes choices for this connection. The provider can still reject a request.
+
+Resolve [model and reasoning](../product/codex.md#choose-a-model) once per attempt. Chat uses the conversation's explicit pair, then the workspace Chat default. One-off requests use only the workspace Search Space default. If a preference is absent, use the Codex default. If an explicit selection is unavailable, preserve the request for correction. Send the selected model through `thread/start` and the effort through `turn/start`. Keep both fields separate from prompt text and view settings.
+
+The browser holds an unsent chat's choice in its draft. The first accepted send saves it with the first message. Later changes update the transcript header, including when a user resets the choice. A running attempt keeps its selection across questions. **Retry** resolves the latest choice for the original conversation or overlay while preserving the assignment ID and completed edits.
 
 ### Messages and tools
 

@@ -1,14 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { AgentRequest, AgentState, Chat, ChatMessage, Job } from '../shared/agent.ts'
 import type { Row } from '../shared/model.ts'
+import { defaultChoice, requireChoice, type ModelChoice } from '../shared/models.ts'
 import type { Hooks } from './hooks.ts'
 import type { AgentCall, AgentItem } from './driver.ts'
 import { AssignmentFiles, type Assignment } from './assignment-files.ts'
+import { modelSettings } from './files.ts'
 
 type Send = Extract<AgentRequest,{action:'send'}>
 type Response = Extract<AgentRequest,{action:'approve'|'answer'}>
 type Run = {
-  entry:Assignment, window:string, controller:AbortController, revoke:()=>void,
+  entry:Assignment, window:string, controller:AbortController, revoke:()=>void, codex?:ModelChoice,
   pending?:PromiseWithResolvers<string|boolean>, timer?:NodeJS.Timeout,
   items:Map<string|undefined,ChatMessage>, startsGroup:boolean
 }
@@ -76,16 +78,20 @@ export class Assignments {
     }).sort((a,b) => b.time.localeCompare(a.time))
     const recent = new Map(jobs.filter(j => j.conversation).reverse().map(j => [j.conversation,j.time]))
     const chats = this.files.list().sort((a,b) => (recent.get(b.id) ?? '').localeCompare(recent.get(a.id) ?? ''))
-    return {connected:this.connected,error:this.error,chats,jobs}
+    return {connected:this.connected,error:this.error,models:this.hooks.workspace.models,chats,jobs}
   }
 
   private async connect() {
     try {
-      await this.hooks.driver.connect(this.hooks.workspace.store.root)
+      const {driver,workspace} = this.hooks
+      const models = await driver.connect(workspace.store.root)
+      if (models && !models.length) throw Error('No Codex models available. Check your account and reconnect.')
+      workspace.models = models ?? []
       this.connected = true
       this.error = undefined
     } catch (error) {
       this.connected = false
+      this.hooks.workspace.models = []
       this.error = errorText(error)
     } finally { this.hooks.notify() }
   }
@@ -99,6 +105,10 @@ export class Assignments {
         await this.connecting
         break
       case 'chat': return this.files.chat(request.conversation)
+      case 'chatModel':
+        this.files.chatModel(request.conversation,request.previous,request.choice)
+        this.hooks.notify()
+        break
       case 'pin':
         this.files.pin(request.conversation,request.path)
         this.hooks.notify()
@@ -125,8 +135,11 @@ export class Assignments {
   }
 
   private send(window:string, input:Send) {
-    const {id,conversation,text,context} = input
-    const hash = createHash('sha256').update(JSON.stringify([conversation,text,context])).digest('hex')
+    const {id,conversation,text,context,codex} = input
+    // Hash only explicit send arguments. Defaults can change before a lost
+    // acknowledgment is retried and older receipts have no model field.
+    const args = codex ? [conversation,text,context,codex] : [conversation,text,context]
+    const hash = createHash('sha256').update(JSON.stringify(args)).digest('hex')
     const prior = this.entries.get(id)
     if (prior) {
       if (hash !== prior.hash) throw Error('Assignment ID reused with a different request.')
@@ -137,20 +150,33 @@ export class Assignments {
       time:new Date().toISOString(),changes:[],unsolicited:[]
     }
     const first = {...message(id,'user',text),quote:context.quote}
-    this.start(window,{job,hash,base:'absent',context:structuredClone(context),overlay:conversation ? undefined : []},first)
+    if (codex && !conversation) throw Error('Choose the Search Space model in Settings.')
+    this.start(window,{job,hash,base:'absent',context:structuredClone(context),overlay:conversation ? undefined : []},first,codex)
   }
 
-  private start(window:string, entry:Assignment, first?:ChatMessage) {
+  private resolveChoice(scope:'chat'|'overlay', override?:ModelChoice) {
+    const {models,store} = this.hooks.workspace
+    if (override) return requireChoice(models,override)
+    const settings = modelSettings(store)
+    if (settings.error && (!settings.invalidScope || settings.invalidScope === scope)) throw Error(settings.error)
+    const choice = settings[scope] ?? defaultChoice(models)
+    if (choice) return requireChoice(models,choice)
+    if (models.length) throw Error('No default Codex model. Choose a model in Settings.')
+  }
+
+  private start(window:string, entry:Assignment, first?:ChatMessage, draft?:ModelChoice) {
     if (!this.connected) throw Error('Connect Codex first.')
     const {job} = entry
     if (job.conversation && [...this.active.values()].some(r => r.entry.job.conversation === job.conversation))
       throw Error('This conversation already has work in progress.')
     const rows = this.refresh(job)
     const title = first?.text.replace(/\s+/gu,' ').slice(0,80).toWellFormed()
-    this.files.save(entry,{status:'running',progress:'Working'},first,title)
+    const prepared = job.conversation ? this.files.prepareChat(job.conversation,title,draft) : undefined
+    const codex = this.resolveChoice(prepared ? 'chat' : 'overlay',prepared?.chat.codex)
+    this.files.save(entry,{status:'running',progress:'Working'},first,prepared)
     this.entries.set(job.id,entry)
     const run:Run = {
-      entry,window,items:new Map(),startsGroup:!first,
+      entry,window,codex,items:new Map(),startsGroup:!first,
       controller:new AbortController(),revoke:this.hooks.activate(job.id,job.attempt,window)
     }
     this.active.set(job.id,run)
@@ -188,7 +214,7 @@ export class Assignments {
     try {
       await this.hooks.driver.run({
         root:this.hooks.workspace.store.root,prompt:this.prompt(run.entry,changes,retry),
-        signal:run.controller.signal,
+        signal:run.controller.signal,codex:run.codex,
         delta:(text,item) => this.stream(run,text,item),
         completed:(text,item) => this.stream(run,text,item,true),
         progress:(progress,phase) => {
@@ -205,6 +231,7 @@ export class Assignments {
       if (!this.live(run)) return
       if (error instanceof Error && error.name === 'Disconnected') {
         this.connected = false
+        this.hooks.workspace.models = []
         this.error = errorText(error)
       }
       this.end(run,'failed',errorText(error))
@@ -293,6 +320,12 @@ export class Assignments {
       chat:id => {
         if (!this.live(run)) throw Error(stale)
         return this.files.chat(id)
+      },
+      chatModel:(previous,choice) => {
+        if (!this.live(run)) throw Error(stale)
+        if (!job.conversation) throw Error('Original conversation required.')
+        this.files.chatModel(job.conversation,previous,choice)
+        this.hooks.notify()
       },
       pin:path => {
         if (!this.live(run)) throw Error(stale)

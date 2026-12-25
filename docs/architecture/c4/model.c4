@@ -14,7 +14,7 @@ model {
       http = component 'Transport' 'Validates hosts, origins, sessions and window bindings' {
         technology 'HTTP, WebSocket'
       }
-      jobs = component 'Assignments' 'Owns work, transcripts, prompts and attempt revocation' {
+      jobs = component 'Assignments' 'Resolves model choices, owns conversations and controls attempts' {
         technology 'TypeScript'
       }
       tools = component 'Private tools' 'Binds each call to the original assignment and window' {
@@ -55,7 +55,7 @@ model {
     actions -> queries 'invalidates affected paths'
     queries -> files 'observes and indexes current files'
     http -> jobs 'connects, sends, answers and stops'
-    jobs -> codex 'controls temporary threads and turns' { technology 'JSON-RPC, stdio' }
+    jobs -> codex 'lists models and starts temporary threads and turns' { technology 'JSON-RPC, stdio' }
     codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
     jobs -> tools 'grants and revokes each attempt'
     tools -> scripts 'runs offline scripts and commands'

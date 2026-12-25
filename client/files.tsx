@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
   Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, PanelsTopLeft,
-  PanelLeft, Plus, FileImage, Eye, EyeOff, LayoutGrid, Pencil, Trash2, X, History, type LucideIcon,
+  PanelLeft, Plus, FileImage, LayoutGrid, Pencil, Trash2, X, History, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
@@ -10,6 +10,7 @@ import {
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
 import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
+import { ModelPicker } from './model-picker.tsx'
 import './files.css'
 
 const icons: Record<string, LucideIcon> = {
@@ -359,8 +360,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
       {tree('')}
     </div>
     <footer><FolderClosed/><strong className="ellipsis">{app.link.session?.name}</strong>
-      <Icon label={(app.space ? 'Hide' : 'Show') + ' .space folder'} icon={app.space ? EyeOff : Eye}
-        click={() => { app.space = !app.space; app.changed() }}/>
+      <ModelPicker app={app}/>
     </footer>
     {menu && <Actions key={menu.entry.path} app={app} menu={menu} entries={entries} close={() => setMenu(undefined)} move={move}/>}
   </aside>

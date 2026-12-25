@@ -1,6 +1,6 @@
 ---
-status: todo  # todo | done | dropped
-priority: p2  # p1 (high) | p2 | p3 (low)
+status: done
+priority: p2
 created: 2026-12-25
 ---
 # Choose default Codex models and reasoning in Settings
@@ -20,7 +20,11 @@ Choose separate Codex models and reasoning levels for Chat and Search Space. Som
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The [Settings gear](../docs/product/workspace.md#settings) now controls folder visibility and separate model and reasoning choices for Chat and Search Space. Each workspace choice is reversible. Refreshing the list checks available models. The [tools guide](../docs/architecture/tools.md#model-preferences) covers the new Space actions.
+
+Search Space keeps an unaccepted draft while the user corrects a setting. The browser tab remembers the last accepted one-off ID so a failed request can be retried after reload. Only the ID goes into session storage.
+
+All 268 tests, the build, backlog and LikeC4 checks passed. Independent review confirmed the fixes. Simulated requests in Chromium and WebKit verified distinct settings. The native CLI catalog was checked offline while signed out. No authenticated model request was made. The local service was restarted and its built assets and Settings controls were verified. No follow-up tasks.
 
 ---
 
@@ -58,8 +62,17 @@ Update [workspace](../docs/product/workspace.md), [Chat](../docs/product/codex.m
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Read the Codex catalog and validate the selected pair for each attempt.
+- [x] Save workspace choices with history, undo and tool access.
+- [x] Build Settings and keep folder visibility available offline.
+- [x] Update guides and check protocol, browser scenarios and the full suite.
+- [x] Resolve independent review findings and refresh the local test service.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Keep each model and effort together when writing or undoing. A later change to the same pair can keep an earlier change in place. This avoids combining a restored model with an unsupported level.
+- Recheck the catalog in each fresh CLI process. This costs a local protocol exchange and catches choices that disappeared since connection. An explicit refresh updates the picker.
+- Use the existing test service and a single integrated review for both tasks. An isolated build keeps partial UI changes off the running service.
+- Review found that an invalid field could block both modes. Validate the pair for each mode independently. Omit unrelated protected settings from agent history details.
+- Keep a rejected draft in memory during a visit to Settings. For an accepted one-off, keep just the latest request ID in the current tab for retry. Closing the tab ends that shortcut.
+- The first project run was interrupted after 219 passes. A fresh run completed under a transient user service. Restarted the existing local test service after checking for pending work and verified both Settings groups in Chromium.

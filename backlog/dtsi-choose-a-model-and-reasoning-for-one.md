@@ -1,6 +1,6 @@
 ---
-status: todo  # todo | done | dropped
-priority: p2  # p1 (high) | p2 | p3 (low)
+status: done
+priority: p2
 created: 2026-12-25
 ---
 # Choose a model and reasoning for one conversation
@@ -19,7 +19,11 @@ Choose a model and reasoning effort for a specific conversation without changing
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+[Chat](../docs/product/codex.md#choose-a-model) shows one model and reasoning button beside the pin and Send. A conversation follows workspace changes until an explicit selection is saved. Reset restores inheritance. Retry uses the latest choice for that conversation.
+
+The browser keeps new choices with the draft until the first accepted message. A stale change cannot overwrite a newer pair. Malformed chat preferences can be reset without losing the conversation.
+
+All 268 tests, the build and independent review passed together with [u76m](u76m-choose-default-codex-models-and.md). Simulated turns verified separate choices, two windows, a lost send acknowledgment and retry after restart. The local service is updated. Authenticated inference remains unverified. No follow-up tasks.
 
 ---
 
@@ -56,8 +60,15 @@ Update the [Chat guide](../docs/product/codex.md), [design](../docs/architecture
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Persist draft and conversation choices, including reset, and scope tool access.
+- [x] Add the single Chat picker and resolve inheritance on send and retry.
+- [x] Verify the workflow in disposable workspaces and update the guides.
+- [x] Run project checks, address independent review and verify the local build.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Compare the previous choice when saving chat metadata. A stale selection needs a fresh review while independent edits to the pin and messages survive.
+- Keep the unsent choice in the browser until acceptance. Reloading discards an unsent draft and never creates an empty conversation. Preserve the request ID across an uncertain delivery.
+- Keep pinning available as a labeled icon so the model and reasoning fit beside Send on narrow screens.
+- Verify selection in the isolated CLI for every new attempt. A stale or rejected pair requires correction before retry. In-flight work keeps its original pair.
+- Verified Chat selection and reset with a disposable workspace in Chromium and WebKit. Two Chromium windows converged after updating defaults and resetting a saved selection. Losing the response after acceptance produced a single turn.

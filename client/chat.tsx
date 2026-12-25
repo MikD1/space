@@ -10,6 +10,7 @@ import { Markdown, useLocalDay } from './editor.tsx'
 import { Icon, closePanel } from './files.tsx'
 import { historyDay } from './history.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
+import { ModelPicker } from './model-picker.tsx'
 import { title, type SpaceWindow } from './window.ts'
 import './chat.css'
 
@@ -244,8 +245,10 @@ function Composer({app}:Props) {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
       }}/>
     <footer>
-      {!agent.pin && app.draft && <button className="pin-current" title={app.draft.path}
-        onClick={() => agent.run(() => agent.pinTo(app.draft!.path))}><Pin/>Pin current note</button>}
+      {!agent.pin && app.draft && <button className="pin-current square" aria-label="Pin current note"
+        title={'Pin current note · ' + app.draft.path}
+        onClick={() => agent.run(() => agent.pinTo(app.draft!.path))}><Pin/></button>}
+      <ModelPicker app={app} chat/>
       <button className="primary square" aria-label="Send" title="Send" disabled={disabled} onClick={send}><ArrowUp/></button>
     </footer>
   </div>

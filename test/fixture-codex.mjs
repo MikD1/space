@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 
-const {mode} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
+const {mode,catalog,expected} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
 assert.equal(process.argv[2],'app-server')
 assert.ok(process.argv.includes('--stdio'))
 for (const key of ['shell_tool','unified_exec','plugins','apps','hooks','browser_use','computer_use']) {
@@ -27,6 +27,13 @@ const threadId = 'thread', turnId = 'turn', itemId = 'message'
 const send = message => console.log(JSON.stringify(message))
 const notify = (method,params) => send({method,params:{threadId,turnId,...params}})
 const sensitive = 'SENSITIVE_ACCOUNT_RESPONSE'
+const entry = (model,displayName,isDefault,levels) => ({
+  model,displayName,isDefault,hidden:false,description:sensitive,id:sensitive,
+  defaultReasoningEffort:levels[0],
+  supportedReasoningEfforts:levels.map(reasoningEffort => ({reasoningEffort,description:sensitive}))
+})
+const main = entry('alpha','Alpha',true,['medium','high'])
+const quick = entry('beta','Beta',false,['low','max'])
 let toolId = 0, mcp, responses
 async function rpc(method,params={}) {
   const id = toolId++
@@ -81,7 +88,7 @@ async function run(steps) {
   finish('completed')
 }
 
-let initialized = false
+let initialized = false, listed = false
 for await (const line of createInterface({input:process.stdin})) {
   const {method,id,params} = JSON.parse(line)
   const reply = result => send({id,result})
@@ -97,14 +104,30 @@ for await (const line of createInterface({input:process.stdin})) {
       if (mode === 'expired') send({id,error:{message:'unauthorized '+sensitive}})
       else reply({account:mode === 'signed-out' ? null : {type:mode,email:sensitive}})
       break
+    case 'model/list':
+      assert.equal(params.includeHidden,false)
+      assert.equal(mode,'chatgpt')
+      if (catalog === 'empty') reply({data:[]})
+      else if (catalog === 'loop') reply({data:[main],nextCursor:'loop'})
+      else if (!params.cursor)
+        reply({data:[main,{...quick,model:sensitive,hidden:true},{...quick,model:'malformed entry'}],nextCursor:'page2'})
+      else {
+        assert.equal(params.cursor,'page2')
+        listed = true
+        reply({data:[quick],nextCursor:null})
+      }
+      break
     case 'thread/start':
+      assert.ok(listed)
+      assert.equal(params.model,expected?.model ?? main.model)
       assert.ok(params.ephemeral && params.sandbox === 'read-only' && params.approvalPolicy === 'never')
       assert.equal(mode,'chatgpt')
       assert.match(params.developerInstructions,/space function in the mcp__space namespace/)
       assert.match(params.developerInstructions,/live web search.*HTTPS Markdown link/)
       assert.match(params.developerInstructions,/network restriction applies to commands/)
       assert.match(params.developerInstructions,/fork_turns:"none"/)
-      reply({thread:{id:threadId,ephemeral:true},modelProvider:'openai',approvalPolicy:'never',
+      reply({thread:{id:threadId,ephemeral:true},model:catalog==='mismatch' ? quick.model : params.model,
+        modelProvider:'openai',approvalPolicy:'never',
         sandbox:{type:'readOnly',networkAccess:false}})
       break
     case 'mcpServerStatus/list':
@@ -113,6 +136,7 @@ for await (const line of createInterface({input:process.stdin})) {
       break
     case 'turn/start':
       assert.equal(params.threadId,threadId)
+      assert.equal(params.effort,expected?.effort ?? main.defaultReasoningEffort)
       reply({turn:{id:turnId,status:'inProgress'}})
       run(JSON.parse(params.input[0].text).steps).catch(() => finish('failed',{message:'Fixture assertion'}))
       break

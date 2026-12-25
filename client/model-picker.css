@@ -1,0 +1,36 @@
+.chat-model {
+  min-width: 0; gap: 4px; padding: 5px 6px; color: #515c70; font-size: 12px; font-weight: 500;
+}
+.chat-model[aria-expanded=true], .files footer button[aria-expanded=true] { background: #e8edf7 }
+.chat-model .ellipsis { min-width: 0 }
+.chat-model svg, .model-dialog header svg { width: 15px; height: 15px }
+.chat-model .lucide-triangle-alert { color: #a55b12 }
+.model-dialog {
+  position: fixed; inset: auto; margin: 0; width: min(350px,100vw - 16px); padding: 0 16px 16px;
+  font-size: 13px; border: 1px solid #dfe3eb; box-shadow: 0 8px 32px #25375921,0 1px 5px #25375909;
+  overscroll-behavior: contain; scrollbar-width: thin; overflow-wrap: anywhere;
+}
+.model-dialog::backdrop { background: transparent }
+.model-dialog header { gap: 3px; z-index: 1; padding: 11px 0 8px }
+.model-dialog h2 { font-size: 15px; font-weight: 620; margin-right: auto }
+.model-dialog .square { color: var(--subtle) }
+.model-dialog .folder-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 5px 0 }
+.folder-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue) }
+.model-dialog fieldset { margin: 13px 0 0; border: none; padding: 0; min-width: 0 }
+.model-dialog legend { padding: 13px 0 6px; font-weight: 600; width: 100%; border-top: 1px solid var(--line) }
+.model-pair { display: grid; grid-template-columns: minmax(0,1.32fr) minmax(0,1fr); gap: 10px }
+.model-pair label, .model-dialog small { color: var(--subtle); font-size: 12px }
+.model-pair select {
+  display: block; width: 100%; min-height: 34px; margin-top: 4px; border: 1px solid #d5dbe5;
+  border-radius: 6px; padding: 5px; background: white; color: var(--ink); font-size: 13px;
+  cursor: pointer; text-overflow: ellipsis;
+}
+.model-pair select:disabled { background: #f5f7fb; color: var(--subtle); cursor: default }
+.model-dialog .action { margin: 7px 0 -4px; padding: 0 0 0 1px; font-size: 12px }
+.model-dialog .action:hover:enabled { color: var(--blue); background: transparent; text-decoration: underline }
+.model-dialog small { display: block; margin-top: 12px }
+.model-dialog .connect { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 16px }
+.model-dialog p[role=alert], .model-dialog .banner { margin: 8px 0 0; color: #803817; font-size: 12px }
+@media (max-width: 340px) {
+  .model-pair { grid-template-columns: minmax(0,1fr) }
+}
