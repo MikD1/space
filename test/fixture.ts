@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { Codex } from '../server/codex.ts'
@@ -15,7 +15,8 @@ export function fixture(steps:Step[] | ((turn:Turn)=>Step[]) = [],mode='chatgpt'
   async function session(root:string, turn?:Turn) {
     const home = mkdtempSync('/tmp/space-fixture-')
     try {
-      writeFileSync(join(home,'auth.json'),JSON.stringify({mode}))
+      const core = readFileSync(new URL('../guidance/instructions.md',import.meta.url),'utf8')
+      writeFileSync(join(home,'auth.json'),JSON.stringify({mode,core}))
       const driver = new Codex({offline:{home,executable}})
       if (!turn) return await driver.connect(root)
       await driver.run({...turn,prompt:JSON.stringify({

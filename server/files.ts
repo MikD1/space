@@ -2,6 +2,7 @@ import { basename, dirname } from 'node:path'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { diffChars } from 'diff'
+import { personalGuidance } from '../shared/agent.ts'
 import type { Entry, Edit, Move } from '../shared/model.ts'
 import type { ModelSettings } from '../shared/api.ts'
 import { modelChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
@@ -293,7 +294,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
     if (data === null || rev(data) !== entry.rev) throw Error('Stale revision for ' + path)
     if (sourceFile(entry) && !brokenVariant(path,data)) {
       let body = path === from && text !== undefined ? text : readText(data, path)
-      if (target && isNote(path) && stem(path) !== stem(target)) {
+      if (target && isNote(path) && stem(path) !== stem(target) && !personalGuidance(path) && !personalGuidance(target)) {
         const heading = firstHeading(body)
         const previous = versions?.(path,target)
         const synced = !versions || previous && firstHeading(previous.previous)?.text === stem(target)
@@ -331,7 +332,7 @@ export function planSave(store: Store, path: string, base: string, text: string)
   else {
     const previous = firstHeading(readText(live,path))
     const current = firstHeading(text)
-    if (previous?.text === stem(path) && current && current.text !== previous.text) {
+    if (!personalGuidance(path) && previous?.text === stem(path) && current && current.text !== previous.text) {
       const title = current.text
       if (!title || /[\\/]/.test(title)) throw Error('Invalid name: ' + title)
       const target = path.slice(0, -basename(path).length) + title + path.slice(-3)

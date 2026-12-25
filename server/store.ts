@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   accessSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync,
-  readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync,
+  readFileSync, readSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync,
   writeFileSync, chmodSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -190,18 +190,28 @@ export class Store {
     return file
   }
 
-  private contents(path: string) {
+  private contents(path: string, limit?: number) {
     const file = this.file(path)
     const entry = stat(file)
     if (!entry) return null
     if (entry.isDirectory()) return directory
     const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW)
-    try { return readFileSync(fd) } finally { closeSync(fd) }
+    try {
+      if (limit === undefined) return readFileSync(fd)
+      const buffer = Buffer.alloc(Math.min(limit,entry.size))
+      let offset = 0
+      while (offset < buffer.length) {
+        const count = readSync(fd,buffer,offset,buffer.length-offset,null)
+        if (!count) break
+        offset += count
+      }
+      return buffer.subarray(0,offset)
+    } finally { closeSync(fd) }
   }
 
-  read(path: string): Edit['data'] {
+  read(path: string, limit?: number): Edit['data'] {
     ordinary(path)
-    return this.contents(path)
+    return this.contents(path,limit)
   }
 
   // Check real children, including entries intentionally absent from the UI.

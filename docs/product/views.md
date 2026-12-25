@@ -47,4 +47,4 @@ Space supplies Tasks and Knowledge Graph. Your workspace holds the code for cust
 
 Updating shared custom code or undoing an update affects every file that uses it. Moving a note or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 
-[Space overview](README.md) · [View authoring and review skills](skills.md)
+[Space overview](README.md) · [View SDK](../../sdk/README.md)

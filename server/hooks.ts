@@ -14,6 +14,5 @@ export type Hooks = {
   workspace:Workspace, driver:Driver,
   activate:(assignment:string,attempt:string,window:string)=>()=>void,
   invoke:(request:AgentCall,invocation:Invocation)=>Promise<unknown>,
-  instructions:()=>string,
   notify:()=>void
 }

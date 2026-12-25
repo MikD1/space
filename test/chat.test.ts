@@ -17,7 +17,7 @@ test('Chat sends only explicit context, remembers drafts and follows Markdown ci
   },{timezoneId:'Asia/Tokyo',permissions:['clipboard-read','clipboard-write']},{
     async connect() { connected++ },
     async run({delta,prompt,call}) {
-      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      calls.push(JSON.parse(prompt).context)
       const state = await call({action:'inspect',args:{}}) as WindowState
       await call({action:'command',args:{action:'open',revision:state.revision,args:{path:'Guide.md',newTab:true}}})
       delta('Take the [train](Guide.md#Rail) from [[B/Kyoto]].')
@@ -80,7 +80,7 @@ test('a blank tab supplies no document, selection or pin to a new conversation',
   const {page,button,tab,file} = await windowTest(t,{'Plan.md':'Train tickets'},{},{
     async connect() {},
     async run({delta,prompt}) {
-      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      calls.push(JSON.parse(prompt).context)
       delta('Ready.')
     }
   })
@@ -244,10 +244,10 @@ test('The original conversation shows a hidden assignment, confirmation and grou
 
 test('Send captures live task filters, survives a lost reply and retries a stopped question once', async t => {
   const calls:Context[] = []
-  const {page,button,read,service} = await windowTest(t,{'Projects/Kitchen.md':'- [ ] Choose tile'}, {},{
+  const {page,button,service} = await windowTest(t,{'Projects/Kitchen.md':'- [ ] Choose tile'}, {},{
     async connect() {},
     async run({call,delta,prompt}) {
-      calls.push(JSON.parse(prompt.split('\n').at(-1)!).context)
+      calls.push(JSON.parse(prompt).context)
       if (calls.length === 1) await call({action:'ask',args:{question:'Include finished items?'}})
       else delta('Resumed.')
     }
@@ -283,10 +283,14 @@ test('Send captures live task filters, survives a lost reply and retries a stopp
   assert.equal(calls.length,2)
   assert.equal(calls[0].path,':view:tasks')
   assert.deepEqual(calls[0].filters,{folder:'Projects',date:'Any date',status:'Open',group:'Note'})
-  assert.equal(service.workspace.history.rows().length,0)
+  await input.fill('Continue with these tasks')
   await button('Search Space').click()
-  await page.getByRole('option',{name:/Install instructions/}).click()
-  await button('Undo').waitFor()
-  assert.ok(read('.space/instructions.md').length > 0)
+  await button('Commands').click()
+  await page.getByRole('option',{name:/Set up with Codex/}).click()
+  assert.equal(await input.inputValue(),'Help me set up this workspace.')
+  await button('Chat history').click()
+  await chat.getByRole('button',{name:/Which items/}).click()
+  assert.equal(await input.inputValue(),'Continue with these tasks')
+  assert.equal(service.workspace.history.rows().length,0)
   assert.equal(calls.length,2)
 })

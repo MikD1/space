@@ -7,7 +7,7 @@ Outside **Views**, **Ask Codex** is selected first. Typing stays local. To open 
 | Filter | What you can do |
 | --- | --- |
 | **Views** | Find [built-in and custom views](views.md) by name. Views appear only here, even when you have saved several files. Press Enter to open the selected view. |
-| **Commands** | Open [Change history](history.md) or install workspace instructions. You can also show either side panel or reveal the `.space` folder. |
+| **Commands** | Choose [**Set up with Codex**](skills.md#set-up-with-codex) to open a new Chat draft. You can also open [Change history](history.md), show either side panel or reveal the `.space` folder. |
 | **Notes** | Search titles and Markdown text. Title matches come first. Open a passage to highlight it. Hold `Ctrl` or `Cmd` to open a note in a new tab. |
 | **Chats** | Open a matching message in [Chat](codex.md#chat-history). Move between matches on this page with the arrows. **Results** restores the query, filter and selected row. |
 

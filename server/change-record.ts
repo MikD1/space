@@ -8,7 +8,7 @@ const actions = {
   setModel: 'Set Codex default',
   mkdir: 'Create folder', move: 'Move item', delete: 'Delete item', upload: 'Add image',
   saveView: 'Save view', saveCustom: 'Save custom view', updateSource: 'Update view code',
-  patch: 'Apply patch', installInstructions: 'Install workspace instructions',
+  patch: 'Apply patch',
   undo: 'Undo change', redo: 'Redo change', conversation: 'Save conversation state'
 }
 const key = z.string().min(1).max(160)

@@ -88,7 +88,7 @@ test('release · Codex chooses three live unread books and marks one through the
   },{
     async connect() {},
     async run({prompt,call,delta}) {
-      const request:Request = JSON.parse(prompt.split('\n').at(-1)!)
+      const request:Request = JSON.parse(prompt)
       const text = request.messages.at(-1)!.text
       const {revision,custom} = await call({action:'inspect',args:{}}) as {revision:number,custom:Shelf}
       turns.set(text,{...request,custom})

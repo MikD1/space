@@ -122,7 +122,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. The filename supplies the name. The file records the implementation ID and settings, including sources and filters. |
 | [View definitions](#view-files) | Space ships Tasks and Knowledge Graph. Each view keeps its metadata in `view.md` alongside HTML, CSS and JavaScript. Git tracks custom implementations in `.space/views/<id>/` and named variants in ordinary folders. |
 | Workspace settings | Track folder icons and optional [model choices](#model-selection) for Chat and Search Space in `.space/settings.json`. A folder move updates its icons and links in the same commit. |
-| Instructions and skills | Track `.space/instructions.md` and the Markdown guides in `.space/skills/` with the workspace. |
+| Instructions and skills | Track optional preferences in `.space/instructions.md` and procedures in `.space/skills/<name>/SKILL.md`. [The core](../../guidance/instructions.md) stays in the installation. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
 | Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
 | [Assignments](#background-assignments) | Track `.space/assignments/<id>.json` while a request is in progress or available for retry. Store its completion in the final commit. |
@@ -170,7 +170,7 @@ Open an existing note in reading mode and a new one in the source editor. Retain
 
 **Markdown parsing.** Space uses [mdast](https://github.com/syntax-tree/mdast-util-from-markdown) with [GFM task lists](https://github.com/syntax-tree/mdast-util-gfm) and Space extensions for note links and due dates. Derive reading-mode controls, headings, links and task locations from the same source ranges. Treat code examples and raw HTML as inert text. Patch the relevant ranges and preserve untouched text, whitespace and line endings.
 
-Apply the [heading and filename rules](../product/notes.md#filenames-and-headings) when leaving the first H1. If its previous text matched the filename stem, validate the proposed name and save the rename with link repairs in one operation. Use the same rule in reverse for a rename from `Files`. Keep independently named headings unchanged. While a synchronized heading is pending, autosave body edits with the last accepted heading. An [invalid name](../product/mockup.html#heading-conflict) stays out of the file and history. Cancel or blur restores just that line.
+Apply the [heading and filename rules](../product/notes.md#filenames-and-headings) when leaving the first H1. If its previous text matched the filename stem, validate the proposed name and save the rename with link repairs in one operation. Use the same rule in reverse for a rename from `Files`. Keep independently named headings unchanged. Skip heading synchronization for personal instructions and skills because discovery relies on fixed filenames. While a synchronized heading is pending, autosave body edits with the last accepted heading. An [invalid name](../product/mockup.html#heading-conflict) stays out of the file and history. Cancel or blur restores just that line.
 
 **Save behavior.** Write an existing note after a second of quiet or about two seconds of continuous typing. Blur and Ctrl/Cmd+S flush to disk. Leave the path and read/edit toggle in place. Routine writes and automatic versions stay silent and preserve any existing Undo notice. Show a persistent Retry action on failure and Compare on conflict. Keep newer keystrokes while a write is in flight. Refresh clean buffers, search, tasks, links and views from disk.
 
@@ -243,7 +243,7 @@ The local overlay matches text and runs structured queries without a model. Only
 1. Start with the [context at send time](../product/codex.md#context-at-send-time), including explicit mentions, any quoted text, the active view and its filters. Use stable references to fetch selected passages. Keep the rest of the workspace out of the initial request.
 2. Search titles, note text, tasks and [chat history](../product/codex.md#chat-history) as needed. Return bounded pages of excerpts with source references, coverage and a continuation cursor. Group duplicate hits from the same passage. For a known attachment or export outside the index, read the relevant file directly.
 3. Codex can try related terms and word forms, follow links and read surrounding paragraphs or adjacent messages. For example, a question about “bathroom renovation” may lead to queries for “restroom” and “tiles”. Verify the original passages before drawing conclusions. A discussion of an option is insufficient evidence that the user chose it.
-4. Follow the [workspace citation instructions](../product/knowledge.md#check-the-sources). Let the user open the matching note fragment or message. If the search is incomplete or inconclusive, state the gap. A complete text index still cannot guarantee discovery of every paraphrase.
+4. Use the [source links](../product/knowledge.md#check-the-sources). Let the user open the matching note fragment or message. If the search is incomplete or inconclusive, state the gap. A complete text index still cannot guarantee discovery of every paraphrase.
 
 For a request to process **every file** in a folder, enumerate that folder directly and track completed files against their observed revisions. Work in batches that fit the current context. Report skipped files and recheck changed ones on retry. Keyword matches alone cannot establish that the whole folder was processed.
 
@@ -399,7 +399,7 @@ The browser and Codex share a catalog of Space actions. See the [tool guide](too
 
 | What Codex can do | API behavior |
 | --- | --- |
-| Discover actions | The `actions` request lists actions, their argument schemas and operation ID requirements. Use `inspect` to discover controls published by the active custom view. |
+| Discover actions | The agent’s `actions` request lists descriptions and operation ID requirements. Pass `names` for selected argument schemas. Use `inspect` to discover controls published by the active custom view. |
 | Inspect the window | Report the ordered tabs, active tab, visible panels and each view's source, selection and current filters. Include stable target IDs and a revision for the state being inspected. Distinguish the context captured at send time from the live window. |
 | Control the interface | Route commands such as opening a note in a new tab, activating a tab, going back or changing a filter to the window that received the request. Return the resulting state after the browser confirms the action. If the target has changed, return the current state so Codex can reassess the request. Never silently substitute the newly focused tab. |
 | Work with saved data | Use the same actions for notes, tasks, files, views, settings, conversations, history, undo and redo. Return the affected objects and any change IDs. Codex can initiate a deletion. Only the user can confirm it. |
@@ -499,17 +499,17 @@ Reject writes that lack a matching invocation, including attempts to start a new
 
 **View isolation.** Space runs each instance in a [sandboxed iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe#sandbox) with scripts enabled and a separate opaque origin. Use a dedicated [message channel](https://developer.mozilla.org/en-US/docs/Web/API/Channel_Messaging_API/Using_channel_messaging) for that instance. The host checks the caller, action and arguments and owns the service connection. Keep credentials, raw filesystem access and confirmation controls outside the frame. Verify isolation, resource loading rules and rejected calls from stale instances in the target browsers. The [VS Code webview design](https://code.visualstudio.com/api/extension-guides/webview) provides a reference for messaging and theme variables. Serve the frame with a restrictive [content security policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy). Supply local assets and approved attachments through the host. Block direct network requests and access to the browser's application session. Close the channel and invalidate pending calls when the instance is replaced.
 
-### Optional Space UI SDK and Codex skills
+### Optional Space UI SDK
 
-Space includes the [SDK and examples](../../sdk/README.md) and [skills for authoring and reviewing views](../product/skills.md). A saved view must work offline with the VM running, including when Codex is disconnected. The installed Space release provides a versioned API reference and the matching component library locally. Users can customize the workspace skills.
+Space includes the [SDK, working examples and review checks](../../sdk/README.md). A saved view must work offline with the VM running, including when Codex is disconnected. The installed Space release provides a versioned API reference and the matching component library locally. Codex can read the reference at `/sdk/README.md` through an offline command.
 
 | What Space provides | How a view can use it |
 | --- | --- |
 | Theme and icons | Use the same CSS variables for text, backgrounds, dividers, focus, typography and spacing as built-in views. A custom drawing can read the theme without importing any components. |
 | Basic controls | Reuse buttons, icon buttons with accessible names and tooltips, checkboxes, menus, filters, section headings, lists, cards and empty states. Share keyboard behavior and focus styling with the [prototype](../product/mockup.html). |
 | Workspace controls | Compose a task row with completion, due date, postponement and source navigation, or use a note link and image preview in a custom card. Built-in and custom views share the controls and their underlying actions. |
-| Codex authoring skill | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
-| Codex review skill | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
+| Authoring reference | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
+| [Review checks](../../sdk/README.md#check-a-view) | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
 
 Use the installed Tasks and Knowledge Graph sources as examples. Saving a variant leaves these files in the installation. To build a different view, read the source and create a workspace implementation under a new ID.
 
@@ -550,6 +550,12 @@ Resolve [model and reasoning](../product/codex.md#choose-a-model) once per attem
 
 The browser holds an unsent chat's choice in its draft. The first accepted send saves it with the first message. Later changes update the transcript header, including when a user resets the choice. A running attempt keeps its selection across questions. **Retry** resolves the latest choice for the original conversation or overlay while preserving the assignment ID and completed edits.
 
+### Personal workflows
+
+[Set up with Codex](../product/skills.md#set-up-with-codex) opens an editable Chat draft from the start page or Search Space. Opening it does not connect, start work or create files. A user can skip setup or return later. After sending, the user can discuss an example from their existing folder or start with an empty one and agree to specific changes.
+
+The installed [core](../../guidance/instructions.md) directs Codex to save explicit preferences or recurring processes, ask before adopting inferred patterns and leave one-off exceptions in the request. Codex edits existing rules in place through ordinary versioned actions. This judgment belongs to the model. The service enforces the same permissions, revision checks, history and deletion approval as for notes.
+
 ### Messages and tools
 
 - On send, capture the active view, current filters, note references, explicit mentions and any attached quotation. Keep the original quote with the chat message. A pinned destination for decisions stays fixed as the user browses. Codex [retrieves additional context](#how-codex-finds-relevant-material) through the same workspace API.
@@ -558,7 +564,7 @@ The browser holds an unsent chat's choice in its draft. The first accepted send 
 - If an input request publishes a draft before its completed item arrives, update only the matching, unchanged draft. A clarification question stays visible even when the agent echoed its text in an update.
 - [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group after a confirmation or retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually. In Search Space, reconcile completed text by item before combining the parts so corrected citations and image previews survive.
 - Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
-- Each attempt includes the current [instructions and skills](../product/skills.md). Codex chooses the relevant guidance. The service enforces permissions independently.
+- Each attempt sends [the current core and request data](tools.md#request-context) separately. Retry rebuilds personal guidance and supplies the original request and current operation outcomes. Codex reads relevant procedures on demand.
 - Use [native Codex capabilities](tools.md#codex-capabilities) for live search, JavaScript, images and delegated analysis. The main thread handles edits. Check thread identity on private calls. Convert completed main-thread image bytes to reversible uploads and embed the workspace path in the reply. Keep raw tool events and private paths out of the transcript.
 
 **Tool transport.** A private [stdio MCP server](https://developers.openai.com/codex/mcp/) forwards [tool calls](tools.md) over a VM-local Unix socket bound to one active attempt. The service checks each call and returns its actual result. Each attempt has its own connection. Space revokes access at completion, failure or Stop. It exposes no public MCP endpoint and leaves global Codex settings untouched.

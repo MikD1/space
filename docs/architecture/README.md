@@ -13,7 +13,7 @@ The browser sends the text after a second of quiet or about two seconds of typin
 Suppose you ask, “Record our decision in the trip plan.”
 
 1. Space captures the conversation, pinned destination, active view and any quote you sent. It resolves the [model and reasoning effort](design.md#model-selection) for this attempt and starts a temporary Codex thread.
-2. The [workspace instructions and skills](../product/skills.md) guide the work. The `decisions` skill tells Codex to check the destination and preserve the reasons for the choice.
+2. Space supplies the [core](../../guidance/instructions.md) and a separate request with any [personal preferences and skill summaries](../product/skills.md). Codex can read a relevant skill or ask which plan you mean.
 3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. Codex can look up public sources through the model service.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
@@ -31,6 +31,7 @@ Only the user can approve deletion. **Stop** revokes the attempt's tools and pen
 
 ## Further reading
 
+- [Request context](tools.md#request-context) shows which sources reach Codex and how to trace one attempt.
 - [Data ownership](design.md#data-ownership) and [recovery](design.md#saving-and-recovery) explain what survives interruption, a folder copy or a clone.
 - [View SDK](../../sdk/README.md) covers the browser API shared by all views.
 - [Operations](../operations/README.md) covers installation and backups. The [release report](../../backlog/vwht-release.md#outcome) lists verified workflows and limits.

@@ -4,7 +4,7 @@ Use **Chat** for a conversation you can resume. Use [Search Space](search.md) fo
 
 ## Connect Codex
 
-[Set up the CLI and sign in](../operations/README.md#codex-in-the-vm) in the VM. Open **Chat**, review the access notice and choose **Connect Codex**. The model receives your request, relevant context, [instructions and skills](skills.md) and tool results. If the CLI, sign-in or network is unavailable, you can still work locally.
+[Set up the CLI and sign in](../operations/README.md#codex-in-the-vm) in the VM. Open **Chat**, review the access notice and choose **Connect Codex**. If the CLI, sign-in or network is unavailable, you can still work locally.
 
 Codex can read materials across the current workspace, including selected sources under `.space`. There are no per-note or per-folder access controls. Use separate workspaces for material you want to keep apart. Space protects Git internals, recovery records and account credentials.
 
@@ -25,13 +25,17 @@ Changing the selection leaves work in progress alone. **Retry** uses the current
 
 ## Search the web, analyze files and work with images
 
-Ask “Check the latest Node.js release online and link the official announcement.” Space shows **Searching the web** during a lookup. Follow the source in the answer to check it. Queries may reach external services. Avoid including private details. Typing in **Search Space** alone stays local.
+Ask “Check the latest Node.js release online and link the official announcement.” Space shows **Searching the web** during a lookup. Codex should link the sources it checked and flag anything it could not verify. Queries may reach external services. Space asks Codex to keep private details out of queries, but cannot filter them before sending. Typing in **Search Space** alone stays local.
 
-Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Images it views go to the model. Ask for subagents to check several sources in parallel. They can read across the workspace. Only the main agent can request edits. Parallel work and image generation can consume more of your account allowance.
+Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Images it views go to the model. Ask for subagents to check several sources in parallel. They receive a separate task and can read across the workspace. Only the main agent can request edits or control the window.
+
+Space asks Codex to delegate, generate images or change model settings only on explicit request. Parallel work and image generation can consume more of your account allowance.
 
 When your account supports it, ask “Generate a cover for my travel journal.” Space saves a generated image in the workspace root and displays it in the answer. Use **Change history** to undo the upload. Deleting the file requires confirmation. The original remains in Git history.
 
 ## Context at send time
+
+Each request includes Space’s core instructions, your workspace preferences and a [catalog of your skills](skills.md#what-codex-receives). Codex can read a skill as needed. Tool results also reach the model.
 
 - Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. Open Tasks, filter to a project and ask “Which of these tasks are due tomorrow?”
 - Select a passage in a note and open Chat or Search Space. Check the quotation and source, or choose **Remove quotation** before sending. In Chat, expand the note name above your sent message to reread the quotation.
@@ -41,7 +45,7 @@ When your account supports it, ask “Generate a cover for my travel journal.”
 
 While Codex works, Chat shows the current status and up to three lines of the latest progress update. Expand the status to read all the updates in order. Collapse it to follow the latest one.
 
-When the answer starts, the updates fold into **Activity**. The answer appears in full below it. Expand **Activity** to see how Codex approached the request. For example, open a saved travel guide from the answer and expand the updates to check which sources Codex looked for. A direct reply can appear without an activity row.
+When the answer starts, the updates fold into **Activity**. Space asks Codex to include links to saved work and important limitations in the answer. For example, open a saved travel guide from the answer and expand **Activity** to check which sources Codex looked for. A direct reply can appear without an activity row.
 
 Only messages Codex marks as progress updates can fold. Questions, confirmation requests and [change cards](history.md#applying-and-undoing-edits) stay visible. If work stops mid-reply, you can still read the text received so far and review completed changes.
 
@@ -69,7 +73,7 @@ Each request starts an assignment. A clarification belongs to that same assignme
 
 ## Chat history
 
-Select the title and chevron at the top of Chat to see recent conversations with previews and dates. The title reads **Chat** until the conversation has a name. Choose a conversation to continue or use the back arrow to return to the current chat. The square with a pencil starts a **New chat** from either screen.
+Select the title and chevron at the top of Chat to see recent conversations with previews and dates. Unsent new chats appear as **Draft** until you send them or reload the page. The title reads **Chat** until the conversation has a name. Choose a conversation to continue or use the back arrow to return to the current chat. The square with a pencil starts a **New chat** from either screen.
 
 **Search chats** opens [Search Space](search.md) with **Chats** selected. **Copy message link** gives you a link to paste into a note. Opening a search result or message link reveals the original message, including an update inside **Activity**, even after you move the workspace.
 

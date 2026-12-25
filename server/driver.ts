@@ -8,7 +8,7 @@ export type Turn = {
   delta:(text:string,item?:AgentItem)=>void,
   completed?:(text:string,item:AgentItem)=>void,
   progress:(status:string,phase?:AgentItem['phase'])=>void,
-  observed?:(event:'stream'|'interrupted'|'webSearch')=>void,
+  observed?:(event:'stream'|'interrupted'|'webSearch'|'run_script'|'exec_command'|'write_stdin')=>void,
   call:(request:AgentCall)=>Promise<unknown>
 }
 export interface Driver {

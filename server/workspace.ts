@@ -6,7 +6,6 @@ import { requireChoice, type AgentModel } from '../shared/models.ts'
 import { Store, rev } from './store.ts'
 import { planPatch } from './patch.ts'
 import { transcriptPath } from './citations.ts'
-import { installInstructions } from './guidance.ts'
 import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
@@ -196,9 +195,6 @@ export class Workspace {
       switch (action) {
         case 'patch':
           plan = planPatch(this.store,this.views,args.base,args.patch)
-          break
-        case 'installInstructions':
-          plan = installInstructions(this.store)
           break
         case 'saveCustom':
           plan = this.views.saveCustom(args)

@@ -14,7 +14,7 @@ Space is a personal Markdown workspace for people who keep notes, manage tasks a
 | Resume a discussion | [Pin a note in Chat](codex.md#record-a-decision) to capture decisions. [Search](search.md) for a past message and continue the conversation. |
 | Review changes | Open [Change history](history.md) to compare and restore note versions, undo a single edit or reverse a group of changes. |
 
-Codex is optional. When you [connect it](codex.md), it can read workspace materials and make edits through Space. Each edit is recorded for review and undo. Only you can approve a deletion. [Instructions and skills](skills.md) tell Codex how you want recurring work done.
+Codex is optional. When you [connect it](codex.md), it can read workspace materials and make edits through Space. Each edit is recorded for review and undo. Only you can approve a deletion. [Set up a workflow in Chat or write your own instructions and skills](skills.md).
 
 ## Interactive prototype
 

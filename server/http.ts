@@ -15,7 +15,6 @@ import { agentRequest } from '../shared/agent.ts'
 import type { Driver } from './driver.ts'
 import { Assignments } from './assignments.ts'
 import { toolServer } from './tools.ts'
-import { instructions } from './guidance.ts'
 
 const dist = join(import.meta.dirname, '..', 'dist')
 const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
@@ -297,7 +296,6 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       const active = attempts.get(id)
       return active?.attempt === attempt && active.window === window
     }),
-    instructions:() => instructions(workspace.store),
     driver:driver ?? new (await import('./codex.ts')).Codex(),
     notify:() => {
       for (const ws of sockets.clients) if (ws.readyState === WebSocket.OPEN)

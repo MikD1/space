@@ -23,7 +23,7 @@ function researcher(t:TestContext) {
   const driver:Driver = {
     async connect() {},
     async run({call,delta,prompt}) {
-      const request = JSON.parse(prompt.split('\n').at(-1)!)
+      const request = JSON.parse(prompt)
       conversation = request.conversation
       assert.equal(request.messages.length,1)
       assert.equal(request.messages[0].text,question)

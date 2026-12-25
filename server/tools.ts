@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
-import { catalog, describe, validate, type Result, type WindowState } from '../shared/api.ts'
+import { catalog, validate, type Result, type WindowState } from '../shared/api.ts'
 import { modelChoice } from '../shared/models.ts'
 import type { Invocation } from './hooks.ts'
 import type { AgentCall } from './driver.ts'
 import { allowed, checkPath, within } from './files.ts'
 import type { Workspace } from './workspace.ts'
+import { traceAction } from './context-trace.ts'
 import { rev } from './store.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
@@ -18,10 +19,11 @@ const input = z.strictObject({
 const path = z.string().min(1).max(4096)
 const offset = z.int().nonnegative().optional()
 const privateActions = {
+  actions:['List actions or pass names for argument schemas',z.strictObject({names:z.array(key).min(1).optional()})],
   ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
   transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
-  pin:['Pin an existing note or pass null to unpin',z.strictObject({path:path.nullable()})],
-  chatModel:['Change the original chat only on explicit request. Pass its previous pair and a new pair or null for Chat defaults.',
+  pin:['Pin a note in the original chat or pass null to unpin',z.strictObject({path:path.nullable()})],
+  chatModel:['Change the original chat model from its previous pair to a new pair or null for Chat defaults',
     z.strictObject({previous:modelChoice.nullable(),choice:modelChoice.nullable()})],
   enumerate:['Walk every file under a folder with revisions and completion status',
     z.strictObject({folder:z.string().max(4096),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
@@ -48,11 +50,22 @@ function report(error:unknown) {
 }
 
 const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDraft'])
-function discover() {
-  const shared = describe().filter(item => !browserOnly.has(item.name))
-    .map(({name,description,requiresOperationId,args}) => ({name,description,requiresOperationId,args}))
-  return [...shared,...Object.entries(privateActions).map(([name,[description,args]]) =>
-    ({name,description,requiresOperationId:false,args:z.toJSONSchema(args)}))]
+const agentActions = new Map<string,{description:string,mutation:boolean,args:z.ZodType}>(
+  Object.entries(catalog).filter(([name]) => !browserOnly.has(name)))
+for (const [name,[description,args]] of Object.entries(privateActions))
+  agentActions.set(name,{description,args,mutation:false})
+
+function discover(args:unknown) {
+  const parsed = privateActions.actions[1].safeParse(args)
+  if (!parsed.success) throw Error('Invalid arguments for actions')
+  const {names} = parsed.data
+  if (names && new Set(names).size !== names.length) throw Error('Invalid arguments for actions')
+  return (names ?? [...agentActions.keys()]).map(name => {
+    const item = agentActions.get(name)
+    if (!item) throw Error('Unknown action')
+    const entry = {name,description:item.description,requiresOperationId:item.mutation}
+    return names ? {...entry,args:z.toJSONSchema(item.args)} : entry
+  })
 }
 
 async function document(workspace:Workspace,args:unknown) {
@@ -95,11 +108,16 @@ export function toolServer(workspace:Workspace, execute:Execute,
       return execute(window,action,args,op,id,attempt)
     }
     async function run(item:AgentCall,inside=false):Promise<unknown> {
+      const result = await perform(item,inside)
+      traceAction(attempt,item)
+      return result
+    }
+    async function perform(item:AgentCall,inside:boolean):Promise<unknown> {
       current()
       const {action,args,op} = input.parse(item)
       if (browserOnly.has(action)) throw Error('User action required')
       switch (action) {
-        case 'actions': return discover()
+        case 'actions': return discover(args)
         case 'ask': return invocation.ask(privateActions.ask[1].parse(args).question)
         case 'transcript': return invocation.chat(privateActions.transcript[1].parse(args).conversation)
         case 'chatModel': {

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 
-const {mode,catalog,expected} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
+const {mode,catalog,expected,core} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
 assert.equal(process.argv[2],'app-server')
 assert.ok(process.argv.includes('--stdio'))
 for (const key of ['shell_tool','unified_exec','plugins','apps','hooks','browser_use','computer_use']) {
@@ -122,7 +122,9 @@ for await (const line of createInterface({input:process.stdin})) {
       assert.equal(params.model,expected?.model ?? main.model)
       assert.ok(params.ephemeral && params.sandbox === 'read-only' && params.approvalPolicy === 'never')
       assert.equal(mode,'chatgpt')
-      assert.match(params.developerInstructions,/space function in the mcp__space namespace/)
+      if (core) assert.equal(params.developerInstructions,core)
+      assert.match(params.developerInstructions,/`space` function in the `mcp__space` namespace/)
+      assert.match(params.developerInstructions,/`enumerate`.*`processed`.*revision/)
       assert.match(params.developerInstructions,/live web search.*HTTPS Markdown link/)
       assert.match(params.developerInstructions,/network restriction applies to commands/)
       assert.match(params.developerInstructions,/fork_turns:"none"/)

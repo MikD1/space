@@ -10,9 +10,10 @@ import { notePath, type SpaceWindow } from './window.ts'
 
 type Props = {app:SpaceWindow}
 export function Explanation() {
-  return <p className="disclosure">Codex can read your workspace and edit it through Space.
-    The model receives your prompt, relevant tool results and images it views. Searches can send queries
-    to the public web. Subagents can read the workspace. You can review and undo edits.</p>
+  return <p className="disclosure">Codex and its subagents can read your workspace.
+    The model receives your request, conversation context, workspace instructions, skill summaries,
+    tool results and images it views. Searches can send queries to the public web.
+    You can review and undo edits Codex makes through Space.</p>
 }
 
 export function Connect({app}:Props) {

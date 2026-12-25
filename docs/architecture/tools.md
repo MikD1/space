@@ -1,6 +1,6 @@
 # How Codex uses Space
 
-Space gives five private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. [Skills](../product/skills.md) guide how Codex uses them.
+Space gives five private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. The [core instructions](../../guidance/instructions.md) describe how Codex should use them.
 
 | Tool | What it can do | Example |
 | --- | --- | --- |
@@ -14,6 +14,19 @@ Only `space` can apply an agent edit. You can review it in **Change history** an
 
 [Codex capabilities](#codex-capabilities) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
 
+## Request context
+
+| When | What Space provides | Source |
+| --- | --- | --- |
+| `thread/start` | `developerInstructions` contains the exact [installed core](../../guidance/instructions.md) for this attempt. | [Codex adapter](../../server/codex.ts) |
+| `turn/start` | One JSON request with `assignment`, optional `conversation`, `mode` (`chat` or `search`), `retry`, send-time `context`, `messages`, `completed` and `processed`. | [Assignments](../../server/assignments.ts) |
+| Same JSON request | Optional `instructions` with path and text, plus `skills` with names, paths and optional summaries. A missing or blank preference file contributes nothing. Invalid UTF-8, NUL or over 64 KiB stops the attempt for repair. | [Personal guidance](../../server/guidance.ts) and [file format](../product/skills.md#what-codex-receives) |
+| During work | The five private tool interfaces, [selected action schemas](#space-actions), skill bodies through `read`, other requested materials and the [SDK](../../sdk/README.md) through offline commands at `/sdk/README.md`. | [MCP](../../server/mcp.ts) and [action handler](../../server/tools.ts) |
+
+Retry uses the current files, the original request and recorded outcomes, including undo decisions. Only the owner’s guidance is workspace data. A skill can guide a choice but cannot grant access.
+
+Run `node --test test/guidance.test.ts` for an [offline example](../../test/guidance.test.ts). For a specific run, subscribe to the in-process Node diagnostics channel `space.context` before sending. The first event identifies the assembled request, source paths and counts. Match later events by `attempt` to see returned Space actions, requested schemas, direct file reads and command tool names. Preparation alone does not prove model delivery. Shell commands are opaque and native model context is outside Space. Space saves no trace. Keep paths and IDs private.
+
 ## Codex capabilities
 
 - **Web search** uses [live mode](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode). The CLI can send queries outside Space. A search updates progress. The answer can include direct source links. Space does not add raw search events to the transcript.
@@ -24,7 +37,7 @@ Only `space` can apply an agent edit. You can review it in **Change history** an
 
 ## Space actions
 
-Codex asks `space` for the current catalog with `{"action":"actions","argsJson":"{}"}`. The response lists each action, its argument schema and whether it needs an operation ID.
+Codex asks `space` for the current catalog with `{"action":"actions","argsJson":"{}"}`. Each row gives `name`, `description` and `requiresOperationId`. For argument schemas, send `{"action":"actions","argsJson":"{\"names\":[\"read\",\"search\"]}"}`. Each selected row adds `args` in the requested order. Names must be unique, available and the list nonempty.
 
 | Purpose | Actions |
 | --- | --- |
@@ -36,7 +49,6 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Read model choices, set a workspace default or change the original chat | `modelSettings`, `setModel`, `chatModel` |
 | List views, read defaults, inspect a saved file and save a variant of any view | `views`, `resolveView`, `readView`, `saveView` |
 | Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
-| Copy missing instructions and skills | `installInstructions` |
 | Reverse or restore changes individually or by assignment | `undo`, `redo`, `undoGroup`, `redoGroup` |
 | Ask a question, read messages or pin a note in the original chat | `ask`, `transcript`, `pin` |
 | Bulk work and document extraction | `enumerate`, `processed`, `document`, `batch` |

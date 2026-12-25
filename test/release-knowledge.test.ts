@@ -106,7 +106,7 @@ test('release 1: review old notes and an export, stop, retry and remove only the
   await chat.getByRole('article').getByRole('link',{name:'Kyoto'}).waitFor()
   await card.getByText('3 changes').waitFor()
   assert.equal(prompts.length,2)
-  const resumed = JSON.parse(prompts[1].split('\n').at(-1)!)
+  const resumed = JSON.parse(prompts[1])
   assert.match(prompts[1],/Use Travel and link both ways/)
   assert.deepEqual(resumed.processed,[source])
   assert.equal(resumed.completed.length,2)

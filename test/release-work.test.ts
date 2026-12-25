@@ -205,7 +205,7 @@ test('release · a pinned discussion survives browsing, search, selective undo a
   const followup = 'Add Escape to close search'
   const prompts:{conversation:string,context:Context,messages:ChatMessage[]}[] = []
   const app = await releaseTest(t,{[path]:initial,'Research.md':'# Research\n\nCompare keyboard layouts.'},fixture(turn=>{
-    const prompt = JSON.parse(turn.prompt.split('\n').at(-1)!)
+    const prompt = JSON.parse(turn.prompt)
     prompts.push(prompt)
     const again = prompts.length>1
     const before = again?initial+prose:initial

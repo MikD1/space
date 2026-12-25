@@ -8,6 +8,7 @@ import { fillPreview } from './preview.ts'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
+import { personalGuidance } from '../shared/agent.ts'
 import type { Entry } from '../shared/model.ts'
 import {
   addDays, destination, firstHeading, localDate, parseMarkdown, patch,
@@ -24,7 +25,7 @@ const accepted = new WeakMap<Draft, {saved: string, heading: ReturnType<typeof f
 
 export function pendingHeading(draft: Draft, tree: Entry[]) {
   const {saved, text, path} = draft
-  if (saved === text) return
+  if (saved === text || personalGuidance(path)) return
   if (accepted.get(draft)?.saved !== saved) accepted.set(draft, {saved, heading: firstHeading(saved)})
   const before = accepted.get(draft)!.heading
   if (!before || before.text !== title(path)) return

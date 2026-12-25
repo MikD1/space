@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-25: Separate core instructions from personal workflows
+
+Keep shared behavior in one [installed file](../../guidance/instructions.md). Put owner preferences and [skill summaries](tools.md#request-context) in the request alongside the assignment. An update reaches every workspace without overwriting local guidance. Only owner files travel with the workspace. Fetching full procedures, action schemas and the SDK adds tool calls and relies on Codex selecting relevant material. The service checks permissions and revisions independently.
+
 ## 2026-12-25: Keep model choices with the workspace
 
 Store explicit [model and effort pairs](design.md#model-selection) in workspace settings and individual conversation headers. An absent pair lets future changes to the default reach existing conversations. A full clone retains these preferences even when the new account offers different models. In that case the user must choose a replacement. Each retry resolves the current choice so an unavailable model need not strand unfinished work.

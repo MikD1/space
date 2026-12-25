@@ -18,14 +18,37 @@ const patch = (path:string,hunk:string,kind='Update') =>
   '*** Begin Patch\n*** '+kind+' File: '+path+'\n'+hunk+'*** End Patch'
 const add = (path:string,op:string) => ({action:'save',args:{path,base:'absent',text:'Hi'},op})
 
-test('tool discovery, substitutions, versioned patches and protected paths',async t => {
-  const {send,app,call,control,chat} = await local(t,{[path]:body})
-  await send('alpha','a')
-  const actions = (await call('actions') as {name:string}[]).map(row => row.name)
+test('agent discovery lists compact metadata and returns only requested argument schemas',async t => {
+  const {send,call} = await local(t)
+  await send('tools')
+  const entries = await call('actions') as {name:string,description:string,requiresOperationId:boolean}[]
+  const actions = entries.map(row => row.name)
+  assert.equal(new Set(actions).size,actions.length)
+  for (const entry of entries) {
+    assert.deepEqual(Object.keys(entry).sort(),['description','name','requiresOperationId'])
+    assert.ok(entry.description)
+    assert.equal(typeof entry.requiresOperationId,'boolean')
+  }
+  assert.equal(entries.find(row => row.name === 'save')?.requiresOperationId,true)
   const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft']
   for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!browserOnly.includes(name),name)
-  assert.ok(control.turn.prompt.includes('Use enumerate'))
+  const names = ['read','search','ask','actions']
+  const selected = await call('actions',{names}) as {name:string,args:{properties:object}}[]
+  assert.deepEqual(selected.map(row => row.name),names)
+  for (const [index,{args,...entry}] of selected.entries()) {
+    assert.deepEqual(entry,entries.find(row => row.name === names[index]))
+    assert.ok(Object.hasOwn(args.properties,['path','query','question','names'][index]))
+  }
   for (const forbidden of browserOnly) await assert.rejects(call(forbidden))
+  for (const name of [...browserOnly,'missing','constructor','__proto__'])
+    await assert.rejects(call('actions',{names:['read',name]}),/Unknown action/)
+  for (const args of [{names:[]},{names:'read'},{names:['read','read']},{names:[42]},{all:true}])
+    await assert.rejects(call('actions',args),/Invalid arguments/)
+})
+
+test('substitutions, versioned patches and protected paths',async t => {
+  const {send,app,call,chat} = await local(t,{[path]:body})
+  await send('alpha','a')
   for (const target of ['.git/HEAD','.space/assignments/alpha.json','.space/chats/a.md',
     '.space/pending/job-alpha.json','.space/tabs.json','.space/settings.json','../escape.md']) {
     await assert.rejects(call('read',{path:target}))
@@ -40,11 +63,12 @@ test('tool discovery, substitutions, versioned patches and protected paths',asyn
   const ambiguous = 'Red\nRed\n'
   await call('save',{path:'Dup.md',base:'absent',text:ambiguous},'duplicate')
   await assert.rejects(call('patch',{base:version(ambiguous),patch:patch('Dup.md','@@\n-Red\n+Blue\n')},'ambiguous'),/conflict/)
-  await call('installInstructions',{},'rules')
   const rule = '.space/instructions.md'
-  const original = String(app.workspace.store.read(rule))
-  await call('patch',{base:version(original),patch:patch(rule,'@@\n # Working in Space\n+Use citations.\n')},'policy')
-  assert.match(String(app.workspace.store.read(rule)),/Use citations/)
+  const original = '# Personal preferences\n'
+  await call('save',{path:rule,base:'absent',text:original},'rules')
+  await call('patch',{base:version(original),patch:patch(rule,'@@\n # Personal preferences\n+Use citations.\n')},'policy')
+  assert.equal(String(app.workspace.store.read(rule)),original+'Use citations.\n')
+  assert.equal(app.workspace.store.revision('.space/skills'),'absent')
   await call('pin',{path})
   assert.equal((await chat('a')).pin,path)
   await call('move',{path,to:'Renamed.md',base:app.workspace.store.revision(path)},'rename')

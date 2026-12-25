@@ -14,6 +14,7 @@ erDiagram
   WORKSPACE o|--o{ IMPLEMENTATION : stores
   INSTALLATION o|--|{ IMPLEMENTATION : ships
   SAVED_VIEW }o--o| IMPLEMENTATION : selects
+  FILE ||--o| PERSONAL_GUIDANCE : supplies
   FILE ||--o| TRANSCRIPT : stores
   TRANSCRIPT ||--o{ MESSAGE : quotes
   TRANSCRIPT o|--o{ ASSIGNMENT : groups
@@ -40,6 +41,7 @@ erDiagram
 | Saved view | The variant name comes from the filename without `.view.md`. The file holds a view ID and a JSON settings object. References in `source`, `folder` and `sources` follow moves |
 | Installation | Space supplies Tasks and Knowledge Graph under `sdk/examples/<id>/` |
 | Implementation | The directory name gives the ID. Each installed view or workspace view in `.space/views/<id>/` has `view.md` (name, API version, icon and defaults), `index.html`, `styles.css` and `view.js`. An edit to shared custom code records the affected variant paths |
+| Personal guidance | Optional tracked Markdown at `.space/instructions.md` and `.space/skills/<name>/SKILL.md`. The catalog is derived on each attempt. The [core](../../guidance/instructions.md) lives in the installation |
 | Transcript | A Markdown file under `.space/chats/` with a title, stable ID, optional pin and optional `codex` pair in its header. Omitting the pair follows the current Chat default |
 | Message | Stable ID, author and quoted Markdown body. The [codec](../../shared/search.ts) keeps the assignment, quotation, optional assistant phase, question flag and activity group boundary separate from searchable text |
 | Assignment | Tracked `.space/assignments/<id>.json` holds unfinished work and any chat context for retry. On success the final commit removes this file and stores the result in its `completion` field |

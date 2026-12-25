@@ -2,6 +2,11 @@ import { z } from 'zod'
 import type { Entry } from './model.ts'
 import { modelChoice, type AgentModel, type ModelChoice } from './models.ts'
 
+// These filenames identify the owner's guidance independently of its headings.
+export const preferencePath = '.space/instructions.md'
+export const skillName = (path:string) => /^\.space\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
+export const personalGuidance = (path:string) => path === preferencePath || skillName(path) !== undefined
+
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const path = z.string().min(1).max(4096)
 const quote = z.strictObject({path,text:z.string(),rev:z.string().optional(),from:z.int().optional(),to:z.int().optional()})

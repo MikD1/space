@@ -41,7 +41,7 @@ test('the private catalog controls every browser command with an acknowledgment 
   await send('commands')
   const call = (action:string,args:Record<string,unknown>={},op?:string) => control.turn.call({action,args,op})
   const inspect = () => call('inspect') as Promise<State>
-  const discovery = await call('actions') as {name:string,args:{oneOf:{properties:{action:{const:string}}}[]}}[]
+  const discovery = await call('actions',{names:['command']}) as {name:string,args:{oneOf:{properties:{action:{const:string}}}[]}}[]
   const all = new Set(discovery.find(row => row.name==='command')!.args.oneOf.map(a => a.properties.action.const))
   const covered = new Set<string>()
   async function command(action:Command['action'],args:object={}) {
@@ -173,7 +173,6 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   const links = await use('links',{source:path}) as {items:unknown[]}
   assert.deepEqual(links.items,[])
   await use('references',{path})
-  await use('installInstructions',{},'install')
   await use('transcript',{conversation:'c'})
   await use('pin',{path})
   await use('document',{path,base:revision(path)})

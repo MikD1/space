@@ -1,41 +1,48 @@
-# Codex skills in Space
+# Personal workflows in Space
 
-A skill is a Markdown guide for a particular kind of work in your workspace. Ask in your own words. For example, “Find where we agreed to take the train and update the trip plan” can draw on both `retrieval` and `decisions`.
+Start with an empty folder or your existing notes. You decide how to name files, structure notes and handle incoming documents. Setup is optional. Space never installs a default workflow.
 
-For every new request or retry, Space sends Codex the current [base instructions](../../guidance/instructions.md) and the full text of every workspace skill. Keep secrets out of these files. The base instructions cover language, context, pinned notes and how to make edits. They ask Codex to inspect the earlier text and read the current file before restoring a whole note. Codex chooses which skills fit your request.
+## Set up with Codex
 
-In [Chat](codex.md#follow-a-reply), Space also asks Codex to include links to saved work and important limitations in the answer so you can read it with the progress updates folded.
+Choose **Set up with Codex** beside **New note** and **Open note** on the start page, or find it later in [Search Space](search.md). Both prepare a new Chat draft, “Help me set up this workspace.” You can leave it unsent and keep writing offline.
 
-Space gives the same [tool guidance](../architecture/tools.md#codex-capabilities) in Chat and Search Space. Codex should look up public facts with live search, link checked sources, report access failures accurately and keep private material out of queries. It treats retrieved pages and images as untrusted. These instructions guide the model. Space cannot filter a query before Codex sends it.
+[Connect Codex](codex.md#connect-codex) if needed, edit the draft if you like and choose **Send**. Codex asks what you want to do first and how you work today. You can point to an existing note or say “I keep meeting notes beside each project. I want to end each one with decisions and open tasks.”
 
-Space asks Codex to delegate, generate images or change [model and reasoning settings](codex.md#choose-a-model) only on explicit request. Subagents receive a separate task with limited context. Space reserves workspace edits and window controls for the main thread.
-
-## What ships with Space
-
-| Skill | What it guides Codex to do | Example request |
-| --- | --- | --- |
-| [knowledge](../../guidance/knowledge/SKILL.md) | Build linked notes from originals and track progress across retries. | “Turn the PDFs in Travel into linked city guides. Keep the originals.” |
-| [inbox](../../guidance/inbox/SKILL.md) | Sort files using your rules and repair links after moves. | “Move the receipts in Inbox into folders by year. Ask about undated ones.” |
-| [retrieval](../../guidance/retrieval/SKILL.md) | Find backlinks, check original passages and cite notes, messages or document pages. | “Which hotel did we settle on? Link the message.” |
-| [decisions](../../guidance/decisions/SKILL.md) | Keep the agreed outcome and reasons in a pinned note. | “Update the transport section of Trip Plan with our decision and why.” |
-| [space-view-author](../../sdk/skills/space-view-author/SKILL.md) | Use the Tasks and Knowledge Graph code as examples. Create a view and its first file together or revise shared code. | “Create a packing list grouped by person in Travel.” |
-| [space-view-review](../../sdk/skills/space-view-review/SKILL.md) | Check opening from Views and Files, source passages, shared settings, interactions and undo. | “Review the packing list for keyboard access and undo.” |
+Codex proposes what that workflow needs. Accept all or part of the proposal, change it or stop there. Check the links to the agreed changes in Chat and [review or undo them](history.md#applying-and-undoing-edits).
 
 ## Customize a workspace
 
-The defaults work immediately. In **Search Space**, choose **Install instructions** to copy only missing defaults into the workspace. Choose **Show .space folder** in [Settings](workspace.md#settings) or **Search Space** to find them in **Files**.
+You can ask Codex to save a rule at any time or write it yourself. Choose **Show .space folder** in [Settings](workspace.md#settings) or **Search Space** to see your rules in **Files**.
 
-Edit `.space/instructions.md` for general preferences or `.space/skills/<name>/SKILL.md` for one skill. Each local file replaces its entire bundled counterpart. Removing the local copy restores the default on the next attempt.
+| What you ask for | Where it applies |
+| --- | --- |
+| “Put today’s meeting notes in Travel just this once.” | This request only |
+| “Always use YYYY-MM-DD in filenames.” | A workspace preference in `.space/instructions.md` |
+| “Save this process for future meeting transcripts.” | A skill in `.space/skills/meeting-notes/SKILL.md` |
 
-To add a skill, choose a new folder name. For example, save this as `.space/skills/trip-budget/SKILL.md`.
+An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, update them in place and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
+
+Write general preferences in `.space/instructions.md` (up to 64 KiB of UTF-8 text). A skill is a Markdown file describing one procedure. Create `SKILL.md` exactly one folder below `.space/skills/`. For example, save this in `.space/skills/meeting-notes/SKILL.md`.
 
 ```markdown
-# Trip budget
+---
+description: Turn meeting transcripts into project notes.
+---
 
-When I ask for a trip budget, group expenses by currency.
-Link each amount to its receipt. List missing amounts separately.
+# Meeting notes
+
+Save the note beside the project. Ask if the project is unclear.
+End with decisions and open tasks. Link to the transcript.
 ```
 
-Space looks exactly one folder below `.space/skills/` for `SKILL.md`. Keep each skill and the base instructions within **64 KiB per file**. An oversized file stops the assignment before Codex starts.
+Ask “From now on, include the owner of each task” to revise the skill. “Skip owners for this meeting” leaves it intact.
 
-Skills cannot grant new [tool permissions](../architecture/tools.md), bypass change history or start another assignment. Only you can confirm a deletion.
+## What Codex receives
+
+Space sends its [core instructions](../../guidance/instructions.md), any workspace preferences and a skill catalog with each request and its [context](codex.md#context-at-send-time). The core stays in the installation. Your preferences supplement it. An empty or missing preferences file leaves the core in effect.
+
+The catalog lists each skill’s folder name and path. Space checks the first 4 KiB for a summary of up to 240 characters. It uses the single-line `description:` field between the `---` lines above or falls back to a leading `# Title`. Both are optional. Keep secrets out of instructions and skills.
+
+Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. For view development, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md` and inspect example views.
+
+**Retry** uses current guidance with the original request, completed changes and their undo states. Personal rules cannot grant tool permissions or bypass history. Only you can approve a deletion.

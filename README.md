@@ -2,16 +2,18 @@
 
 Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Your folder holds the files and their Git history. Notes, search, tasks, [Knowledge Graph](docs/product/views.md#knowledge-graph), other views and undo work offline while the local service is running.
 
-The [release report](backlog/vwht-release.md#outcome) covers the five user journeys, recovery tests and signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
+The [release report](backlog/vwht-release.md#outcome) records the five user journeys, recovery tests and a signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
 
 ## How Codex works in Space
 
-Ask in **Chat** for an ongoing discussion or use **Search Space** for a one-off request. For example, “Organize my inbox” draws on the `inbox` skill. Codex can inspect files, ask how to handle an ambiguous note and request a move. Space repairs links and records the change for undo. Only you can approve a deletion.
+You choose the folders, note formats and routines. Try [**Set up with Codex**](docs/product/skills.md#set-up-with-codex) on the start page to plan one workflow in Chat. You can also start writing offline and return to setup through **Search Space**.
+
+Use **Chat** for a discussion or **Ask Codex** in **Search Space** for a one-off request. Try “Sort the receipts in Inbox by year. Ask about undated ones.” Space repairs links after moves and records changes for undo. Only you can approve a deletion.
 
 | Question | Guide |
 | --- | --- |
 | What can Codex read, change or open? | [Agent tools, window commands and safeguards](docs/architecture/tools.md) |
-| Which workflows come with Space? | [Six built-in skills and how to customize them](docs/product/skills.md) |
+| How can I reuse my own workflow? | [Workspace instructions and skills](docs/product/skills.md#customize-a-workspace) |
 | How do I connect my account? | [Codex setup, sign-in and isolation](docs/operations/README.md#codex-in-the-vm) |
 
 ## Run locally

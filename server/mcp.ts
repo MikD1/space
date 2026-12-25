@@ -11,8 +11,8 @@ import { imageArgs, imageCopies } from './agent-images.ts'
 
 const space = z.strictObject({
   action:z.string().min(1),
-  argsJson:z.string().describe('JSON object encoded as a string. Use "{}" for no arguments.'),
-  op:z.string().min(1).max(96).optional().describe('Stable operation ID required for a mutation. Reuse on retry.'),
+  argsJson:z.string().describe('JSON object encoded as a string, "{}" for no arguments.'),
+  op:z.string().min(1).max(96).optional().describe('Required operation ID for a mutation, stable across retries.'),
   requested:z.boolean().optional().describe('True only for a change the user explicitly requested.')
 })
 const runScript = z.strictObject({script:z.string().min(1)})
@@ -24,15 +24,15 @@ const delegatedReads = new Set([
 ])
 const tools = [{
   name:'space',
-  description:'Call Space. Start with action "actions" and argsJson "{}" for the catalog. For ask supply {question}, for patch {base,patch}, for batch {items:[{action,args,op}]}. Never claim or submit approval.',
+  description:'Call a Space action with JSON-encoded arguments. For "actions", argsJson {} lists available actions and {"names":["read","search"]} returns their argument schemas.',
   inputSchema:z.toJSONSchema(space,{target:'draft-7'})
 },{
   name:'run_script',
-  description:'Run Bash in /workspace (read-only materials). Python 3, Node, rg, local view SDK at /sdk. Use /scratch for files between commands in this attempt. No network. 30 seconds, 512 KiB output.',
+  description:'Run Bash in /workspace (read-only materials). Python 3, Node, rg, local view SDK at /sdk. Writable /scratch persists within this attempt. No network. 30 seconds, 512 KiB output.',
   inputSchema:z.toJSONSchema(runScript,{target:'draft-7'})
 },{
   name:'exec_command',
-  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Use write_stdin with any returned session_id. Pipes only. 30 seconds, 512 KiB per output stream.',
+  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Active commands return a session_id for write_stdin. Pipes only. 30 seconds, 512 KiB per output stream.',
   inputSchema:z.toJSONSchema(execArgs,{target:'draft-7'})
 },{
   name:'write_stdin',
@@ -121,7 +121,9 @@ export async function privateTools(root:string,options:Options) {
       case 'resources/templates/list': reply({result:{resourceTemplates:[]}}); break
       case 'tools/call':
         try {
+          const active = turn
           const value = await tool(params)
+          if (['run_script','exec_command','write_stdin'].includes(params.name)) active?.observed?.(params.name)
           reply({result:{content:[{type:'text',text:JSON.stringify(value ?? null)}]}})
         } catch (e) {
           const text = e instanceof Disconnected || e instanceof Error && e.name === 'SpaceFeedback'

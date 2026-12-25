@@ -14,10 +14,10 @@ model {
       http = component 'Transport' 'Validates hosts, origins, sessions and window bindings' {
         technology 'HTTP, WebSocket'
       }
-      jobs = component 'Assignments' 'Resolves model choices, owns conversations and controls attempts' {
+      jobs = component 'Assignments' 'Owns conversations, assembles request context and controls attempts' {
         technology 'TypeScript'
       }
-      tools = component 'Private tools' 'Binds each call to the original assignment and window' {
+      tools = component 'Private tools' 'Serves action schemas on demand and binds calls to each attempt and window' {
         technology 'MCP, Unix socket'
       }
       actions = component 'Workspace actions' 'Lists views, validates requests and confirms destructive actions' {
@@ -55,13 +55,13 @@ model {
     actions -> queries 'invalidates affected paths'
     queries -> files 'observes and indexes current files'
     http -> jobs 'connects, sends, answers and stops'
-    jobs -> codex 'lists models and starts temporary threads and turns' { technology 'JSON-RPC, stdio' }
+    jobs -> codex 'lists models and sends the core and request in separate steps' { technology 'JSON-RPC, stdio' }
     codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
     jobs -> tools 'grants and revokes each attempt'
     tools -> scripts 'runs offline scripts and commands'
     scripts -> files 'reads user materials'
     tools -> http 'requests checked actions for the originating window'
-    jobs -> store 'saves progress and conversations'
+    jobs -> store 'reads personal guidance and saves progress and conversations'
     jobs -> history 'restores completed work and reconciles changes'
     http -> actions 'dispatches requests'
     actions -> documents 'reads view definitions and plans edits'

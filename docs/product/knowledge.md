@@ -1,6 +1,6 @@
 # Building a personal knowledge base
 
-Start with materials you select. The built-in [skills](skills.md) guide Codex through two different jobs. Ask it to create linked notes from originals you want to keep, or to move incoming files into an existing collection.
+Start with materials you select. Ask Codex to create linked notes from originals you want to keep, or to move incoming files into an existing collection. The folders and routines below are examples you can adapt.
 
 ## First pass through existing materials
 
@@ -17,11 +17,11 @@ Imported conversations stay outside **Chats**. New Markdown notes in ordinary fo
 
 ## New materials
 
-Collect incoming files in any folder. Adding files alone never starts an assignment. Ask “Organize everything in Inbox. Group receipts by year and ask about undated ones.” Codex can move files, repair links and update existing notes. Use [workspace instructions](skills.md#customize-a-workspace) to keep recurring rules.
+Collect incoming files in any folder. Adding files alone never starts an assignment. Ask “Organize everything in Inbox. Group receipts by year and ask about undated ones.” Codex can move files, repair links and update existing notes. To reuse this process, ask “Save this as my [receipt sorting skill](skills.md#customize-a-workspace).”
 
 ## Check the sources
 
-Ask “Why did we decide to take the train?” Codex can search earlier Space conversations, read the surrounding messages and check them against the current notes. The [retrieval skill](../../guidance/retrieval/SKILL.md) asks it to distinguish proposals from decisions and cite the evidence.
+Ask “Why did we decide to take the train? Separate suggestions from decisions and link the messages.” Codex can search earlier Space conversations, read the surrounding messages and check them against the current notes.
 
 Follow a citation to a note, line or chat message. For a PDF, check the filename and page. You can ask Codex to read the [original](notes.md#attachments-and-images) again. Space extracts text from PDFs and UTF-8 files. Photos and scanned pages without a text layer need separate transcription.
 

@@ -13,7 +13,7 @@ When a subscription refreshes a list, restore keyboard focus only if the same co
 
 ## Write a view
 
-Ask Codex to create a custom view. Its [authoring skill](skills/space-view-author/SKILL.md) uses `saveCustom` with a `.view.md` path, a fresh `implementation` ID, `settings`, `source` and an optional `icon`. The filename supplies the view name. For the ID, use 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks`, `graph` and `history`.
+For a new implementation, use `saveCustom` with a `.view.md` path, a fresh `implementation` ID, `settings`, `source` and an optional `icon`. The filename supplies the view name. For the ID, use 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks`, `graph` and `history`.
 
 Space saves the first variant together with four files under `.space/views/<id>/`.
 
@@ -76,7 +76,7 @@ Pages contain `{items, coverage, next?}`. Request up to 200 items. Pass `next` a
 
 Use `Space.query('links', {target:'Places/Kyoto.md'})` for backlinks or pass `source` for outgoing links. Both filters together restrict the results to one directed pair. Omit both for the workspace. Paths are exact, root-relative and include the extension. Pages default to 50 occurrences, ordered by source path and position. Coverage concerns the source note when specified and all ordinary notes otherwise.
 
-Each use of a [wiki or Markdown link](../docs/product/notes.md#internal-note-links) counts, including repeated uses of one reference definition. Images, code examples, chats, saved views and private files do not count. Compare targets with the `notes` array from `sources` to find unresolved links. Use the same array to include isolated notes. Group by path for a count of distinct neighbors.
+Each use of a wiki or Markdown link counts, including repeated uses of one reference definition. Images, code examples, chats, saved views and private files do not count. Compare targets with the `notes` array from `sources` to find unresolved links. Use the same array to include isolated notes. Group by path for a count of distinct neighbors.
 
 The range `[from, to)` covers the whole link in the source Markdown at `rev`. Offsets count UTF-16 code units. The excerpt is a short line fragment with a display label. Highlight `excerpt.slice(highlight, highlight + length)`. For navigation publish an action using the original range and revision.
 
@@ -144,4 +144,10 @@ open.onclick = event => Space.invoke(event, 'source').catch(report)
 
 Create `const actions = Space.ui.controls(showError)` for each render. Use `actions.taskRow(id, item, options?)` with a task query item and a short unique ID. Reuse an ID only for the same operation, such as a task repeated in two groups. The row options include `context` for the source label, `compact` for the date control and `shortcuts` for Today and Tomorrow. Use `actions.noteLink(name, path, label, selection?, base?)` to navigate to a note. For custom controls, `actions.bind(declaration)` returns a listener for the named operation. Finish with `await actions.publish({settings, filters, selection})` before showing the controls. This includes all registered actions and routes invocation errors to `showError`. A new action list invalidates controls from an older render. Publishing only filters or selection keeps the existing actions.
 
-See the [authoring skill](skills/space-view-author/SKILL.md) and [review skill](skills/space-view-review/SKILL.md) for the corresponding Codex workflow.
+## Check a view
+
+- Open offline, refresh and reopen. Check that opening and notifications leave source files and history unchanged.
+- Try empty and missing sources, multiple pages, partial indexing and a concurrent edit. Ignore late results from older reads.
+- Check keyboard navigation, focus and narrow windows. Match published selections, filters and operations to the controls with `inspect`.
+- In a disposable workspace, try a change once and undo it. Verify every occurrence, one history entry, stale revisions and deletion confirmation.
+- Save two variants. Before changing shared code, check affected variants with `loadSource`. Verify independent settings, fallback values and undo.

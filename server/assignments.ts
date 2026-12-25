@@ -5,6 +5,8 @@ import { defaultChoice, requireChoice, type ModelChoice } from '../shared/models
 import type { Hooks } from './hooks.ts'
 import type { AgentCall, AgentItem } from './driver.ts'
 import { AssignmentFiles, type Assignment } from './assignment-files.ts'
+import { contextTrace } from './context-trace.ts'
+import { corePath, workspaceGuidance } from './guidance.ts'
 import { modelSettings } from './files.ts'
 
 type Send = Extract<AgentRequest,{action:'send'}>
@@ -195,26 +197,32 @@ export class Assignments {
       id,op:op.startsWith(job.id + ':') ? op.slice(job.id.length+1) : op,
       action,paths,currentPaths,state
     }))
-    return [
-      this.hooks.instructions(),
-      chat ? 'Use the conversation for context. Work on this assignment only. Space folds progress updates. Include links to saved work and important limitations in your answer.' :
-        'This is a one-off overlay request. Keep the answer brief.',
-      retry ? 'Resume the interrupted step. Check current revisions and completed operations before writing. Never repeat a completed operation, even if subsequently undone or kept.' : '',
-      JSON.stringify({
-        assignment:job.id,conversation:job.conversation,
-        context:{...context,quote:original.quote,pin:chat ? chat.pin : context?.pin},
-        messages,completed,processed:job.processed ?? []
-      })
-    ].join('\n\n')
+    const {instructions,skills} = workspaceGuidance(this.hooks.workspace.store)
+    const mode = chat ? 'chat' : 'search'
+    if (contextTrace.hasSubscribers) contextTrace.publish({
+      assignment:job.id,attempt:job.attempt,mode,retry,core:corePath,
+      instructions:instructions?.path,skills:skills.map(skill => skill.path),
+      messages:messages.length,completed:completed.length,processed:job.processed?.length ?? 0
+    })
+    return JSON.stringify({
+      assignment:job.id,conversation:job.conversation,mode,retry,instructions,skills,
+      context:{...context,quote:original.quote,pin:chat ? chat.pin : context?.pin},
+      messages,completed,processed:job.processed ?? []
+    })
   }
 
   private live(run:Run) { return this.active.get(run.entry.job.id) === run }
 
   private async execute(run:Run, changes:Row[], retry:boolean) {
     try {
+      const {attempt} = run.entry.job
       await this.hooks.driver.run({
         root:this.hooks.workspace.store.root,prompt:this.prompt(run.entry,changes,retry),
         signal:run.controller.signal,codex:run.codex,
+        observed:event => {
+          if (contextTrace.hasSubscribers && event !== 'stream' && event !== 'interrupted')
+            contextTrace.publish({attempt,tool:event})
+        },
         delta:(text,item) => this.stream(run,text,item),
         completed:(text,item) => this.stream(run,text,item,true),
         progress:(progress,phase) => {

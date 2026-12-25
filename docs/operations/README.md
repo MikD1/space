@@ -14,6 +14,8 @@ Use the pinned Node version in `.node-version`, Git 2.53.0 and the lockfile. Ins
 
 Run only one service per workspace. Use a trusted folder dedicated to your notes. Starting Space initializes Git if needed and records eligible files on the local branch. Changes by other programs can also enter Git automatically. Check ignore rules, secrets and backups first. Leave synchronization and branch changes until Space has stopped.
 
+To check [optional setup](../product/skills.md#set-up-with-codex) offline, try an empty disposable workspace and a separate test folder containing notes. In each, choose **Set up with Codex** on the start page. Without connecting, open [Chat history](../product/codex.md#chat-history) and verify that “Help me set up this workspace.” appears as a draft. Check that the notes are intact and Space created no personal instructions or skills.
+
 ## Configuration and secrets
 
 Space runs with [one workspace per instance](../architecture/design.md#one-workspace-per-instance).
@@ -21,7 +23,7 @@ Space runs with [one workspace per instance](../architecture/design.md#one-works
 - Select one existing writable folder accessible inside the VM. For development, use a disposable directory separate from the source checkout. A mistyped path must fail at startup.
 - Forward the service port to host loopback only. The browser uses that address for both the UI and the API. Keep the raw workspace outside the static asset directory.
 - Local editing, search, views and history work without the internet while the VM is reachable. Optional [Codex sign-in](../architecture/design.md#connection-and-account) belongs to the VM account. Keep credentials outside the workspace, diagnostics and repository. Opening a workspace or typing a search must never start model work.
-- Chat transcripts, quoted material and the paths and operation details in commit messages travel in Git history. Anyone able to read a synchronized repository can read them. The user controls remotes and synchronization.
+- Workspace instructions, skills, Chat transcripts, quotations and the paths and operation details in commit messages travel in Git history. Anyone able to read a synchronized repository can read them. The user controls remotes and synchronization.
 
 ## Backups and restore
 
@@ -49,7 +51,7 @@ The browser supplies its time zone. Check the browser clock and time zone if **T
 
 ## Custom views
 
-The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the matching `sdk/` directory with the service. It supplies the built-in Tasks and Knowledge Graph code on every open, including saved variants. Replace the service and SDK together when updating Space. Back up `.space/views/<id>/` even if there are no `*.view.md` files. Its `view.md` holds the name, icon, original settings and API version. This testing build has no migration for earlier view formats. Check **Views** after restoring the workspace. Listing entries reads metadata only. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
+The build produces `dist/frame.html` with the [local SDK](../../sdk/README.md). Keep the matching `sdk/` directory with the service. It supplies the built-in Tasks and Knowledge Graph code on every open, including saved variants. Replace the service and SDK together when updating Space. Back up `.space/views/<id>/` even if there are no `*.view.md` files. Its `view.md` holds the name, icon, original settings and API version. Check **Views** after restoring the workspace. Listing entries reads metadata only. Opening or restoring a view runs the current code automatically. It can read ordinary notes and receive local images by reference. Review unfamiliar code before interacting with it. The runtime checks the input event and arguments but cannot verify that a label describes the action honestly.
 
 For a missing or incompatible implementation, inspect the settings and open the source note from the affected tab. For a built-in view, restore the matching installation. For a custom view, restore the four implementation files together from a backup or Git with Space stopped, or undo the relevant change in **Change history**. Check other variants after the repair.
 
@@ -63,7 +65,7 @@ The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and
 
 [Saved choices](../product/codex.md#choose-a-model) travel in Git with the workspace defaults in `.space/settings.json` and individual conversations in `.space/chats/`. After moving a workspace or changing accounts, refresh the model list in Settings. If a saved choice is unavailable, choose a supported pair or reset the preference. A catalog entry alone cannot verify account access to a model.
 
-Space configures five [private tools](../architecture/tools.md) for its own CLI process. Each attempt receives the current [instructions and skills](../product/skills.md). Deletion requires confirmation in Space. No global Codex configuration is needed.
+Keep [`guidance/instructions.md`](../../guidance/instructions.md) and `sdk/` with the matching service in the installation. Each attempt receives the core, any `.space/instructions.md` preferences and a [catalog of workspace skills](../product/skills.md#what-codex-receives). Codex reads relevant skills and SDK material as needed. Space configures [private tools](../architecture/tools.md) for its own CLI process. Deletion requires confirmation in Space. No global Codex configuration is needed.
 
 For Code Mode, keep the executable `codex-code-mode-host` from the same package next to the native CLI. Without this file Space starts with direct tools. Live web search uses the model service. A command reporting no network is expected. Check the search status and the source link in the answer. Image generation availability depends on the account and model.
 
