@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space · Writing and change history</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 4%;max-width:1020px;font:14px/1.5 Inter,system-ui,sans-serif;color:#20232c;background:#f4f6fb}
+button,select{font:inherit;color:inherit;background:transparent;border:0;border-radius:6px;cursor:pointer;padding:7px 10px}
+button:hover,select:hover,summary:hover{color:#405bcc;background:#edf1ff}
+:focus-visible{outline:2px solid #536cde}
+header,nav,.bar,aside,.item{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{margin-bottom:16px;justify-content:space-between}
+header b{font-size:19px;letter-spacing:-.03em}
+#caption{margin:0 0 18px;font-size:14px;color:#475577;min-height:1.6em}
+main{border:1px solid #dfe3ec;background:white;min-height:480px;box-shadow:0 4px 18px #19204708;border-radius:12px;overflow:hidden}
+.bar{padding:7px 12px 0;background:#f7f8fb;box-shadow:inset 0 -1px #e6e8ed;font-size:13px;gap:2px}
+.bar button{display:flex;align-items:center;gap:7px;color:#636b7a;padding:11px 15px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;font-weight:550}
+.bar button[aria-current=true]{border-color:#e6e8ed;background:white;color:#20232c}
+.bar button[aria-current=true] svg{color:#405bcc}
+svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav{height:42px;padding:0 18px;font-size:13px;color:#636b7a}
+nav b{font-weight:550;color:#20232c}
+nav button{margin-left:auto;display:inline-flex}
+section{margin:auto;max-width:790px;padding:25px 6% 45px}
+h1{font-size:32px;line-height:1.22;letter-spacing:-.043em;font-weight:680;margin:0 0 24px}
+h2{font-size:13px;color:#636b7a;font-weight:550}
+.item{border-top:1px solid #e6e8ed;gap:0}
+.item details{width:100%}
+summary{cursor:pointer;list-style:none;padding:12px 6px 12px 24px;position:relative;font-size:15px;letter-spacing:-.012em;font-weight:560}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"";position:absolute;top:21px;left:5px;width:6px;height:6px;border:solid #777f91;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg)}
+details[open]>summary:before{transform:rotate(45deg);border-color:#405bcc}
+small{display:block;color:#636b7a;font-size:12px;letter-spacing:normal;font-weight:430;margin-top:3px}
+.inset{border-left:2px solid #e4e9f4;padding:1px 0 3px 15px;margin:0 0 14px 27px}
+.inset summary{color:#425a93;font-size:13px;font-weight:520}
+.inset summary:before{top:17px}
+code{display:block;white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;padding:7px 10px;margin-bottom:5px;background:#e8f6ef;color:#29634c;border-radius:5px;overflow-wrap:anywhere}
+code:first-child{background:#fdefed;color:#8e463c}
+.inset p{font-size:13px;color:#404b65;margin:5px 0 12px}
+aside{background:#fff6db;color:#803817;font-size:13px;padding:9px 16px}
+aside button{margin-left:auto;border:1px solid #d7bc84;font-weight:550}
+#draft{width:100%;min-height:300px;resize:vertical;border:0;font:15px/1.7 ui-monospace,monospace;color:#20232c}
+article{font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 0;color:#58637b;font-size:12px}
+footer select{border:1px solid #d5dce9;background:white}
+@media(max-width:570px){body{padding:18px 3%}button{padding:7px}.bar button{padding:10px 8px}section{padding:18px 5%}h1{font-size:26px}.inset{margin-left:8px;padding-left:9px}#caption{min-height:54px;font-size:13px}}
+.inset button,dialog button{color:#344fae;font-weight:550;font-size:13px;background:#edf1ff}
+.inset button:hover,dialog button:hover{background:#dce4ff}
+.inset button:disabled{color:#636b7a;background:transparent;cursor:default}
+dialog{border:1px solid #dfe3ec;border-radius:12px;padding:22px;width:min(92vw,480px);color:inherit;box-shadow:0 12px 45px #19204726}
+dialog::backdrop{background:#20232c44}
+dialog h2{color:#20232c;font-size:18px;margin:0}
+dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fb;padding:12px;border-radius:6px}
+dialog div{display:flex;justify-content:flex-end;gap:6px}
+dialog button:last-child{background:#344fae;color:white}
+</style>
+<header><b>Space · Writing and history</b><button id="reset">Reset example</button></header>
+<p id="caption"></p>
+<main>
+<div class="bar">
+<button id="note"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6"/></svg>Kyoto</button>
+<button id="history"><svg viewBox="0 0 24 24"><path d="M3 5v5h5 M3 10a9 9 0 1 1 1.3 7 M12 7v5l3 2"/></svg>Change history</button>
+</div>
+<div id="writing" hidden>
+<nav>Travel <span>/</span> <b>Kyoto</b>
+<button id="mode" title="Read note" aria-label="Read note"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg></button></nav>
+<aside id="warning" role="alert" hidden><span>Couldn’t save. Keep this window open to preserve your draft.</span><button id="retry">Retry</button></aside>
+<section><textarea id="draft" aria-label="Markdown" spellcheck="false"># Kyoto
+
+Meet at the north gate at 9. Take the river path to the market.
+
+- [ ] Book train tickets</textarea><article hidden></article></section>
+</div>
+<section id="timeline"><h1>Travel/Kyoto</h1><div id="rows"></div></section>
+</main>
+<footer><span>Sketch · Sample versions only. No files are saved.</span>
+<label>Preview <select id="state"><option>Change history</option><option>Writing</option><option>Save failed</option><option>Empty history</option><option>History delayed</option></select></label></footer>
+<dialog id="restore" aria-labelledby="heading"><h2 id="heading">Restore this version?</h2>
+<p>The selected text will become the latest version of Kyoto. You can still return to the current text in Change history.</p>
+<pre id="sample"></pre><div><button id="cancel">Cancel</button><button id="accept">Restore version</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const versions=['Meet at the station.','Meet at the station at 9.','Meet by the river at 9. Walk to the market.','Meet at the north gate at 9. Walk to the market.','Meet at the north gate at 9. Take the river path to the bridge.','Meet at the north gate at 9. Take the river path to the market.']
+const time=i=>'10:'+String(i*5).padStart(2,'0')
+const noteText=i=>'# Kyoto\n\n'+versions[i]+'\n\n- [ ] Book train tickets'
+let entries=[], target
+function reset(){
+  entries=versions.map((text,i)=>({text:noteText(i),at:time(i)}))
+  $('draft').value=entries.at(-1).text
+  render()
+  preview(0)
+}
+function appendVersion(text,restored){
+  if(text===entries.at(-1).text)return
+  const previous=entries.at(-1).at.split(':').map(Number)
+  const t=previous[0]*60+previous[1]+1
+  const at=String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
+  entries.push({text,at,restored})
+  render()
+}
+function render(){
+  const latest=entries.at(-1), count=entries.length-1
+  $('rows').innerHTML='<h2>Today</h2>'
+  for(let n=count;n>0;n--){
+    const a=entries[n-1], b=entries[n]
+    const intro=b.restored?'Restored '+b.restored+' · You · '+b.at:'Edited · You · '+a.at+'–'+b.at
+    const row=document.createElement('div')
+    row.className='item'
+    row.innerHTML='<details><summary>Travel/Kyoto.md<small></small></summary><div class="inset"><code></code><code></code><button></button></div></details>'
+    row.querySelector('details').open=n===count
+    row.querySelector('small').textContent=intro
+    const [oldText,newText]=row.querySelectorAll('code')
+    const lines=a.text.split('\n'), next=b.text.split('\n')
+    while(lines.length&&next.length&&lines[0]===next[0]){lines.shift();next.shift()}
+    while(lines.length&&next.length&&lines.at(-1)===next.at(-1)){lines.pop();next.pop()}
+    oldText.textContent='− '+lines.join('\n')
+    newText.textContent='+ '+next.join('\n')
+    oldText.hidden=!lines.length
+    newText.hidden=!next.length
+    const action=row.querySelector('button')
+    action.disabled=b.text===latest.text
+    action.textContent=action.disabled?'Current text':'Restore version'
+    action.onclick=()=>{
+      target=b
+      $('sample').textContent=b.text
+      $('heading').textContent='Restore Kyoto from '+b.at+'?'
+      $('restore').showModal()
+    }
+    $('rows').append(row)
+  }
+}
+$('cancel').onclick=()=>$('restore').close()
+$('accept').onclick=()=>{
+  $('restore').close()
+  appendVersion(target.text,target.at)
+  $('draft').value=target.text
+  preview(0)
+}
+function preview(n) {
+  const edit=n===1||n===2||n===4
+  const failed=n===2||n===4
+  $('state').selectedIndex=n
+  $('note').setAttribute('aria-current',String(edit))
+  $('history').setAttribute('aria-current',String(!edit))
+  $('writing').hidden=!edit
+  $('timeline').hidden=edit
+  $('warning').hidden=!failed
+  $('warning').querySelector('span').textContent=n===4?'File saved. Couldn’t add this version to history.':'Couldn’t save. Keep this window open to preserve your draft.'
+  $('mode').disabled=failed
+  $('history').disabled=failed
+  $('note').disabled=failed
+  $('rows').hidden=n===3
+  $('empty').hidden=n!==3
+  if(edit)read(false)
+  const latest=entries.at(-1)
+  const label=latest.restored?'Restored the version from '+latest.restored+'. Earlier versions remain available.':
+    entries.length===6?'25 minutes of writing · Five versions in Space and Git. Open the 10:05–10:10 entry to try restoring it.':'Your sample edit appears at the top of the history.'
+  $('caption').textContent=[label,'Write in the sample note. Open Change history to finish the edit.','A failed save stays visible until you retry successfully. Your draft stays in the editor.','The first change will appear here.','The current file is safe on disk. A separate warning explains that history is delayed.'][n]
+}
+function read(on) {
+  const article=document.querySelector('article')
+  article.hidden=!on
+  $('draft').hidden=on
+  const lines=$('draft').value.split('\n')
+  const h=document.createElement('h1')
+  h.textContent=lines.shift().replace(/^# /,'')
+  article.replaceChildren(h,document.createTextNode(lines.join('\n').trim().replace('- [ ]','☐')))
+  $('mode').title=on?'Edit Markdown':'Read note'
+  $('mode').setAttribute('aria-label',$('mode').title)
+  $('mode').querySelector('path').setAttribute('d',on?'M4 16 16 4l4 4L8 20H4z M14 6l4 4':'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14')
+}
+$('timeline').insertAdjacentHTML('beforeend','<p id="empty">No changes yet</p>')
+$('mode').onclick=()=>{
+  const reading=!$('draft').hidden
+  if(reading)appendVersion($('draft').value)
+  read(reading)
+}
+$('reset').onclick=reset
+$('note').onclick=()=>preview(1)
+$('history').onclick=()=>{
+  appendVersion($('draft').value)
+  preview(0)
+}
+$('state').onchange=e=>{
+  if(e.target.selectedIndex===0)appendVersion($('draft').value)
+  preview(e.target.selectedIndex)
+}
+$('retry').onclick=()=>{
+  if($('state').selectedIndex===4)appendVersion($('draft').value)
+  preview(1)
+}
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')e.preventDefault()})
+reset()
+</script>
+</html>
