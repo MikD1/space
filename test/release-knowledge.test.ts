@@ -147,6 +147,8 @@ test('release 1: review old notes and an export, stop, retry and remove only the
   app.put('Travel/Booking.md',later)
   await file('Travel').click()
   await file('Booking').waitFor()
+  // A fresh file listing can arrive before the service polls external edits.
+  await t.waitFor(() => assert.equal(git('show','HEAD:Travel/Booking.md'),later),{timeout:7500})
   await card.getByRole('button',{name:'Undo all'}).click()
   for (const name of ['Kyoto','Trip']) {
     await dialog.getByText('Delete Travel/'+name+'.md?').waitFor()
