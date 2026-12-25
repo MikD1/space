@@ -552,7 +552,7 @@ The browser holds an unsent chat's choice in its draft. The first accepted send 
 
 ### Personal workflows
 
-[Set up with Codex](../product/skills.md#set-up-with-codex) opens an editable Chat draft from the start page or Search Space. Opening it does not connect, start work or create files. A user can skip setup or return later. After sending, the user can discuss an example from their existing folder or start with an empty one and agree to specific changes.
+The owner can [ask for help in Chat](../product/skills.md#plan-a-workflow-in-chat) in their own words at any time. The request uses the usual Chat context and delivery path. Opening a workspace starts no assignment. The owner can discuss an example from their existing folder or start with an empty one and agree to specific changes.
 
 The installed [core](../../guidance/instructions.md) directs Codex to save explicit preferences or recurring processes, ask before adopting inferred patterns and leave one-off exceptions in the request. Codex edits existing rules in place through ordinary versioned actions. This judgment belongs to the model. The service enforces the same permissions, revision checks, history and deletion approval as for notes.
 

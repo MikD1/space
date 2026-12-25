@@ -106,7 +106,7 @@ main { flex: 1; position: relative; min-width: min(320px,100%) }
 
 .welcome { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 5px; padding: 15px }
 .welcome h1 { font-size: 23px; letter-spacing: -.035em; font-weight: 640; max-width: min(100%,520px); text-align: center; overflow-wrap: anywhere; margin: 0 0 12px }
-.welcome button { width: min(194px,100%); color: #4a5872; padding: 9px 16px; gap: 12px; font-size: 14px; font-weight: 510; justify-content: flex-start }
+.welcome button { width: min(145px,100%); color: #4a5872; padding: 9px 16px; gap: 12px; font-size: 14px; font-weight: 510; justify-content: flex-start }
 .welcome button:hover:enabled { color: var(--blue); background: var(--wash) }
 .welcome button:enabled svg { color: var(--blue) }
 .banner { font-size: 13px; color: #803817; background: #fff6db; padding: 8px 16px; overflow-wrap: anywhere }

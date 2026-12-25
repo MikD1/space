@@ -5,10 +5,7 @@ import { basename, join } from 'node:path'
 import type { ChatMessage, Context } from '../shared/agent.ts'
 import { windowTest } from './browser.ts'
 
-const setup = 'Set up with Codex'
-const prompt = 'Help me set up this workspace.'
-
-test('a narrow start page allows skipping setup and writing without Codex', async t => {
+test('a narrow start page offers note actions and supports writing without Codex', async t => {
   let connections = 0
   const {root,page,button,read,service} = await windowTest(t,{},{viewport:{width:375,height:660}},{
     async connect() { connections++; throw Error('Codex unavailable.') },
@@ -17,14 +14,13 @@ test('a narrow start page allows skipping setup and writing without Codex', asyn
   await page.getByRole('heading',{name:basename(root)}).waitFor()
   assert.ok(await button('New note').isEnabled())
   assert.ok(await button('Open note').isDisabled())
-  assert.ok(await button(setup).evaluate(el => el.scrollWidth <= el.clientWidth))
-  await button(setup).click()
+  assert.equal(await button('Set up with Codex').count(),0)
+  await button('Chat').click()
   await page.getByText(/model receives.*workspace instructions, skill summaries/).waitFor()
   assert.equal(connections,0)
-  await button('Hide Chat').click()
-  await button(setup).click()
   await button('Chat history').click()
-  await button('Draft · '+prompt).click()
+  await page.getByText('No conversations yet').waitFor()
+  await button('Back to chat').click()
   await button('Connect Codex').click()
   await page.getByText('Codex unavailable.').waitFor()
   await page.keyboard.press('Escape')
@@ -41,7 +37,7 @@ test('a narrow start page allows skipping setup and writing without Codex', asyn
   for (const path of ['instructions.md','skills','chats']) assert.ok(!existsSync(join(root,'.space',path)),path)
 })
 
-test('setup opens an editable Chat draft and an agreed preference can be reviewed and undone', async t => {
+test('workspace setup starts with a user message in Chat and an agreed preference can be reviewed and undone', async t => {
   const path = '.space/instructions.md'
   const rule = 'Use YYYY-MM-DD in filenames.'
   const requests:{mode:string,context:Context,messages:ChatMessage[]}[] = []
@@ -57,28 +53,35 @@ test('setup opens an editable Chat draft and an agreed preference can be reviewe
   })
   const chat = page.getByRole('complementary',{name:'Chat'})
   const input = chat.getByLabel('Message Codex')
-  await button(setup).click()
-  await button('Connect Codex').click()
-  assert.equal(await input.inputValue(),prompt)
-  await input.fill('My first draft')
-  await button('Hide Chat').click()
   await file('Plan').click()
-  await page.getByText('Existing plan').evaluate(el =>
-    window.getSelection()!.setBaseAndExtent(el.firstChild!,0,el.firstChild!,8))
   await button('Search Space').click()
-  await button('Remove quotation').waitFor()
-  await page.getByRole('combobox',{name:'Search Space'}).fill('set up')
-  await page.getByRole('option',{name:/Set up with Codex/}).click()
-  assert.equal(await input.inputValue(),prompt)
-  assert.equal(await button('Remove quotation').count(),0)
+  const search = page.getByRole('dialog',{name:'Search Space'})
+  const setup = search.getByRole('option',{name:/Set up with Codex/})
+  const query = search.getByRole('combobox',{name:'Search Space'})
+  for (const group of ['All','Commands']) {
+    await search.getByRole('button',{name:group,exact:true}).click()
+    await search.getByRole('option',{name:/Open chat/}).waitFor()
+    assert.equal(await setup.count(),0)
+    await query.fill('set up')
+    await search.getByRole('option',{name:/Ask Codex.*One-time request/}).waitFor()
+    assert.equal(await setup.count(),0)
+    await query.fill('')
+  }
+  await search.getByRole('option',{name:/Open chat/}).click()
+  await button('Connect Codex').click()
+  assert.equal(await input.inputValue(),'')
+  await input.fill('My first draft')
+  await button('New chat').click()
+  assert.equal(await input.inputValue(),'')
+  const request = 'Help me set up this workspace. Can we use ISO dates in filenames?'
+  await input.fill(request)
   await button('Chat history').click()
   await button('Draft · My first draft').waitFor()
-  await button('Draft · '+prompt).click()
+  await button('Draft · '+request).click()
+  assert.equal(await input.inputValue(),request)
   assert.equal(requests.length,0)
   assert.equal(service.workspace.history.rows().length,0)
   assert.ok(!existsSync(join(root,'.space/chats')))
-  const request = 'Help me use ISO dates in filenames.'
-  await input.fill(request)
   await button('Send').click()
   await chat.getByLabel('Your answer').fill('Yes')
   assert.equal(requests.length,1)

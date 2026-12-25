@@ -14,7 +14,7 @@ Use the pinned Node version in `.node-version`, Git 2.53.0 and the lockfile. Ins
 
 Run only one service per workspace. Use a trusted folder dedicated to your notes. Starting Space initializes Git if needed and records eligible files on the local branch. Changes by other programs can also enter Git automatically. Check ignore rules, secrets and backups first. Leave synchronization and branch changes until Space has stopped.
 
-To check [optional setup](../product/skills.md#set-up-with-codex) offline, try an empty disposable workspace and a separate test folder containing notes. In each, choose **Set up with Codex** on the start page. Without connecting, open [Chat history](../product/codex.md#chat-history) and verify that “Help me set up this workspace.” appears as a draft. Check that the notes are intact and Space created no personal instructions or skills.
+For an offline check, open an empty disposable workspace and another with existing notes. Verify that **New note** and **Open note** appear on the start page, existing material stays intact and Space creates no personal instructions or skills. After building, run `node --test test/setup.test.ts` to check [a user request in Chat](../product/skills.md#plan-a-workflow-in-chat), consent and undo with a substitute driver.
 
 ## Configuration and secrets
 

@@ -8,7 +8,7 @@ A workspace is one folder you own. It can hold [Markdown notes](notes.md), attac
 
 Open the forwarded address in your browser. Choose **New note**, enter a name in the tree and press `Enter` to start writing. Use **Open note** to pick an existing note. **Files** is on the left and **Chat** starts closed on the right. Writing works offline while the service is reachable.
 
-Choose [**Set up with Codex**](skills.md#set-up-with-codex) on the start page or later in **Search Space** to draft a Chat request about your first workflow. Opening a workspace starts no model work and leaves your folder structure in place.
+Opening a workspace leaves your folder structure in place and starts no model work. For help organizing your notes, [ask in Chat](skills.md#plan-a-workflow-in-chat) whenever you like.
 
 To switch workspaces, restart the service with a different path and reload the browser. To [move a workspace](../operations/README.md#backups-and-restore), finish saving, stop Space and copy the folder including `.space` and `.git`. A full Git clone carries settings, conversations, file versions and completed assignments. Each clone starts with its own empty tab list. Codex credentials stay outside the workspace.
 

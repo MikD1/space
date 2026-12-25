@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNod
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, File, FileText, Search, History, MessageSquareText, PanelLeft,
-  Pencil, Plus, SquareTerminal, X
+  Pencil, Plus, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
 import { SpaceWindow, blankTarget, chatOverlay, filesOverlay, fileTarget, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
@@ -15,7 +15,7 @@ import { CustomPane } from './custom.tsx'
 import { ViewSaveAction } from './view-form.tsx'
 import { viewIcon } from './view-icons.ts'
 import { Editor } from './editor.tsx'
-import { attention, setupLabel } from './agent.ts'
+import { attention } from './agent.ts'
 import { ChatPanel, Indicator } from './chat.tsx'
 import { DeletionPreview, Notifications } from './assignment.tsx'
 
@@ -241,7 +241,6 @@ function Workspace() {
           <h1>{workspace || 'Space'}</h1>
           <button onClick={() => start(app, 'note')} disabled={!link.connected}><Plus/>New note</button>
           <button disabled={!notes.length} onClick={() => { app.dialog = 'open'; app.changed() }}><FileText/>Open note</button>
-          <button onClick={() => app.agent.setup()}><SquareTerminal/>{setupLabel}</button>
         </section>}
       {notice && page?.path !== ':history' && <div role="status" className="toast">
         <span className="ellipsis" title={notice.paths.join(', ')}>{toast?.description ?? notice.paths.join(', ')}</span>

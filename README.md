@@ -6,7 +6,7 @@ The [release report](backlog/vwht-release.md#outcome) records the five user jour
 
 ## How Codex works in Space
 
-You choose the folders, note formats and routines. Try [**Set up with Codex**](docs/product/skills.md#set-up-with-codex) on the start page to plan one workflow in Chat. You can also start writing offline and return to setup through **Search Space**.
+You choose the folders, note formats and routines. Start writing offline or [ask Codex in Chat](docs/product/skills.md#plan-a-workflow-in-chat) to help you organize your workspace.
 
 Use **Chat** for a discussion or **Ask Codex** in **Search Space** for a one-off request. Try “Sort the receipts in Inbox by year. Ask about undated ones.” Space repairs links after moves and records changes for undo. Only you can approve a deletion.
 

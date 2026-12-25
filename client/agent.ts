@@ -15,7 +15,6 @@ export type Overlay = Prompt & {
 type Match = Extract<SearchHit,{kind:'chat'}>
 export type Results = {overlay:Overlay,hits:Match[],index:number}
 
-export const setupLabel = 'Set up with Codex'
 export const pending = (job:Job) => job.status === 'waiting' || job.status === 'running'
 export const attention = (jobs:Job[]) =>
   jobs.find(j => j.status === 'waiting') ?? jobs.find(j => j.status === 'running') ??
@@ -86,15 +85,6 @@ export class Agent {
     this.target = target
     this.app.overlay = undefined
     this.app.panel('chat',true)
-  }
-
-  setup() {
-    const text = 'Help me set up this workspace.'
-    const previous = this.unsent.find(([,d]) => d.text === text && !d.pending && !d.pin && !d.quote && !d.codex)
-    const id = previous?.[0] ?? crypto.randomUUID()
-    // Opening setup from Search Space should not quote a pre-existing selection.
-    this.drafts.set(id,{text,selection:this.app.page?.selection})
-    this.show(id)
   }
 
   toggle() {

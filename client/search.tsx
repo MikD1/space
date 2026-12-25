@@ -5,7 +5,7 @@ import { viewTarget, type SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { viewIcon } from './view-icons.ts'
-import { pending, setupLabel } from './agent.ts'
+import { pending } from './agent.ts'
 import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
 import './search.css'
@@ -148,10 +148,6 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
   command(app.files ? 'Hide Files' : 'Show Files',PanelLeft,'files',{show:!app.files})
   command(app.chat ? 'Hide Chat' : 'Open chat',MessageSquareText,'chat',{show:!app.chat})
-  if (['All','Commands'].includes(group) && fold(setupLabel).includes(fold(term))) {
-    choices.push({title:setupLabel,meta:'Plan your workflow in Chat',icon:SquareTerminal,
-      group:'Commands',run:() => agent.setup()})
-  }
   for (const kind of ['note','chat']) {
     for (const hit of result?.items ?? []) {
       if (hit.kind !== kind) continue

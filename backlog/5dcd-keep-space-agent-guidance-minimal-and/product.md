@@ -27,9 +27,9 @@ The core stays in the installation. An empty or missing personal instructions fi
 
 ## First use
 
-On the start page, offer **Set up with Codex** alongside **New note** and **Open note**. The owner can write immediately, work offline or return to setup later. Opening a workspace alone starts no model work.
+The start page offers **New note** and **Open note**. The owner can write immediately, work offline or ask for help whenever needed. Opening a workspace alone starts no model work.
 
-1. Setup opens a regular [Chat](../../docs/product/codex.md). If Codex is disconnected, the usual access notice and connection step apply.
+1. The owner opens [Chat](../../docs/product/codex.md), connects Codex if needed and describes the workflow in their own words. The message follows the ordinary Chat path.
 2. The agent asks what the owner wants to do first and how they work today. In an empty folder, start with a concrete example. In an existing folder, build on the organization and examples the owner identifies.
 3. The agent proposes only what the first workflow needs. The owner can change the proposal, accept part of it or leave the discussion without applying it.
 4. The agent applies the agreed changes and links to the result in Chat. The owner can review and undo changes through [Change history](../../docs/product/history.md#applying-and-undoing-edits).

@@ -1,12 +1,12 @@
 # Personal workflows in Space
 
-Start with an empty folder or your existing notes. You decide how to name files, structure notes and handle incoming documents. Setup is optional. Space never installs a default workflow.
+Start with an empty folder or your existing notes. You decide how to name files, structure notes and handle incoming documents. Space never installs a default workflow.
 
-## Set up with Codex
+## Plan a workflow in Chat
 
-Choose **Set up with Codex** beside **New note** and **Open note** on the start page, or find it later in [Search Space](search.md). Both prepare a new Chat draft, “Help me set up this workspace.” You can leave it unsent and keep writing offline.
+Open **Chat**, [connect Codex](codex.md#connect-codex) if needed and describe what you want to do in your own words. For example, “Help me organize my meeting notes.”
 
-[Connect Codex](codex.md#connect-codex) if needed, edit the draft if you like and choose **Send**. Codex asks what you want to do first and how you work today. You can point to an existing note or say “I keep meeting notes beside each project. I want to end each one with decisions and open tasks.”
+Codex asks how you work today. You can point to an existing note or explain, “I keep notes beside each project. I want to end each meeting note with decisions and open tasks.”
 
 Codex proposes what that workflow needs. Accept all or part of the proposal, change it or stop there. Check the links to the agreed changes in Chat and [review or undo them](history.md#applying-and-undoing-edits).
 
