@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space · Model choices</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#20232c;background:white;font:14px/1.5 Inter,system-ui,sans-serif}
+main{width:min(920px,100%);margin:4vh auto;padding:16px}
+nav,header,footer,.row{display:flex;align-items:center;gap:6px}nav{flex-wrap:wrap}
+nav button[aria-pressed=true]{color:#354fad;background:#e7edff}h1{font-size:20px;letter-spacing:-.03em}p{margin:8px 0 16px}
+p,small,label{color:#636b7a}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+button,input,select,textarea{font:inherit;color:inherit;accent-color:#405bcc}
+button,select{cursor:pointer;background:transparent;border:0;border-radius:6px;padding:7px 9px;min-width:0}
+button:hover,button[aria-expanded=true]{background:#e8edf7}
+button{display:flex;align-items:center;gap:5px;justify-content:center}select{border:1px solid #d5dbe5;width:100%;padding:7px 4px;color:#20232c;background:white}
+article{position:relative;display:flex;flex-direction:column;min-height:510px;background:#f5f7fb;border:1px solid #dee2ea;border-radius:10px;font-size:13px}
+article>header,article>footer{padding:9px 13px;border-bottom:1px solid #dee2ea;min-height:52px}article>footer{border-top:1px solid #dee2ea;border-bottom:0}
+strong{font-weight:600}.push{margin-left:auto}.body{padding:18px;flex:1}.tree{display:grid;gap:12px;color:#515c70;align-content:start}
+.tree span{display:flex;gap:8px;align-items:center}.bubble{margin:0 0 16px auto;width:fit-content;background:#e9eeff;border-radius:14px 14px 4px;padding:10px 14px}
+.pop{position:absolute;bottom:55px;left:10px;width:min(345px,calc(100% - 20px));padding:15px 16px;background:white;border-radius:12px;border:1px solid #dfe3eb;box-shadow:0 8px 32px #25375921,0 1px 5px #25375909;z-index:1}
+.pop header{font-size:15px}fieldset{margin:13px 0 0;border:none;border-top:1px solid #e6e8ed;padding:12px 0 1px}
+.pair{display:grid;grid-template-columns:1.32fr 1fr;gap:10px;margin-top:8px}
+label{font-size:12px}select{font-size:13px;margin-top:4px}.row{font-size:13px;color:#20232c}input{width:16px;height:16px;margin:0}
+.composer{margin:12px;border-radius:13px;border:1px solid #d4dae6;background:white;padding:10px;box-shadow:0 2px 6px #20366209}
+textarea{width:100%;height:48px;display:block;resize:none;border:none;padding:2px}.composer footer{flex-wrap:wrap;gap:2px;color:#515c70}
+.composer button{font-size:12px;padding:6px}.composer footer .send{background:#405bcc;color:white;border-radius:100%;width:30px}
+#chatPicker{left:auto;right:13px;bottom:124px;width:min(336px,calc(100% - 26px))}
+#reset{color:#405bcc;margin-top:10px;padding-left:0}button:disabled{opacity:.5;cursor:default}
+#controls{display:flex;flex:1;align-items:center;min-width:0;flex-wrap:wrap}#controls button{white-space:nowrap}#controls select{width:auto;border:none;max-width:48%;font-size:12px;margin:0;padding:5px 0}
+#folder[hidden],[hidden]{display:none}svg{flex:none}small{display:block;margin:10px 0}
+@media(max-width:770px){section{grid-template-columns:1fr}main{max-width:460px;margin:0 auto}}
+</style>
+<main>
+<h1>Model and reasoning choices</h1>
+<nav><button id="combined" aria-pressed="true">One button</button><button id="separate" aria-pressed="false">Two selectors</button></nav>
+<p id="hint">A single button saves space beside the pin. Open it to change either setting for this chat.</p>
+<section>
+<article>
+<header><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder-closed" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M2 10h20"></path></svg> <strong>Files</strong></header>
+<div class="body tree"><span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder-closed" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M2 10h20"></path></svg> Notes</span><span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder-closed" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M2 10h20"></path></svg> Trips</span><span hidden id="folder"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder-closed" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M2 10h20"></path></svg> .space</span></div>
+<footer><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-folder-closed" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path><path d="M2 10h20"></path></svg> <strong>Personal</strong><button class="push" id="gear" title="Settings" aria-label="Settings" aria-expanded="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></button></footer>
+<div class="pop" id="settings">
+<header><strong>Settings</strong><button class="push" aria-label="Close settings" id="closeGear"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></header>
+<fieldset><label class="row"><input type="checkbox" id="show"> Show .space folder</label></fieldset>
+<fieldset><strong>Chat</strong><div class="pair" id="defaults"></div></fieldset>
+<fieldset><strong>Search Space</strong><div class="pair" id="search"></div></fieldset>
+</div>
+</article>
+<article>
+<header><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-square-text" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path><path d="M7 11h10"></path><path d="M7 15h6"></path><path d="M7 7h8"></path></svg> <strong>Kyoto itinerary</strong><span class="push"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw-clock lucide-history" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg></span> <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></header>
+<div class="body"><div class="bubble">How much time do I have on Friday?</div>You have three hours between the museum and your train. The garden is ten minutes away.</div>
+<div class="composer">
+<textarea aria-label="Message Codex">Compare the two routes in my notes.</textarea>
+<footer><button title="Pin current note" aria-label="Pin current note"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pin" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></button><div id="controls"></div><button class="push send" disabled aria-label="Send"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></button></footer>
+</div>
+<div class="pop" id="chatPicker" hidden>
+<header><strong>This chat</strong><button class="push" aria-label="Close picker" id="closePicker"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></header>
+<div class="pair" id="choice"></div><button id="reset">Use Chat defaults</button>
+</div>
+</article>
+</section>
+<small>Interactive sketch with sample models. Changes last until the page reloads. No request is sent.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const models={'GPT-6.3-Astra':['Medium','Low','High','Extra high','Max','Ultra'],'GPT-6.2-Sol':['Low','Medium','High','Extra high','Max','Ultra'],'GPT-6-Luna':['Medium','Low','High','Extra high','Max']}
+let defaults=['GPT-6.3-Astra','Medium'],search=['GPT-6.2-Sol','Low'],choice,split=false
+function button(parent,label,handler) {
+  const b=document.createElement('button')
+  b.innerHTML=label
+  b.onclick=handler
+  parent.append(b)
+  return b
+}
+function pair(id,[name,effort],change,compact=false) {
+  const parent=$(id)
+  function select(title,items,value,update){
+    const select=document.createElement('select')
+    select.ariaLabel=title
+    items.forEach(item=>select.add(new Option(item,item,false,item===value)))
+    select.onchange=()=>update(select.value)
+    if(compact)parent.append(select)
+    else {const label=document.createElement('label');label.textContent=title;label.append(select);parent.append(label)}
+  }
+  parent.replaceChildren()
+  select('Model',Object.keys(models),name,v=>change([v,models[v][0]]))
+  select('Reasoning',['Low','Medium','High','Extra high','Max','Ultra'].filter(e=>models[name].includes(e)),effort,v=>change([name,v]))
+}
+function refresh(){
+  pair('defaults',defaults,v=>{defaults=v;refresh()})
+  pair('search',search,v=>{search=v;refresh()})
+  const current=choice||defaults
+  const update=v=>{choice=v;refresh()}
+  $('reset').disabled=!choice
+  const controls=$('controls')
+  controls.replaceChildren()
+  if(split){
+    pair('controls',current,update,true)
+    if(choice)button(controls,'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>',reset).title='Use Chat defaults'
+  }else{
+    pair('choice',current,update)
+    const b=button(controls,current.join(' · ')+' <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>',()=>picker($('chatPicker').hidden))
+    b.title=choice?'This chat':'Using Chat defaults'
+    b.setAttribute('aria-expanded',!$('chatPicker').hidden)
+  }
+}
+function reset(){choice=undefined;picker(false)}
+function picker(open){$('chatPicker').hidden=!open;refresh()}
+function settings(open){$('settings').hidden=!open;$('gear').setAttribute('aria-expanded',open)}
+function mode(two){
+  split=two
+  $('combined').setAttribute('aria-pressed',!split)
+  $('separate').setAttribute('aria-pressed',split)
+  $('hint').textContent=split?'Change either setting directly. Long names leave less room for other actions.':'A single button saves space beside the pin. Open it to change either setting for this chat.'
+  picker(false)
+}
+$('combined').onclick=()=>mode(false)
+$('separate').onclick=()=>mode(true)
+$('gear').onclick=()=>settings($('settings').hidden)
+$('closeGear').onclick=()=>settings(false)
+$('closePicker').onclick=()=>picker(false)
+$('reset').onclick=reset
+$('show').onchange=e=>$('folder').hidden=!e.target.checked
+document.onkeydown=e=>{if(e.key==='Escape'){if(!$('chatPicker').hidden)picker(false);else settings(false)}}
+refresh()
+</script></html>
