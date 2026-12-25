@@ -6,9 +6,11 @@ In reading mode, follow links, select a passage for [Codex](codex.md) or change 
 
 ## Save and resolve conflicts
 
-Space saves after a short pause, when you leave the editor and when you close the Space tab. Use **Save**, `Ctrl+S` or `Cmd+S` to save immediately. **Saved** means the service has acknowledged the change.
+Space saves the file quietly after a second of inactivity and about every two seconds during continuous typing. Leaving the editor or pressing `Ctrl+S` or `Cmd+S` writes the current text immediately. Search and other windows can see saved text before it enters [Change history](history.md).
 
-If the connection drops, **Unsaved** text lives in the open browser. Reconnect and save before reloading or closing the browser to avoid losing the draft.
+During a long edit, Space records one version every five minutes. Opening another document, switching to reading mode or closing the active Space tab records any remaining changes. Clicking into Chat and returning to the editor keeps the same edit going. If you type and remove a paragraph before the next version, the paragraph stays out of history.
+
+If saving fails, keep the window open and use **Retry**. During a disconnection, the newest text may still be in the browser. Wait for reconnection and resolve any warning before reloading. A message about delayed history means the file is on disk and still needs its Git version.
 
 If the file changed on disk, choose **Compare**. Copy any text you need from both versions before choosing **Discard draft** or **Save draft over disk**. The second option is available only if the file still exists. See [change history](history.md) to inspect earlier saved versions.
 

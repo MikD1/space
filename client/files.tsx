@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
   Check, ChevronDown, ChevronRight, Ellipsis, File, FileText, FolderClosed, FolderPlus, PanelsTopLeft,
-  PanelLeft, Plus, FileImage, Eye, EyeOff, LayoutGrid, Pencil, Trash2, X, type LucideIcon,
+  PanelLeft, Plus, FileImage, Eye, EyeOff, LayoutGrid, Pencil, Trash2, X, History, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
   Lightbulb, Mail, Map as MapIcon, Music, Notebook, Palette, Plane, Rocket, Star, TreePine, User, Wallet
 } from 'lucide-react'
 import type { Entry } from '../shared/model.ts'
+import { indexedNote } from '../shared/search.ts'
 import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
 import './files.css'
 
@@ -206,6 +207,10 @@ function Actions({app, menu, entries, close, move}: {
     </> : <>
       {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><PanelsTopLeft/>Open</button>}
       {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
+      {note && indexedNote(path) && <button onClick={() => {
+        close()
+        app.run(() => app.openHistory(path))
+      }}><History/>Note history</button>}
       {dir && <button onClick={() => { close(); start(app, 'folder', path) }}><FolderPlus/>New folder</button>}
       {path !== '.space' && <>
         <button onClick={rename}><Pencil/>Rename<kbd aria-hidden>F2</kbd></button>

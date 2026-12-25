@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-25: Save note files frequently and version them every five minutes
+
+Keep the Markdown file current for other readers. Group typing at the [Git commit boundary](design.md#version-boundaries) so every recorded version remains visible and recoverable. A pending edit costs one additional local copy of the note until Space publishes it. Finish the edit before cloning. A clean shutdown also records pending text. Restoring historical text appends a version and preserves subsequent work.
+
 ## 2026-12-25: Run every view through the same SDK
 
 Ship Tasks and Knowledge Graph as [view directories](design.md#view-files) with the same API and isolation as custom views. A saved variant stores the ID and settings, so updating Space also updates built-in views with saved files. The cost is that Tasks must work within the same limits on state and actions as any other view. The SDK and host provide shared navigation and settings controls. A workspace owns only the implementations it creates.

@@ -109,10 +109,11 @@ and reconciles changes`" .-> SpaceApi.History
   SpaceApi.Jobs -. "`saves progress and conversations`" .-> SpaceApi.Store
   SpaceApi.Actions -. "`reads view definitions
 and plans edits`" .-> SpaceApi.Documents
-  SpaceApi.Actions -. "`finds operations
-and plans reversals`" .-> SpaceApi.History
+  SpaceApi.Actions -. "`finds operations and
+requests restore or undo`" .-> SpaceApi.History
   SpaceApi.Actions -. "`invalidates affected paths`" .-> SpaceApi.Queries
-  SpaceApi.Actions -. "`reads and commits changes`" .-> SpaceApi.Store
+  SpaceApi.Actions -. "`reads files, saves drafts
+and requests commits`" .-> SpaceApi.Store
   SpaceApi.Documents -. "`verifies source files`" .-> SpaceApi.Store
   SpaceApi.History -. "`resolves links again on reversal`" .-> SpaceApi.Documents
   SpaceApi.History -. "`reads file versions
@@ -121,7 +122,8 @@ and commit metadata`" .-> SpaceApi.Store
 threads and turns`" .-> SpaceCodex
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
-  SpaceApi.Store -. "`checks and replaces files`" .-> SpaceFiles
+  SpaceApi.Store -. "`checks files and persists
+notes and recovery records`" .-> SpaceFiles
   SpaceApi.Store -. "`commits files and
 operation metadata`" .-> SpaceGit
   SpaceScripts -. "`reads user materials`" .-> SpaceFiles

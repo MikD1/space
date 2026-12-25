@@ -4,7 +4,7 @@ import { implementation } from '../shared/views.ts'
 import { completedAssignment, type CompletedAssignment } from './completion.ts'
 
 const actions = {
-  save: 'Save note', task: 'Update task', icon: 'Set folder icon',
+  save: 'Save note', restore: 'Restore note version', task: 'Update task', icon: 'Set folder icon',
   mkdir: 'Create folder', move: 'Move item', delete: 'Delete item', upload: 'Add image',
   saveView: 'Save view', saveCustom: 'Save custom view', updateSource: 'Update view code',
   patch: 'Apply patch', installInstructions: 'Install workspace instructions',

@@ -14,7 +14,7 @@ To switch workspaces, restart the service with a different path and reload the b
 
 **Files** lists folders first, then files, alphabetically within each group. Create a note or folder at the root from the header. Hover over a row to reveal its controls. On devices without hover, they stay visible. Use **+** beside a folder to create a note inside it.
 
-- Open a row’s menu with **…**, right-click or `Shift+F10`. **New folder** on a folder creates a subfolder.
+- Open a row’s menu with **…**, right-click or `Shift+F10`. Choose **Note history** on a note to [compare or restore its text](history.md#recover-note-text). **New folder** on a folder creates a subfolder.
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
 - Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
@@ -30,7 +30,7 @@ Space keeps its files in `.space` at the root of your workspace.
 | `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |
 | `tabs.json`, `pending/` | These stay on this copy. They hold open tabs and recovery data. |
 
-Git keeps [change history](history.md) and completed assignments in the commits themselves. Saving a note or finishing a request leaves no separate history file in the folder.
+Git keeps [change history](history.md) and completed assignments in the commits themselves. While you write, the file on disk can be newer than the last commit. Space keeps temporary recovery data in `.space/pending/` until it records the version. Finish editing before making a clone.
 
 The `.space` folder is hidden by default. Use **Show .space folder** in the footer or **Search Space** to see accessible files. Protected records and `.git` stay hidden. Hiding the folder leaves open tabs intact. Neither `.space` files nor `*.view.md` settings enter note search or task lists. Chat messages remain searchable under **Chats**.
 

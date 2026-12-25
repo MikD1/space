@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -18,7 +18,7 @@ Writing slowly can keep an Undo notice on screen and make the editor alternate b
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The editor saves silently. Ctrl/Cmd+S still writes immediately. Deliberate actions keep their Undo notice. A failed write keeps the editor open with Retry or Compare, and a delayed Git version has its own warning.
 
 ---
 
@@ -40,10 +40,12 @@ Update the [quick start](../README.md), [note guide](../docs/product/notes.md#sa
 
 ## Plan
 
-- [ ] Remove routine editor feedback and retain actionable failures.
-- [ ] Exercise quiet saves, recovery and existing actions in the browser.
-- [ ] Update guides, complete checks and address independent review.
+- [x] Remove routine editor feedback and retain actionable failures.
+- [x] Exercise quiet saves, recovery and existing actions in the browser.
+- [x] Update guides, complete checks and address independent review.
 
 ## Log
 
 - Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.
+- Keep write errors and version errors distinct. Retrying publication must leave the saved file intact. This adds one more failure state for the editor to track.
+- Independent review found a lost click during blur and a period where an old editor still accepted typing during tab persistence. Apply Undo through the save queue and render the new tab before waiting for its local snapshot. Verify the last pending request even if editor Undo returned to the original text.

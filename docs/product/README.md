@@ -12,7 +12,7 @@ Space is a personal Markdown workspace for people who keep notes, manage tasks a
 | Plan the day | Keep [tasks](tasks.md) in project notes. Open [Views](views.md) and save a filtered list for each morning. Checking or postponing a task changes its source line. |
 | Build a collection | Ask Codex to [organize existing material](knowledge.md), keep useful originals and sort new arrivals using your rules. |
 | Resume a discussion | [Pin a note in Chat](codex.md#record-a-decision) to capture decisions. [Search](search.md) for a past message and continue the conversation. |
-| Review changes | Open [Change history](history.md) to compare versions, undo a single edit or reverse a group of changes. |
+| Review changes | Open [Change history](history.md) to compare and restore note versions, undo a single edit or reverse a group of changes. |
 
 Codex is optional. When you [connect it](codex.md), it can read workspace materials and make edits through Space. Each edit is recorded for review and undo. Only you can approve a deletion. [Instructions and skills](skills.md) tell Codex how you want recurring work done.
 

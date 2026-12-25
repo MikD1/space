@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -19,7 +19,7 @@ Let someone go back to an earlier draft of a note from Space. Open the note’s 
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Files now opens a note’s history. Compare either side of a change, copy a passage or restore the whole text as a new version. Restore keeps the current filename and location. Resolve any draft conflict in a connected window before restoring. Recovery of other file types stays in [sbgw](sbgw-review-and-compare-revisions-beyond.md).
 
 ---
 
@@ -40,11 +40,13 @@ Update the [history](../docs/product/history.md), [workspace](../docs/product/wo
 
 ## Plan
 
-- [ ] Add a revision-checked restore action and note history navigation.
-- [ ] Preview and restore versions from the timeline.
-- [ ] Check restoration, cancellation, stale input and identity across moves.
-- [ ] Update guides, complete checks and address independent review.
+- [x] Add a revision-checked restore action and note history navigation.
+- [x] Preview and restore versions from the timeline.
+- [x] Check restoration, cancellation, stale input and identity across moves.
+- [x] Update guides, complete checks and address independent review.
 
 ## Log
 
 - Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.
+- Resolve the chosen side of a recorded change on the server and keep the current path. A delete or an uncertain move can prevent automatic restore, so the preview keeps the text available for copying.
+- Independent review found a reused name after Undo creation and a restore during a draft conflict. Check the effect of Undo and Redo on file identity and reject restores while any connected window reports an unresolved draft. This can delay restore until a writer finishes saving. Verified with disposable notes, a simulated Codex assignment and a full clone.

@@ -67,7 +67,7 @@ test('disconnected draft warns on close and compares against an intervening disk
   await editor.focus()
   await page.keyboard.press('Control+a')
   await page.keyboard.insertText('Новое решение')
-  await page.getByText('Unsaved',{exact:true}).waitFor()
+  await editor.getByText('Новое решение',{exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),false)
   assert.equal(read('Plan.md'),'Old plan')
   put('Plan.md','Outside replacement')

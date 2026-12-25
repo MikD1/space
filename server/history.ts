@@ -1,7 +1,9 @@
+import type { FileChange } from '../shared/api.ts'
 import { diffChars, diffLines } from 'diff'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
+import { indexedNote } from '../shared/search.ts'
 import { allowed, planMove, within } from './files.ts'
 import { codeRoot, variants } from './views.ts'
 import { viewPath } from '../shared/views.ts'
@@ -295,25 +297,60 @@ export class History {
     }
   }
 
-  detail(id: string) {
+  detail(id: string): FileChange[] {
     const row = this.records.get(id)
     if (!row || row.hidden || row.inverse && !row.assignment) throw Error('Change unavailable')
-    return row.paths.map(path => ({
-      path, before: display(this.version(row, path, true)), after: display(this.version(row, path, false))
-    }))
+    return row.paths.map(path => {
+      const before = this.version(row,path,true), after = this.version(row,path,false)
+      const file = {path, before:display(before), after:display(after)}
+      if (indexedNote(path) && !row.inverse) {
+        if ([before,after].some(data => data !== null && !readable(data)))
+          return {...file, restoreUnavailable:'Only text notes can be restored.'}
+        try { this.checkIdentity(row,path,true) }
+        catch { return {...file, restoreUnavailable:'This note was deleted or replaced. You can still copy its text.'} }
+      }
+      return file
+    })
   }
 
   // A reused name does not transfer the previous file's history to a new file.
-  private checkIdentity(row: Row, path: string) {
+  private checkIdentity(row: Row, path: string, restore = false) {
     let found = false
     for (const event of this.records.values()) {
-      if (event === row) { found = true; continue }
+      // The selected text can come from the parent of a move or deletion.
+      if (event === row) { found = true; if (!restore) continue }
       if (!found) continue
       const deletion = this.deletions.get(event.commit)?.has(path)
-      if (deletion && event.inverse !== row.id && event.state !== 'Undone')
+      // Inverse records mirror the original's state. An undo that deleted a
+      // created file remains effective until that creation is applied again.
+      const reversed = event.action === 'undo' ? event.state === 'Applied' : event.state === 'Undone'
+      if (deletion && (restore || event.inverse !== row.id) && !reversed)
         throw Error('A different file may occupy the deleted path: ' + path)
-      path = event.moves?.find(move => move.from === path)?.to ?? path
+      const next = event.moves?.find(move => move.from === path)
+      if (next) {
+        path = next.to
+        if (restore && !indexedNote(path)) throw Error('Cannot follow this note across moves.')
+      }
     }
+    return path
+  }
+
+  restore({id,source,side,path,base}: {
+    id:string, source:string, side:'before'|'after', path:string, base:string
+  }): Plan {
+    const row = this.get(id)
+    if (!indexedNote(source) || !indexedNote(path) || !row.paths.includes(source))
+      throw Error('Choose a Markdown note from this change.')
+    if (this.checkIdentity(row,source,true) !== path)
+      throw Error('The note moved. Review the current file before restoring.')
+    const live = this.store.read(path)
+    if (rev(live) !== base) throw Error('The note changed. Compare with current again before restoring.')
+    if (!readable(live)) throw Error('The current note is missing or unreadable.')
+    const data = this.version(row,source,side === 'before')
+    if (!readable(data)) throw Error('This note version is unavailable.')
+    if (equal(live,data)) throw Error('This version already matches the current note.')
+    // A historical heading belongs to the text. Do not replay an old rename or its link repairs.
+    return {edits:[{path,base,data}]}
   }
 
   inverse(id: string, redo: boolean): Plan {

@@ -51,3 +51,12 @@
   .timeline { padding-inline:5% }
   .timeline h1 { font-size:24px }
 }
+.restore-controls:not(:empty) { margin-top:5px }
+.restore-controls small { font-size:12px }
+.timeline .file-version > dialog.restore-note { margin:auto }
+dialog.restore-note { padding:20px; font-size:14px; overflow-wrap:anywhere }
+.timeline .restore-note h2 { margin:0; color:var(--ink); font-size:18px; font-weight:640 }
+.restore-note pre { max-height:40dvh; overflow:auto }
+.restore-note [role=alert] { color:#a1382d }
+.restore-note footer .action:enabled { color:white; background:var(--blue) }
+.restore-note footer .action:hover:enabled { color:white; background:#344fb9 }

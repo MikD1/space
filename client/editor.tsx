@@ -166,7 +166,10 @@ function Source({app, page, draft}: Props) {
               }
               return false
             },
-            blur() { flush() },
+            blur() {
+              // Clicking Retry or Compare must not launch a second write.
+              if (!draft.failure && draft.conflict === undefined) flush()
+            },
             beforeinput(event) {
               return /^(insertLineBreak|insertParagraph)$/.test(event.inputType) && blocked()
             },

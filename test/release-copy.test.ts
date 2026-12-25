@@ -123,9 +123,8 @@ async function generate(t:TestContext) {
   await button('Edit Markdown').click()
   await page.getByRole('textbox',{name:'Markdown'}).press('Control+End')
   await page.keyboard.insertText(later)
-  await button('Save').click()
-  await page.getByText('Saved',{exact:true}).waitFor()
-  assert.equal(read(plan),saved + later)
+  await page.keyboard.press('Control+s')
+  await t.waitFor(() => assert.equal(read(plan),saved + later))
   await saveViews(page)
   await env.stop()
   return env

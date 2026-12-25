@@ -98,8 +98,7 @@ test('host image drop, reuse, inert Markdown and synchronized heading validation
   await page.getByText(/already in use/).first().waitFor()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+s')
-  await page.getByText('Saved',{exact:true}).waitFor()
-  assert.match(read('Draft.md'),/^# Draft\n[\s\S]*More/)
+  await t.waitFor(() => assert.match(read('Draft.md'),/^# Draft\n[\s\S]*More/))
   assert.equal(read('Taken.md'),'# Taken')
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2E9sAAAAASUVORK5CYII='
   await editor.evaluate((el,png) => {
@@ -109,9 +108,8 @@ test('host image drop, reuse, inert Markdown and synchronized heading validation
   },png)
   await file('board.png').waitFor()
   await page.keyboard.press('Control+s')
-  await page.getByText('Saved',{exact:true}).waitFor()
+  await t.waitFor(() => assert.match(read('Draft.md'),/!\[.*\]\(board\.png\)/))
   assert.ok(existsSync(join(root,'board.png')))
-  assert.match(read('Draft.md'),/!\[.*\]\(board\.png\)/)
   await file('board.png').dragTo(editor)
   await button('Read note').click()
   await page.locator('main img').nth(1).waitFor()

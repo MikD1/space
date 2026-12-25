@@ -6,11 +6,14 @@ import {
   writeFileSync, chmodSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { z } from 'zod'
 import type { Change, Edit, Entry } from '../shared/model.ts'
-import { changeMessage } from './change-record.ts'
+import { changeMessage, readRecord } from './change-record.ts'
 import type { CompletedAssignment } from './completion.ts'
 
 const pending = '.space/pending/write.json'
+const writing = '.space/pending/draft.json'
+const interval = 5 * 60_000
 const absent = 'absent'
 const directory = 'dir'
 const tabs = '.space/tabs.json'
@@ -22,8 +25,29 @@ export type InitialCheckpoint = { id: string, data: Buffer }
 type Journal = {
   op: string, id: string, branch: string, old: string, candidate: string, rows: Row[]
   checkpoint?: { id: string, rev: string }
+  historyOnly?: boolean
 }
 type Listing = Map<string, State>
+
+const key = z.string().min(1).max(160)
+const revision = z.string().regex(/^[a-f0-9]{64}$/)
+const draftRecord = z.strictObject({
+  path: z.string().min(1).max(4096), branch: z.string(), anchor: z.string().regex(/^[a-f0-9]{40,64}$/),
+  original: z.string().regex(/^100(644|755) [a-f0-9]{40,64}$/), base: revision, rev: revision, text: z.string(),
+  id: z.uuid(), writer: key, deadline: z.int(), op: key, hash: key
+})
+type Draft = z.infer<typeof draftRecord>
+
+function draftFile(path: string) {
+  return '.space/pending/draft-' + rev(Buffer.from(path)) + '.json'
+}
+
+function checkDraft(path: string, text: string) {
+  ordinary(path)
+  check(path.isWellFormed() && /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+    && !/^\.space\/(chats|assignments|settings\.json|views)(\/|$)/i.test(path)
+    && text.isWellFormed() && !text.includes('\0'), 'Invalid draft: ' + path)
+}
 
 const stat = (p: string) => lstatSync(p, { throwIfNoEntry: false })
 const message = (e: unknown) => e instanceof Error ? e.message : String(e)
@@ -66,8 +90,12 @@ export class Store {
   private observed = new Map<string, string>()
   private cache = new Map<string, { key: string, rev: string }>()
   private blocked = false
+  private drafts = new Map<string,Draft>()
+  private cadence = new Map<string,Pick<Draft,'writer'|'deadline'|'op'>>()
+  private writers = new Map<string,number>()
+  private now: () => number
 
-  constructor(root: string, fault?: (point: string) => void) {
+  constructor(root: string, fault?: (point: string) => void, now = Date.now) {
     check(root?.trim(), 'Supply an existing workspace path')
     this.root = realpathSync(resolve(root))
     check(stat(this.root)?.isDirectory(), 'Not a workspace directory: ' + root)
@@ -75,6 +103,7 @@ export class Store {
     check(!(stat(join(this.root, 'HEAD')) && stat(join(this.root, 'objects')) && stat(join(this.root, 'refs'))),
       'Cannot use a bare repository as a workspace: ' + root)
     this.fault = fault
+    this.now = now
     accessSync(this.root, constants.R_OK | constants.W_OK | constants.X_OK)
     const git = stat(join(this.root, '.git'))
     check(!git || git.isDirectory(), 'Expected a repository directory at ' + this.root + '/.git')
@@ -87,6 +116,7 @@ export class Store {
       check(this.branch.startsWith('refs/heads/'), 'Check out a branch to enable writing')
       this.initialize()
       this.recover()
+      this.recoverDrafts()
       if (!this.tip) this.capture('Space baseline', this.eligible(), true)
     } catch (e) {
       this.block(e)
@@ -384,6 +414,183 @@ export class Store {
     if (initial || rows.length) this.publish(title, rows, old)
   }
 
+  draftWrites() {
+    return [...this.drafts.values()].map(({path, rev, op}) => ({path, rev, op}))
+  }
+
+  // Only a live window can issue a new write. One counter per window also
+  // rejects stale writes when the file has returned to the same bytes.
+  openWriter() {
+    const writer = randomUUID()
+    this.writers.set(writer,0)
+    return writer
+  }
+
+  closeWriter(writer:string) {
+    this.writers.delete(writer)
+  }
+
+  checkWrite(writer:string, op:string) {
+    const previous = this.writers.get(writer)
+    const sequence = Number(op.split(':')[2])
+    check(previous !== undefined && Number.isSafeInteger(sequence) && sequence > previous
+      && op === 'draft:' + writer + ':' + sequence, 'Draft write has been superseded')
+    return () => this.writers.set(writer,sequence)
+  }
+
+  replayDraft(op: string, hash: string) {
+    for (const draft of this.drafts.values()) {
+      if (draft.op !== op) continue
+      check(draft.hash === hash, 'Operation ID reused with different arguments')
+      check(this.revision(draft.path) === draft.rev, 'Stale revision for ' + draft.path)
+      return {rev:draft.rev, pending:op}
+    }
+  }
+
+  // Save the current note independently of Git. The previous receipt stays
+  // intact until both the replacement and its directory entry are durable.
+  writeDraft(path: string, base: string, text: string, writer: string, op: string, hash: string) {
+    checkDraft(path,text)
+    const replay = this.replayDraft(op,hash)
+    if (replay) return replay
+    const accepted = this.checkWrite(writer,op)
+    this.checkBranch()
+    const data = this.contents(path)
+    check(Buffer.isBuffer(data) && rev(data) === base, 'Stale revision for ' + path)
+    const before = this.state(path,data)
+    let active = this.drafts.get(path)
+    if (active && (active.writer !== writer || this.draftState(active) !== before || active.deadline <= this.now())) {
+      this.publishDraft(active, active.deadline <= this.now())
+      active = undefined
+    }
+    if (active) {
+      this.safeIndex([path],new Map([[path,active.original]]))
+    } else {
+      const old = this.treeAt(this.tip)
+      this.safeIndex([path],old)
+      if (old.get(path) !== before) {
+        this.capture('Space external',[path])
+        check(this.treeAt(this.tip).get(path) === before, 'Cannot record original: ' + path)
+      }
+    }
+    const next = this.cadence.get(path)
+    const now = this.now()
+    const deadline = next?.writer === writer && next.deadline > now ? next.deadline : now + interval
+    const bytes = Buffer.from(text)
+    const draft = draftRecord.parse({
+      path, branch:this.branch, anchor:active?.anchor ?? this.tip, original:active?.original ?? before,
+      writer, id:active?.id ?? randomUUID(), deadline:active?.deadline ?? deadline,
+      text, base, rev:rev(bytes), op, hash
+    })
+    const mode = stat(this.file(path))!.mode & 0o777
+    this.replace(writing,json(draft))
+    try { this.fault?.('draft-prepared') }
+    catch (e) { this.block(e); throw e }
+    try {
+      this.replace(path,bytes,mode,() => check(this.state(path) === before, 'External edit at ' + path))
+      this.fault?.('draft-replaced')
+      this.promoteDraft(draft)
+    } catch (e) {
+      // If the note was not installed the previous receipt is still valid.
+      // An uncertain replacement needs startup reconciliation before reuse.
+      try {
+        if (this.state(path) === before && stat(this.file(writing))) this.install(writing,absent)
+        else this.block(e)
+      } catch (failure) { this.block(failure) }
+      throw e
+    }
+    this.drafts.set(path,draft)
+    this.cadence.delete(path)
+    accepted()
+    return {rev:draft.rev,pending:op}
+  }
+
+  private promoteDraft(draft:Draft) {
+    const file = this.file(draftFile(draft.path))
+    renameSync(this.file(writing),file)
+    flushDir(dirname(file))
+  }
+
+  private draftState(draft:Draft) {
+    return draft.original.slice(0,7) + this.digest(Buffer.from(draft.text))
+  }
+
+  private recoverDrafts() {
+    const load = (file:string) => {
+      const raw = this.contents(file)
+      check(Buffer.isBuffer(raw), 'Invalid pending draft')
+      const draft = draftRecord.parse(JSON.parse(raw.toString()))
+      checkDraft(draft.path,draft.text)
+      this.file(draft.path)
+      check(draft.branch === this.branch && draft.rev === rev(Buffer.from(draft.text))
+        && (file === writing || file === draftFile(draft.path)), 'Invalid draft recovery record for ' + draft.path)
+      return draft
+    }
+    if (stat(this.file(writing))) {
+      const draft = load(writing)
+      const disk = this.revision(draft.path)
+      if (disk === draft.rev) this.promoteDraft(draft)
+      else if (disk === draft.base) this.install(writing,absent)
+      else throw Error('Draft recovery conflict at ' + draft.path + '. Preserved both versions.')
+    }
+    for (const name of readdirSync(this.file('.space/pending'))) {
+      if (!/^draft-.*\.json$/.test(name)) continue
+      const draft = load('.space/pending/' + name)
+      this.drafts.set(draft.path,draft)
+    }
+    this.finishDrafts()
+  }
+
+  // If publication advanced the branch just before a crash, verify the
+  // original receipt on this file before removing its local recovery copy.
+  private draftPublished(draft: Draft, after: State) {
+    if (draft.anchor === this.tip) return false
+    check(this.text(['rev-list','--count',draft.anchor,'--not','HEAD']) === '0',
+      'Draft recovery conflict: Git history changed at ' + draft.path)
+    const first = this.text(['log','--first-parent','--reverse','--format=%H',draft.anchor+'..HEAD','--',draft.path]).split('\n')[0]
+    if (!first) return false
+    const saved = readRecord(this.text(['show','-s','--format=%B', first]),[draft.path],[])?.change
+    check(saved?.id === draft.id && saved.op === draft.op && saved.hash === draft.hash
+      && this.treeAt(first).get(draft.path) === after, 'Draft recovery conflict: committed file changed at ' + draft.path)
+    return true
+  }
+
+  private publishDraft(draft:Draft, timed = false) {
+    const {path, original, id, op, hash, writer, deadline} = draft
+    this.checkBranch()
+    const old = this.treeAt(this.tip)
+    this.safeIndex([path],old)
+    const after = this.draftState(draft)
+    if (!this.draftPublished(draft,after)) {
+      check(old.get(path) === original,'Draft recovery conflict at ' + path)
+      if (after !== original) {
+        const change:Change = {
+          id,op,hash,origin:'You',action:'save',time:new Date(this.now()).toISOString(),paths:[path]
+        }
+        this.writeBlob(Buffer.from(draft.text))
+        this.publish(changeMessage(change,undefined,[]),[{path,before:original,after}],old,change,undefined,true)
+      }
+    }
+    this.fault?.('draft-published')
+    // A different program may already have replaced or removed the file.
+    // Always retain our bytes first, then capture its version independently.
+    if (this.state(path) !== after) this.capture('Space external',[path])
+    else if (timed && deadline + interval > this.now()) this.cadence.set(path,{op,writer,deadline:deadline+interval})
+    this.install(draftFile(path),absent)
+    this.drafts.delete(path)
+  }
+
+  finishDraft(path:string, op:string) {
+    const active = this.drafts.get(path)
+    if (active?.op === op) this.publishDraft(active)
+    if (this.cadence.get(path)?.op === op) this.cadence.delete(path)
+  }
+
+  finishDrafts() {
+    for (const draft of this.drafts.values()) this.publishDraft(draft)
+    this.cadence.clear()
+  }
+
   observe(): boolean {
     const next = this.scan()
     const paths = new Set([...this.observed.keys(), ...next.keys()])
@@ -393,11 +600,26 @@ export class Store {
       return !!changed.length
     }
     const previous = this.tip
+    const active = this.drafts.size
     const warning = this.warning
     try {
       check(this.symbolic() === this.branch, 'Branch changed. Restart Space on the selected branch.')
       this.tip = this.head()
-      if (changed.length) this.capture('Space external', changed)
+      for (const [path,timer] of this.cadence) if (timer.deadline <= this.now()) this.cadence.delete(path)
+      const failures: string[] = []
+      for (const draft of this.drafts.values()) {
+        try {
+          const due = draft.deadline <= this.now()
+          if (due || (changed.includes(draft.path) && this.state(draft.path) !== this.draftState(draft)))
+            this.publishDraft(draft,due)
+        } catch (e) { failures.push('Could not record version for ' + draft.path + '. ' + message(e)) }
+      }
+      const external = changed.filter(path => !this.drafts.has(path))
+      if (external.length) {
+        try { this.capture('Space external', external) }
+        catch (e) { if (!failures.length) throw e }
+      }
+      if (failures.length) throw Error(failures.join(' '))
       // Retry the same observation on a transient Git failure. Advancing
       // earlier would lose the version as soon as the index lock is gone.
       this.observed = next
@@ -405,18 +627,23 @@ export class Store {
     } catch (e) {
       this.warning = message(e)
     }
-    return !!changed.length || previous !== this.tip || warning !== this.warning
+    return !!changed.length || previous !== this.tip || warning !== this.warning || active !== this.drafts.size
   }
 
   commit(change: Change, edits: Edit[], completion?: CompletedAssignment, initial?: InitialCheckpoint): string {
     this.checkBranch()
-    const old = this.treeAt(this.tip)
     const items = new Map<string, Edit>()
     for (const edit of edits) {
       ordinary(edit.path)
       check(edit.path !== '.space' && !items.has(edit.path), 'Invalid or duplicate target: ' + edit.path)
       items.set(edit.path, edit)
     }
+    for (const path of items.keys()) {
+      const draft = this.drafts.get(path)
+      if (draft) this.publishDraft(draft)
+      this.cadence.delete(path)
+    }
+    const old = this.treeAt(this.tip)
     for (const { path, data } of items.values()) {
       if (data === null) continue
       for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) {
@@ -455,7 +682,7 @@ export class Store {
     }
     const removed = rows.filter(r => blob(r.before) && r.after === absent).map(r => r.path)
     const hash = this.publish(changeMessage(change, completion, removed), rows, parent, change, initial)
-    this.warning = ''
+    if (!this.drafts.size) this.warning = ''
     return hash
   }
 
@@ -488,12 +715,13 @@ export class Store {
     } finally { if (stat(index)) unlinkSync(index) }
   }
 
-  private replace(path: string, data: Buffer, mode = 0o600) {
+  private replace(path: string, data: Buffer, mode = 0o600, verify?: () => void) {
     const target = this.file(path)
     const temp = this.file('.space/pending/' + randomUUID())
     try {
       writeFileSync(temp, data, { mode, flag: 'wx', flush: true })
       chmodSync(temp, mode)
+      verify?.()
       renameSync(temp, target)
       flushDir(dirname(target))
     } finally { if (stat(temp)) unlinkSync(temp) }
@@ -518,12 +746,13 @@ export class Store {
     flushDir(dirname(this.file(pending)))
   }
 
-  private publish(title: string, rows: Row[], old: Listing, change?: Change, initial?: InitialCheckpoint) {
+  private publish(title: string, rows: Row[], old: Listing, change?: Change, initial?: InitialCheckpoint,
+    historyOnly?: boolean) {
     const paths = rows.map(r => r.path)
     const candidate = this.candidate(title, rows, old)
     const journal: Journal = {
       id: change?.id ?? title, op: change?.op ?? title, branch: this.branch,
-      old: this.tip, candidate, rows,
+      old: this.tip, candidate, rows, historyOnly,
       checkpoint: initial && {id:initial.id,rev:rev(initial.data)}
     }
     const checkpoint = this.checkpointPath(journal)
@@ -532,7 +761,7 @@ export class Store {
     rows.sort((a, b) => rank(a) - rank(b))
     this.checkBranch()
     this.safeIndex(paths, old)
-    for (const row of rows) check(this.state(row.path) === row.before, 'External edit at ' + row.path)
+    if (!historyOnly) for (const row of rows) check(this.state(row.path) === row.before, 'External edit at ' + row.path)
     check(!stat(this.file(pending)), 'Unresolved pending write')
     if (checkpoint) check(!stat(this.file(checkpoint)), 'A local checkpoint already exists for this assignment.')
     this.replace(pending, json(journal))
@@ -551,7 +780,7 @@ export class Store {
         flushDir(dirname(file))
       }
       let count = 0
-      for (const row of rows) {
+      if (!historyOnly) for (const row of rows) {
         if (row.before === row.after) continue
         check(this.state(row.path) === row.before, 'External edit at ' + row.path)
         this.install(row.path, row.after)
@@ -560,7 +789,7 @@ export class Store {
       notify('before-ref')
       this.checkBranch()
       this.safeIndex(paths, old)
-      for (const row of rows) check(this.state(row.path) === row.after, 'External edit at ' + row.path)
+      if (!historyOnly) for (const row of rows) check(this.state(row.path) === row.after, 'External edit at ' + row.path)
       if (checkpoint) check(rev(this.contents(checkpoint)) === journal.checkpoint!.rev, 'External edit at ' + checkpoint)
       this.run(['update-ref', '--no-deref', this.branch, candidate, this.tip || this.zero])
       this.tip = candidate
@@ -645,7 +874,7 @@ export class Store {
     const checkpoint = this.checkpointPath(journal)
     if (published) this.reconcile(journal)
     const conflicts: string[] = []
-    for (const row of published ? rows : [...rows].reverse()) {
+    if (!journal.historyOnly) for (const row of published ? rows : [...rows].reverse()) {
       try {
         const state = this.state(row.path)
         if (published) {

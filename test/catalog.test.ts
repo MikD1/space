@@ -155,6 +155,9 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('detail',{id:change.change.id})
   await use('undo',{id:change.change.id},'undo')
   await use('redo',{id:change.change.id},'redo')
+  const restored = await use('restore',{id:change.change.id,source:path,side:'before',path,base:revision(path)},'restore') as {change:Row}
+  assert.equal(restored.change.assignment,'data')
+  assert.equal(app.workspace.store.read(path)?.toString(),current.text)
   await use('saveView',{path:'Tasks.view.md',implementation:'tasks',settings:filters},'tasks')
   await use('readView',{path:'Tasks.view.md'})
   const implementation = 'desk'

@@ -1,0 +1,177 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { windowTest } from './browser.ts'
+import { controller, helpers } from './control.ts'
+
+test('open note history with the keyboard, compare a selected version and restore from a pinned preview',async t => {
+  const path = 'Kyoto.md'
+  const {service,page,button,file,read,put} = await windowTest(t,{[path]:'First','Other.md':'Other note'})
+  const app = service.workspace
+  const save = (path:string,text:string) => app.execute('save',{path,text,base:app.store.revision(path)},
+    crypto.randomUUID(),{window:'other'})
+  await file('Other').click()
+  await button('Edit Markdown').waitFor()
+  save(path,'Earlier <b>sample</b>')
+  save(path,'Later')
+  save('Other.md','Unrelated')
+  await page.getByText('Unrelated',{exact:true}).waitFor()
+  await file('Kyoto').press('Shift+F10')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  const scope = page.getByLabel('History scope')
+  await scope.waitFor()
+  assert.equal(await scope.inputValue(),path)
+  const rows = page.locator('.timeline .change-line')
+  assert.equal(await rows.count(),2)
+  await rows.first().locator('.disclose').click()
+  await rows.first().getByText('Current text').waitFor()
+  assert.equal(await button('Restore version').count(),0)
+  await rows.first().locator('.disclose').click()
+  await rows.last().locator('.disclose').click()
+  await button('Saved version').click()
+  assert.equal(await rows.last().locator('pre').textContent(),'Earlier <b>sample</b>')
+  await button('Compare with current').click()
+  await rows.last().getByText('Saved version → Kyoto.md').waitFor()
+  assert.equal(await rows.last().locator('pre').textContent(),'− Earlier <b>sample</b>\n+ Later\n')
+  await button('Restore version').click()
+  const dialog = page.getByRole('dialog',{name:'Restore version'})
+  const confirm = dialog.getByRole('button',{name:'Restore version'})
+  await dialog.getByText('Kyoto.md',{exact:true}).waitFor()
+  assert.equal(await dialog.locator('pre').textContent(),'Earlier <b>sample</b>')
+  assert.equal(await dialog.locator('pre b').count(),0)
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  assert.equal(read(path),'Later')
+  await button('Restore version').click()
+  put(path,'Written after preview')
+  app.poll()
+  await dialog.getByRole('alert').waitFor()
+  assert.ok(await confirm.isDisabled())
+  await page.keyboard.press('Escape')
+  await rows.last().getByText('+ Written after preview').waitFor()
+  assert.equal(read(path),'Written after preview')
+  assert.equal(app.history.rows().filter(row=>row.action==='restore').length,0)
+  await page.setViewportSize({width:390,height:700})
+  await button('Restore version').click()
+  await dialog.waitFor()
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth))
+  await confirm.click()
+  await rows.first().getByText(/restore · You/).waitFor()
+  assert.equal(read(path),'Earlier <b>sample</b>')
+  await rows.first().getByRole('button',{name:'Undo'}).click()
+  await rows.first().getByRole('button',{name:'Redo'}).waitFor()
+  assert.equal(read(path),'Written after preview')
+  await scope.selectOption('')
+  await rows.getByRole('button',{name:/Other[.]md/}).waitFor()
+  await button('Back').click()
+  await page.getByText('Unrelated',{exact:true}).waitFor()
+})
+
+test('a scoped timeline follows a moved note and excludes a newer note at its former name',async t => {
+  const path = 'A.md', to = 'Trip.md'
+  const {service,page,button,file,read} = await windowTest(t,{[path]:'First'})
+  const app = service.workspace
+  await file('A').click()
+  await button('Edit Markdown').waitFor()
+  app.execute('save',{path,text:'Second',base:app.store.revision(path)},'edit',{window:'other'})
+  await page.getByText('Second',{exact:true}).waitFor()
+  await file('A').press('Shift+F10')
+  await button('Note history').click()
+  const scope = page.getByLabel('History scope')
+  await scope.waitFor()
+  app.execute('move',{path,to,base:app.store.revision(path)},'move',{window:'other'})
+  app.execute('save',{path,text:'Unrelated',base:'absent'},'new',{window:'other'})
+  await file('Trip').waitFor()
+  await file('A').waitFor()
+  assert.equal(await scope.inputValue(),to)
+  const rows = page.locator('.timeline .change-line')
+  assert.equal(await rows.count(),2)
+  await rows.last().locator('.disclose').click()
+  await button('Previous version').click()
+  await button('Restore version').click()
+  const dialog = page.getByRole('dialog',{name:'Restore version'})
+  await dialog.getByText(to,{exact:true}).waitFor()
+  await dialog.getByRole('button',{name:'Restore version'}).click()
+  await rows.first().getByText(/restore · You/).waitFor()
+  assert.equal(read(to),'First')
+  assert.equal(read(path),'Unrelated')
+  await scope.selectOption(path)
+  assert.equal(await rows.count(),1)
+  await button('Back').click()
+  await page.getByText('First',{exact:true}).waitFor()
+})
+
+test('the history window command can target a single note',async t => {
+  const control = controller()
+  const {service,page,button,file} = await windowTest(t,{'A.md':'Note A','B.md':'Note B'},{},control.driver)
+  let window = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
+  await file('A').click()
+  await button('Edit Markdown').waitFor()
+  await helpers(service,()=>window).send('scope')
+  const {revision} = await control.turn.call({action:'inspect',args:{}}) as {revision:number}
+  const result = await control.turn.call({action:'command',args:{action:'history',args:{path:'B.md'},revision}})
+  assert.ok(result && typeof result === 'object' && !('error' in result),JSON.stringify(result))
+  assert.equal(await page.getByLabel('History scope').inputValue(),'B.md')
+  await button('Back').click()
+  await page.getByText('Note A',{exact:true}).waitFor()
+})
+
+test('a connected draft conflict blocks restore from another window and from Codex',async t => {
+  const path = 'A.md'
+  const control = controller()
+  const {service,page,button,file,read,put} = await windowTest(t,{[path]:'First'},{},control.driver)
+  const {workspace:app} = service
+  let window = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
+  await file('A').click()
+  await page.getByText('First',{exact:true}).waitFor()
+  await helpers(service,()=>window).send('conflict')
+  app.execute('save',{path,base:app.store.revision(path),text:'Second'},'edit',{window:'other'})
+  await page.getByText('Second',{exact:true}).waitFor()
+  const edit = app.history.rows()[0]
+  await button('Edit Markdown').click()
+  await page.getByRole('textbox',{name:'Markdown'}).press('Control+End')
+  await page.keyboard.insertText(' local draft')
+  put(path,'External change')
+  app.poll()
+  await button('Compare').waitFor()
+  const args = {path,base:app.store.revision(path),id:edit.id,source:path,side:'before'}
+  await assert.rejects(service.execute('other','restore',args,'browser'),/Resolve the open draft/)
+  await assert.rejects(control.turn.call({action:'restore',args,op:'codex'}),/Resolve the open draft/)
+  assert.equal(read(path),'External change')
+  await button('Compare').click()
+  await button('Discard draft').click()
+  await t.waitFor(() => assert.equal(app.hasUnsavedDraft(path),false))
+  await service.execute('other','restore',args,'browser')
+  assert.equal(read(path),'First')
+})
+
+test('five changed intervals yield exactly five Git commits and five visible versions in both scopes',async t => {
+  const path = 'Trip.md'
+  let now = Date.parse('2026-12-10T10:00:00Z')
+  const clock = t.mock.method(Date,'now',()=>now)
+  const {service,page,button} = await windowTest(t,{[path]:'Plan'})
+  clock.mock.restore()
+  const {workspace:app} = service
+  const {store} = app
+  const window = store.openWriter()
+  const head = store.git(['rev-parse','HEAD']).toString().trim()
+  for (let i=1;i<=5;i++) {
+    app.execute('writeDraft',{path,base:store.revision(path),text:'Plan '+i},'draft:'+window+':'+i,{window})
+    now += 300_000
+    app.poll()
+  }
+  assert.equal(store.git(['rev-list','--count',head+'..HEAD']).toString().trim(),'5')
+  await button('Change history').click()
+  const rows = page.locator('.timeline .change-line')
+  await rows.nth(4).waitFor()
+  assert.equal(await rows.count(),5)
+  await page.getByLabel('History scope').selectOption(path)
+  assert.equal(await rows.count(),5)
+  for (let i=0;i<5;i++) {
+    const row = rows.nth(i)
+    await row.locator('.disclose').click()
+    await row.getByRole('button',{name:'Saved version'}).click()
+    assert.equal(await row.locator('pre').textContent(),'Plan '+(5-i))
+  }
+})

@@ -63,6 +63,7 @@ async function dispatch(client: Client, request: WindowRequest, attempt?:string)
   if (client.pending || client.state.revision !== request.args.revision)
     throw new WindowChanged('Window changed. Inspect it again.', client.state)
   if (request.args.action === 'open') checkPath(request.args.args.path)
+  if (request.args.action === 'history' && request.args.args.path) checkPath(request.args.args.path)
   if ((request.args.action === 'view' || request.args.action === 'viewSettings') && request.args.args.settings)
     viewReferences(request.args.args.settings)
   const socket = client.socket
@@ -123,6 +124,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
   const session = randomUUID()
   const identity = createHash('sha256').update(workspace.store.root).digest('hex')
   const clients = new Map<string, Client>()
+  workspace.hasUnsavedDraft = path => [...clients.values()].some(client => client.state?.unsaved?.includes(path))
   const attempts = new Map<string,{ attempt:string, window:string, used:Set<string> }>()
   function revoke(assignment:string,attempt:string,window:string) {
     const pending = clients.get(window)?.pending
@@ -171,7 +173,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
       if (req.method !== 'POST' || !['/api/session','/api'].includes(url)) return json({ error:'Unavailable' }, 404)
       const input = await body(req)
       if (url === '/api/session') {
-        const window = randomUUID()
+        const window = workspace.store.openWriter()
         clients.set(window, {updated: Date.now()})
         return json(sessionSchema.parse({ session, window, root: identity, name: basename(workspace.store.root) }))
       }
@@ -305,7 +307,10 @@ export async function start(root: string, port = 4317, driver?:Driver) {
   let closed = false
   const timer = setInterval(() => {
     for (const [id, client] of clients)
-      if (!client.socket && Date.now() - client.updated > 600_000) clients.delete(id)
+      if (!client.socket && Date.now() - client.updated > 600_000) {
+        clients.delete(id)
+        workspace.store.closeWriter(id)
+      }
     workspace.poll()
   }, 1200)
   return {
@@ -322,6 +327,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
         server.close(() => resolve())
         server.closeAllConnections()
       })
+      workspace.store.finishDrafts()
     }
   }
 }

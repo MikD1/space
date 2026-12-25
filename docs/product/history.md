@@ -1,14 +1,22 @@
 # Change history
 
-Open **Change history** from the toolbar or [Search Space](search.md). **All notes** shows workspace changes, including file and folder creation, edits, moves, renames and deletions. Choose a note to narrow the timeline. **Back** returns to the previous document in the tab.
+Open **Change history** from the toolbar or [Search Space](search.md). **All notes** shows workspace changes, including file and folder creation, edits, moves, renames and deletions. Choose a note to narrow the timeline, or open **Note history** from that note’s menu in **Files**. **Back** returns to the previous document in the tab.
 
 ## Inspect a change
 
-Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, **Compare with current** compares the previous version with the current file on disk, or the saved version for a new file. Binary files show their size.
+Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, select either version in the timeline and choose **Compare with current** to see what changed since then. With no selection the comparison starts from the previous text, or the saved text for a new file. Binary files show their size.
 
 Space records changes automatically in the [workspace Git repository](../architecture/design.md#one-git-repository). Each Space edit records the action and the details needed for undo. Space also captures the versions it observes from other editors. Intermediate edits can be missed. Tab snapshots and automatic transcript saves stay out of this timeline. [Chat history](codex.md#chat-history) also travels in Git.
 
+## Recover note text
+
+To recover a phrase, copy it from a version. To replace the entire text, select **Previous version** or **Saved version**, choose **Restore version** and check the note, time and text before confirming. Space adds a new version. You can still return to the text it replaced. The file keeps its current name and location, even when the older heading is different.
+
+Restore applies to existing Markdown notes. Resolve any unsaved drafts in other connected windows first. If the file changed during preview, compare it again. If it was deleted or another note took its place, you can still inspect the historical text. Use **Undo** on a deletion to recover the file itself.
+
 ## Applying and undoing edits
+
+[Typing](notes.md#save-and-resolve-conflicts) produces one entry for each recorded version. Ordinary saves are silent. A move, a task update or a heading that renames the note still offers quick undo. Saving text leaves that notification and its timer alone.
 
 Codex edits normally take effect immediately. Space records each edit, keeps the information needed to undo it and makes the result available for review even after interruption. If Space cannot do that, it withholds the edit. Only you can [confirm a deletion](workspace.md#deletion-and-recovery).
 

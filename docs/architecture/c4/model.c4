@@ -26,13 +26,13 @@ model {
       documents = component 'Document operations' 'Reads installed and workspace view definitions, plans linked moves and validates edits' {
         technology 'TypeScript, mdast'
       }
-      history = component 'History' 'Derives the timeline and selective reversals from commits' {
+      history = component 'History' 'Resolves note versions, restores text and plans selective reversals' {
         technology 'TypeScript, Git CLI'
       }
       queries = component 'Search worker' 'Scans Markdown and serves paged queries with coverage' {
         technology 'Node.js worker_threads, node:sqlite'
       }
-      store = component 'Store' 'Observes external changes and journals atomic replacements' {
+      store = component 'Store' 'Saves drafts, records timed versions and recovers interrupted writes' {
         technology 'Node.js, Git CLI'
       }
     }
@@ -67,10 +67,10 @@ model {
     actions -> documents 'reads view definitions and plans edits'
     documents -> store 'verifies source files'
     history -> documents 'resolves links again on reversal'
-    actions -> history 'finds operations and plans reversals'
-    actions -> store 'reads and commits changes'
+    actions -> history 'finds operations and requests restore or undo'
+    actions -> store 'reads files, saves drafts and requests commits'
     history -> store 'reads file versions and commit metadata'
-    store -> files 'checks and replaces files'
+    store -> files 'checks files and persists notes and recovery records'
     store -> git 'commits files and operation metadata' { technology 'Git CLI' }
   }
   space.codex -> modelService 'sends prompts, tool results and images' { technology 'HTTPS' }

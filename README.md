@@ -25,7 +25,7 @@ notes=$(mktemp -d)
 npm start -- "$notes"
 ```
 
-Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name and press Enter. Write and save, then open **Change history**. Press Ctrl+C to stop. Reuse the same folder on restart. Space commits edits, including observed external changes. Read [operations](docs/operations/README.md) before opening an existing folder.
+Open [Space](http://127.0.0.1:4317) through a loopback port forward. Choose **New note**, enter a name and press Enter. Write a paragraph. Space [saves automatically](docs/product/notes.md#save-and-resolve-conflicts). Open **Change history** to see the finished edit. During longer edits Space records a Git version every five minutes. It also records observed external changes. Press Ctrl+C to stop. Reuse the same folder on restart. Read [operations](docs/operations/README.md) before opening an existing folder.
 
 ## Checks
 

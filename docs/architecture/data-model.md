@@ -8,6 +8,7 @@ erDiagram
   WORKSPACE ||--o| TAB_LIST : remembers
   TAB_LIST ||--o{ TARGET : orders
   WORKSPACE ||--o| SETTINGS : configures
+  FILE ||--o| PENDING_EDIT : awaits
   FILE ||--o{ TASK : defines
   FILE ||--o| SAVED_VIEW : configures
   WORKSPACE o|--o{ IMPLEMENTATION : stores
@@ -48,7 +49,8 @@ erDiagram
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
 | Change | The `change` field in a commit’s `Space-Change` JSON trailer holds the change and operation IDs, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |
-| Pending | Local `.space/pending/write.json` with the original and candidate commits, expected path states and optional initial checkpoint identity and digest. Recovery runs before new writes |
+| Pending edit | Excluded `.space/pending/draft-<path digest>.json` holds the latest accepted text, base and resulting revisions, branch, starting commit, original blob and mode, writer, deadline, change ID, window sequence number and request hash. A single `draft.json` stages the next replacement |
+| Pending | Local `.space/pending/write.json` with the original and candidate commits, expected path states and optional initial checkpoint identity and digest. A history-only publication leaves live bytes untouched during recovery |
 
 The first-parent history supplies the timeline and operation IDs. Merges contribute one combined external change. Space reads completions across reachable branches, including requests that made no edits. A duplicate operation or change ID cannot replace the original undo target. The latest reversal determines the visible state. A `Kept` reversal records an ambiguous edit or a folder with remaining children without altering those files. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
 

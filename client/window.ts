@@ -1,6 +1,6 @@
 import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
-import type { Command, Note, Result, Snapshot } from '../shared/api.ts'
+import type { Command, DraftWrite, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { viewPath, type CustomView } from '../shared/views.ts'
 import { ordinaryNote, type ViewState } from '../shared/bridge.ts'
@@ -25,8 +25,11 @@ export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name
 export type Draft = Note & {
   saved: string, conflict?: Note | null, headingPending?: boolean
-  pending?: {op: string, text: string}
+  pending?: {op: string, text: string, path: string, base: string}
+  version?: string
+  failure?: {message: string, history: boolean}
 }
+class DraftError extends Error {}
 export type Page = {
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
   settings?: Record<string, unknown>
@@ -49,7 +52,7 @@ const changed = (draft: Draft) => draft.text !== draft.saved
 const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
 type Panel = 'files' | 'chat'
 type Destination = Extract<Command,{action:'open'}>['args'] & {
-  edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings']
+  edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings'], scope?: string
 }
 type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean) => void}
 
@@ -80,13 +83,25 @@ export class SpaceWindow {
   private restored = false
   private seen = new Set<string>()
   private timer?: ReturnType<typeof setTimeout>
+  private deadline?: number
   private work = Promise.resolve()
   private pending = 0
+  private sequence = 0
   private storage = Promise.resolve()
   private persisted = ''
 
   constructor() {
-    this.link.changed = this.changed
+    let connected = false
+    this.link.changed = () => {
+      const reconnect = !connected && this.link.connected
+      connected = this.link.connected
+      const draft = this.draft
+      // Link has reconciled the snapshot before signalling a connection.
+      if (reconnect && draft && changed(draft) && draft.conflict === undefined) {
+        this.run(() => this.save(true))
+      }
+      this.changed()
+    }
     this.link.reconcile = data => this.reconcile(data)
     this.link.command = (message,guard) => this.command(message,guard)
     this.link.agent = () => void this.agent.refresh()
@@ -95,7 +110,7 @@ export class SpaceWindow {
   get tab() { return this.tabs[this.active] }
   get page() { return this.tab ? current(this.tab) : undefined }
   get draft() { return this.page && this.drafts.get(this.page.path) }
-  get dirty() { return Array.from(this.drafts.values()).some(changed) }
+  get dirty() { return Array.from(this.drafts.values()).some(draft => changed(draft) || draft.pending) }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
@@ -131,6 +146,8 @@ export class SpaceWindow {
       active: this.active, files: this.files, chat: this.chat, space: this.space,
       folder:this.folder, conversation:this.agent.browsing ? undefined : this.agent.id,
       filesWidth: this.filesWidth, chatWidth: this.chatWidth, dirty: this.dirty,
+      unsaved: [...this.drafts.values()].filter(draft => changed(draft) || draft.pending || draft.conflict !== undefined)
+        .map(draft => draft.path),
       search: this.overlay && {group:this.overlay.group}, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
     })
     for (const listener of this.listeners) listener()
@@ -145,7 +162,9 @@ export class SpaceWindow {
     this.work = this.work.then(async () => {
       this.error = ''
       try { await work() }
-      catch (e) { this.error = e instanceof Error ? e.message : String(e) }
+      catch (e) {
+        if (!(e instanceof DraftError)) this.error = e instanceof Error ? e.message : String(e)
+      }
       finally {
         this.busy = --this.pending > 0
         this.changed()
@@ -219,7 +238,7 @@ export class SpaceWindow {
       case 'activate': return this.activate(args.id,guard)
       case 'close': return this.close(args.id,guard)
       case 'reorder': return this.reorder(args.id, args.before)
-      case 'history': return this.navigate({path:':history'},guard)
+      case 'history': return this.openHistory(args.path,guard)
       case 'back': case 'forward': return this.go(action === 'back' ? -1 : 1,guard)
       case 'edit': case 'read': return this.mode(action === 'edit',guard)
       default: throw Error('Unsupported window action')
@@ -298,30 +317,47 @@ export class SpaceWindow {
       }
     }
     for (const [path, draft] of this.drafts) {
-      const file = files.get(path)
-      if (file?.rev === draft.rev) {
-        draft.conflict = undefined
-        continue
-      }
-      let disk: Note | null
-      try { disk = file ? await this.link.call<Note>('read', { path }) : null }
+      try { await this.reconcileDraft(data, draft, files.get(path), true) }
       catch (e) { this.error = String(e); draft.conflict = null; continue }
       if (this.busy) return
-      const {pending} = draft
-      if (disk && pending && pending.text === disk.text && data.history.some(r => r.op === pending.op)) {
-        draft.rev = disk.rev
-        draft.saved = disk.text
-        draft.pending = undefined
-        draft.conflict = undefined
-      } else if (changed(draft) && disk?.text !== draft.text) {
-        draft.conflict = disk
-      } else if (disk) Object.assign(draft, buffer(disk), {conflict: undefined, pending: undefined})
-      else {
-        this.drafts.delete(path)
-        this.remove(path)
-      }
     }
     if (this.link.connected) await this.persist()
+  }
+
+  private async reconcileDraft(data: Snapshot, draft: Draft, file: Entry | undefined, background: boolean) {
+    const {path} = draft
+    if (draft.failure?.history && draft.version && data.history.some(r => r.op === draft.version))
+      draft.failure = undefined
+    if (file?.rev === draft.rev) {
+      draft.conflict = undefined
+      if (!changed(draft) && !draft.failure?.history) {
+        draft.pending = undefined
+        draft.failure = undefined
+      }
+      return
+    }
+    const disk = file ? await this.link.call<Note>('read', { path }) : null
+    if (background && this.busy) return
+    const {pending} = draft
+    const accepted = pending && data.drafts?.find(d => d.path === path && d.op === pending.op && d.rev === disk?.rev)
+    if (disk && pending && pending.text === disk.text && (accepted || data.history.some(r => r.op === pending.op))) {
+      draft.rev = disk.rev
+      draft.saved = disk.text
+      draft.version = accepted?.op
+      draft.pending = undefined
+      draft.failure = undefined
+      draft.conflict = undefined
+      if (background && this.link.connected && this.draft === draft && changed(draft))
+        this.run(() => this.save(true))
+    } else if ((changed(draft) || pending) && disk?.text !== draft.text) {
+      draft.conflict = disk
+    } else if (disk) Object.assign(draft, buffer(disk), {
+      conflict: undefined, pending: undefined, version: undefined, failure: undefined
+    })
+    else {
+      this.drafts.delete(path)
+      this.remove(path)
+    }
   }
 
   private follow(id: string, moves?: Move[]) {
@@ -333,6 +369,7 @@ export class SpaceWindow {
     }
     for (const t of this.tabs) for (const page of t.stack) {
       page.path = moved(page.path)
+      if (page.path === ':history' && typeof page.settings?.scope === 'string') page.settings.scope = moved(page.settings.scope)
       if (page.custom) {
         const remap = (value:unknown) => {
           if (typeof value !== 'string') return value
@@ -360,7 +397,7 @@ export class SpaceWindow {
       // A replacement may arrive while the editor is disconnected. Keep
       // the unsaved draft so reconciliation can compare it with the new file.
       const prior = drafts.get(draft.path)
-      if (!prior || !changed(prior)) drafts.set(draft.path, draft)
+      if (!prior || (!changed(prior) && !prior.pending)) drafts.set(draft.path, draft)
     }
     this.drafts = drafts
   }
@@ -454,12 +491,21 @@ export class SpaceWindow {
     return this.navigate({path,newTab,selection,edit,background,searchMatch})
   }
 
-  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings}: Destination,
+  async openHistory(path?: string, guard?:()=>void) {
+    if (path !== undefined && (!notePath(path) || !this.data.tree.some(e => !e.dir && e.path === path)))
+      throw Error('Choose a Markdown note.')
+    await this.navigate({path:':history',scope:path},guard)
+  }
+
+  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
     guard?:()=>void) {
-    if (!background) await this.save()
+    if (!background) await this.finish()
     const page = location(path, edit, selection)
+    if (scope) page.settings = {scope}
     if (selection && (searchMatch || base !== undefined)) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)
+    // The old editor remains live while loading a different note or view.
+    if (!background && this.draft && changed(this.draft)) await this.finish()
     guard?.()
     if (settings) page.live = {settings,filters:null,selection:null,actions:[]}
     await this.place(page,newTab,background)
@@ -483,46 +529,46 @@ export class SpaceWindow {
     this.dialog = undefined
     if (!background && filesOverlay.matches) this.files = false
     if (!background && chatOverlay.matches) this.chat = false
-    await this.persist()
     this.changed()
+    await this.persist()
   }
 
   async go(delta: number,guard?:()=>void) {
-    await this.save()
+    await this.finish()
     guard?.()
     if (!this.tab?.stack[this.tab.index + delta]) throw Error('No more pages.')
     this.tab.index += delta
-    await this.persist()
     this.changed()
+    await this.persist()
   }
 
   async mode(edit: boolean,guard?:()=>void) {
     if (!this.draft || !this.page) throw Error('Open a note first.')
-    if (!edit) await this.save()
+    if (!edit) await this.finish()
     guard?.()
     this.page.edit = edit
     this.changed()
   }
 
   async activate(id: string,guard?:()=>void) {
-    await this.save()
+    if (id !== this.tab?.id) await this.finish()
     guard?.()
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
     this.active = index
-    await this.persist()
     this.changed()
+    await this.persist()
   }
 
   async close(id: string,guard?:()=>void) {
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
-    if (index === this.active || current(this.tabs[index]).path === this.page?.path) await this.save()
+    if (index === this.active) await this.finish()
     guard?.()
     this.tabs.splice(index, 1)
     if (index < this.active || this.active === this.tabs.length) this.active--
-    await this.persist()
     this.changed()
+    await this.persist()
   }
 
   async reorder(id: string, before?: string) {
@@ -581,17 +627,82 @@ export class SpaceWindow {
     if (!draft) return
     draft.text = text
     clearTimeout(this.timer)
+    const now = performance.now()
+    this.deadline ??= now + 2000
     this.timer = setTimeout(() => {
-      if (this.draft === draft && changed(draft) && this.link.connected) this.run(() => this.save(true))
-    }, 750)
+      this.deadline = undefined
+      if (this.draft === draft && (changed(draft) || draft.pending) && this.link.connected && draft.conflict === undefined)
+        this.run(async () => { if (this.draft === draft) await this.save(true) })
+    }, Math.min(1000, this.deadline - now))
     this.changed()
+  }
+
+  private failed(file: Draft, reason: unknown, history: boolean): never {
+    const message = reason instanceof Error ? reason.message : String(reason)
+    file.failure = {message, history}
+    this.changed()
+    throw new DraftError(message)
+  }
+
+  async retrySave() {
+    if (this.draft?.failure?.history) await this.finish()
+    else await this.save()
+  }
+
+  private async writeDraft({op,...args}: NonNullable<Draft['pending']>) {
+    const session = this.link.session
+    try { return await this.link.call<DraftWrite>('writeDraft',args,op) }
+    catch (e) {
+      if (!this.link.connected || !(e instanceof TypeError || e instanceof DOMException)) throw e
+      // The write may have reached disk even when its reply was lost.
+      // Only replay a receipt the service recognizes, using its original ID.
+      const data = await this.link.call<Snapshot>('snapshot')
+      if (this.link.session !== session) throw e
+      if (!data.drafts?.some(d => d.op === op) && !data.history.some(row => row.op === op)) throw e
+      return this.link.call<DraftWrite>('writeDraft',args,op)
+    }
+  }
+
+  // A file can match the editor while still awaiting its Git version.
+  private async finish() {
+    const file = this.draft
+    if (!file) return
+    do {
+      await this.save()
+      if (file.pending) this.failed(file, Error('Could not verify the last write.'), false)
+      const op = file.version
+      if (!op) continue
+      try {
+        if (!this.link.connected) throw Error('Wait for Space to reconnect.')
+        const {history} = await this.link.call<{history:Row[]}>('finishDraft', {path: file.path, op})
+        // Navigation can expose Undo before the next socket snapshot arrives.
+        this.data.history = history
+      } catch (e) { this.failed(file, e, true) }
+      if (file.version === op) file.version = undefined
+      file.failure = undefined
+    } while (this.draft === file && changed(file))
   }
 
   async save(automatic = false) {
     clearTimeout(this.timer)
+    this.deadline = undefined
     const file = this.draft
-    if (!file || !changed(file)) return
-    if (file.conflict !== undefined) throw Error('The file changed on disk. Compare before saving.')
+    if (!file || (!changed(file) && !file.pending)) return
+    if (file.conflict !== undefined) throw new DraftError('The file changed on disk. Compare before saving.')
+    if (!this.link.connected) this.failed(file, Error('Wait for Space to reconnect.'), false)
+    const session = this.link.session!
+    const prefix = `draft:${session.window}:`
+    // Undo can return to the last acknowledged text while the service has
+    // already installed a newer write. Resolve that receipt before leaving.
+    if (file.pending && (!changed(file) || file.text !== file.pending.text || !file.pending.op.startsWith(prefix))) {
+      try {
+        const data = await this.link.call<Snapshot>('snapshot')
+        await this.reconcileDraft(data, file, data.tree.find(e => e.path === file.path), false)
+        if (this.link.session !== session) throw Error('Wait for Space to reconnect.')
+      } catch (e) { this.failed(file, e, false) }
+      if (file.conflict !== undefined) throw new DraftError('The file changed on disk. Compare before saving.')
+      if (!changed(file)) return
+    }
     const heading = pendingHeading(file, this.data.tree)
     const pending = automatic && file.headingPending
     if (!automatic) {
@@ -603,25 +714,34 @@ export class SpaceWindow {
     }
     const text = pending && heading ? heading.restored : file.text
     if (text === file.saved) return
-    const {path, rev} = file
-    const op = crypto.randomUUID()
-    file.pending = {op, text}
-    const row = await this.mutate('save', {path, text, base: rev}, op)
-    if (!row) return
-    const disk = await this.link.call<Note>('read', {path: file.path})
-    if (disk.text !== text) {
-      const versions = await this.link.call<{path:string, after:string}[]>('detail', {id: row.id})
-      if (versions.find(v => v.path === file.path)?.after !== disk.text || file.text !== text) {
-        file.conflict = disk
-        throw Error('The file changed on disk after saving.')
+    const {path, rev:base, pending:last} = file
+    const op = last?.op.startsWith(prefix) && last.path === path && last.base === base && last.text === text
+      ? last.op : prefix + ++this.sequence
+    file.pending = {op, path, text, base}
+    try {
+      const result = await this.writeDraft(file.pending)
+      let saved = text
+      const row = result.change
+      if (row?.moves?.length) {
+        this.follow(row.id,row.moves)
+        this.toast = row
+        await this.persist()
+        // A synchronized rename can also repair links inside this note.
+        const disk = await this.link.call<Note>('read', {path: file.path})
+        if (disk.rev !== result.rev || (disk.text !== text && file.text !== text)) {
+          file.conflict = disk
+          throw Error('The file changed on disk after saving.')
+        }
+        saved = disk.text
+        if (file.text === text) file.text = saved
       }
-      file.text = disk.text
-    }
-    file.pending = undefined
-    file.saved = disk.text
-    file.rev = disk.rev
-    if (row.moves?.length) await this.persist()
-    if (!automatic && changed(file)) await this.save()
+      file.pending = undefined
+      file.version = result.pending
+      file.saved = saved
+      file.rev = result.rev
+      if (!result.pending || !file.failure?.history) file.failure = undefined
+    } catch (e) { this.failed(file, e, false) }
+    if (!automatic && this.draft === file && changed(file)) await this.save()
     this.changed()
   }
 

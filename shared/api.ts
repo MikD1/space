@@ -11,6 +11,9 @@ const empty = z.strictObject({})
 const target = z.strictObject({ path })
 const base = z.strictObject({ path, base: key })
 const entry = z.object({ path, dir: z.boolean(), rev: key })
+const fileChange = z.object({ path, before: z.string().nullable(), after: z.string().nullable(), restoreUnavailable: z.string().optional() })
+export type FileChange = z.infer<typeof fileChange>
+const pendingDraft = z.object({ path, rev: key, op: key })
 const row = z.looseObject({
   id: key, op: key, hash: z.string(), time: z.string(), origin: z.string(), action: key,
   paths: z.array(path), commit: key, state: z.enum(['Applied','Undone','Kept'])
@@ -25,7 +28,7 @@ export const sessionSchema = z.strictObject({ window: key, session: key, root: k
 export const envelope = z.strictObject({
   window: key, session: key, action: key, args: z.unknown(), op: key.optional()
 })
-export const state = z.looseObject({ revision: z.int().nonnegative() })
+export const state = z.looseObject({ revision: z.int().nonnegative(), unsaved: z.array(path).optional() })
 const revision = z.int().nonnegative()
 export const openTarget = target.extend({
   base: key.optional(), selection: z.tuple([revision,revision]).optional()
@@ -50,7 +53,7 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('forward'), args: empty, revision }),
   z.strictObject({ action: z.literal('edit'), args: empty, revision }),
   z.strictObject({ action: z.literal('read'), args: empty, revision }),
-  z.strictObject({ action: z.literal('history'), args: empty, revision }),
+  z.strictObject({ action: z.literal('history'), args: target.partial(), revision }),
   z.strictObject({ action: z.literal('activate'), args: reversal, revision }),
   z.strictObject({ action: z.literal('close'), args: reversal, revision }),
   z.strictObject({ action: z.literal('reorder'), args: reversal.extend({ before: key.optional() }), revision }),
@@ -71,12 +74,14 @@ export type Command = z.infer<typeof command> & { id: string, type: 'command' }
 export type Tabs = z.infer<typeof tabs>
 export type MoveEvent = { id: string, moves: Move[] }
 export type Snapshot = {
+  drafts?: z.infer<typeof pendingDraft>[]
   agent?: AgentState
   tree: Entry[], history: Row[], warning: string,
   tabs: Tabs, icons: Record<string,string>, moveEvents: MoveEvent[]
 }
 export type Result = { change: Row } | { token: string, targets: Entry[], references: string[] }
 export type Note = { path: string, rev: string, text: string }
+export type DraftWrite = { rev: string, pending?: string, change?: Row }
 
 function action<A extends z.ZodType>(description: string, args: A, result: z.ZodType, mutation = false) {
   return { description, args, result, mutation }
@@ -87,7 +92,7 @@ const mutation = <A extends z.ZodType>(description: string, args: A) => action(d
 export const catalog = {
   actions: action('Discover available actions and schemas', empty, z.array(z.object({ name: key }))),
   snapshot: action('Read files, change history and recovery warnings', empty,
-    z.object({ tree: z.array(entry), history: z.array(row), warning: z.string(),
+    z.object({ tree: z.array(entry), history: z.array(row), drafts:z.array(pendingDraft).optional(), warning: z.string(),
       tabs, icons: z.record(z.string(),z.string()), moveEvents: z.array(moveEvent) })),
   search: action('Find note and message passages. Check coverage and follow page cursors.', searchArgs, searchResult),
   links: action('List note link occurrences by exact source or target. Check coverage and compare targets with sources for missing notes.', linksArgs, linksResult),
@@ -126,8 +131,14 @@ export const catalog = {
   read: action('Read current UTF-8 text with its revision', target, z.object({ path, rev: key, text: z.string() })),
   resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,
-    z.array(z.object({ path, before: z.string().nullable(), after: z.string().nullable() }))),
+    z.array(fileChange)),
   save: mutation('Save Markdown using the current revision, or absent to create', base.extend({ text: z.string() })),
+  writeDraft: action('Write an open note to disk', base.extend({text:z.string()}),
+    z.object({rev:key, pending:key.optional(), change:row.optional()}), true),
+  finishDraft: action('Record the last acknowledged edit in history', target.extend({op:key}),
+    z.object({ok:z.literal(true), history:z.array(row)})),
+  restore: mutation('Restore one recorded Markdown version as a new edit. Use source from the change and path and base from the current note.',
+    base.extend({id:key, source:path, side:z.enum(['before','after'])})),
   mkdir: mutation('Create an empty folder', target),
   delete: mutation('Request deletion of a file or folder and its contents', base),
   undo: mutation('Reverse one applied change', reversal),

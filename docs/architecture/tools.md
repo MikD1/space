@@ -31,7 +31,7 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Discovery, file lists, incoming file references and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
 | Text, file bytes and embedded images | `read`, `resource`, `attachment` |
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
-| Markdown, targeted edits, checkboxes and dates | `save`, `patch`, `task` |
+| Markdown, targeted edits, checkboxes, dates and earlier note text | `save`, `patch`, `task`, `restore` |
 | Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload` |
 | List views, read defaults, inspect a saved file and save a variant of any view | `views`, `resolveView`, `readView`, `saveView` |
 | Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
@@ -47,7 +47,7 @@ For chat work, `ask` waits for an answer, `transcript` reads a conversation by I
 
 ## Window controls
 
-`inspect` returns the live revision, tabs, selections, panels, filters and custom controls. Both calls below use this `revision`.
+`inspect` returns the live revision, tabs, paths with unsaved drafts, selections, panels, filters and custom controls. Both calls below use this `revision`.
 
 - **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries task data. Use `view` with `implementation` set to `tasks` to open Tasks.
 - **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note, restore settings, return to a view’s defaults, retry indexing or request an edit once per instance and revision in an attempt.
@@ -60,7 +60,7 @@ For chat work, `ask` waits for an answer, `transcript` reads a conversation by I
 | Open a view, set temporary options or restore settings | `view`, `viewSettings`, `resetViewSettings` |
 | Panel visibility, `.space` visibility and panel width | `files`, `chat`, `space`, `setWidth` |
 
-Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. For any entry, `resolveView` reads its defaults and `view` opens it by `implementation` with optional `settings`. Use `viewSettings` with the full `settings` object to change this tab. Use `resetViewSettings` to restore the current file’s settings or the catalog defaults. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.
+Use the `history` command with an optional note `path` to open a filtered timeline. Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. For any entry, `resolveView` reads its defaults and `view` opens it by `implementation` with optional `settings`. Use `viewSettings` with the full `settings` object to change this tab. Use `resetViewSettings` to restore the current file’s settings or the catalog defaults. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.
 
 Use `saveView` with a new `path`, existing `implementation` and current `settings` to create a variant. For independent code, use `saveCustom` with the first file path, a fresh ID, settings, source and optional icon. Read built-in code with `example` (`tasks` or `graph`) and custom code with `loadSource`. Only workspace code can be changed with `updateSource`.
 
@@ -103,6 +103,12 @@ For a targeted edit, `patch` takes the current file revision as `base` and one A
 +By train
 *** End Patch
 ```
+
+## Restoring a note
+
+Read `snapshot` for the change ID and `detail` for the affected file and versions. Check the current note with `read`. For `restore`, pass `id`, the historical path as `source`, `side` (`before` or `after`), and the current `path` and `base` revision. This replaces the whole text and records one new change with the note’s current filename. If the revision changed, review it again. Resolve any open draft in a connected window first. Use `undo` for a single earlier change.
+
+Codex edits commit immediately. The editor’s temporary writes and their publication are private to the browser and workspace service. Pending user text becomes a separate version before a Codex edit to the same file.
 
 ## Edits and retries
 

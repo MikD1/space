@@ -22,9 +22,10 @@ test('tool discovery, substitutions, versioned patches and protected paths',asyn
   const {send,app,call,control,chat} = await local(t,{[path]:body})
   await send('alpha','a')
   const actions = (await call('actions') as {name:string}[]).map(row => row.name)
-  for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!['confirm','saveTabs'].includes(name),name)
+  const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft']
+  for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!browserOnly.includes(name),name)
   assert.ok(control.turn.prompt.includes('Use enumerate'))
-  for (const forbidden of ['confirm','agent','saveTabs']) await assert.rejects(call(forbidden))
+  for (const forbidden of browserOnly) await assert.rejects(call(forbidden))
   for (const target of ['.git/HEAD','.space/assignments/alpha.json','.space/chats/a.md',
     '.space/pending/job-alpha.json','.space/tabs.json','.space/settings.json','../escape.md']) {
     await assert.rejects(call('read',{path:target}))

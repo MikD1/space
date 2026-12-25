@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
-import type { Change, Edit, Move } from '../shared/model.ts'
+import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { Store, rev } from './store.ts'
 import { planPatch } from './patch.ts'
 import { transcriptPath } from './citations.ts'
@@ -26,6 +26,15 @@ function historicalPath(path: string) {
   if (path !== settings) checkPath(path)
 }
 
+// A heading change can repair links inside the renamed note. A replay must
+// acknowledge the bytes from that edit, even if a newer version is now live.
+function draftReceipt(history: History, row: Row, path: string, text: string) {
+  const moved = row.moves?.find(move => move.from === path)
+  const saved = moved ? history.detail(row.id).find(file => file.path === moved.to)?.after : text
+  if (saved == null) throw Error('Saved version unavailable.')
+  return {rev:rev(Buffer.from(saved)), change:row}
+}
+
 // A mutation runs synchronously from validation through publication. No other request,
 // watcher or confirmation can interleave with a partially committed workspace action.
 export class Workspace {
@@ -34,6 +43,7 @@ export class Workspace {
   private views: ViewCatalog
   notify: () => void = () => {}
   indexUpdate: (paths:string[]) => void = () => {}
+  hasUnsavedDraft: (path:string) => boolean = () => false
   private pending = new Map<string, Pending>()
 
   constructor(root: string | Store, viewDirectory?:string) {
@@ -69,9 +79,16 @@ export class Workspace {
     return result
   }
 
+  private update(paths: string[]) {
+    try { this.indexUpdate(paths) }
+    catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
+  }
+
   private run(request: Request, op: string | undefined, actor: Actor, approval?: string): unknown {
     const { action, args } = request
     if ('path' in args) checkPath(args.path)
+    if ((action === 'writeDraft' || action === 'finishDraft') &&
+        (actor.assignment || actor.invocation || !actor.window)) throw Error('Only the note editor can save drafts.')
     switch (action) {
       case 'actions': return describe()
       case 'snapshot': {
@@ -80,7 +97,8 @@ export class Workspace {
         let tabs = {targets:[] as string[],active:-1}, warning = this.store.warning
         try { tabs = readTabs(this.store,tree,moveEvents) }
         catch { warning = (warning + ' Cannot restore local tabs.').trim() }
-        return { tree, history: this.history.rows(true), warning, tabs, moveEvents, icons: icons(this.store) }
+        const drafts = actor.assignment ? undefined : this.store.draftWrites()
+        return { tree, history: this.history.rows(true), drafts, warning, tabs, moveEvents, icons: icons(this.store) }
       }
       case 'sources': return sources(this.store)
       case 'attachment': return attachment(this.store,args.path,args.note)
@@ -96,6 +114,10 @@ export class Workspace {
       case 'saveTabs':
         if (actor.assignment) throw Error('Use an acknowledged window command to change tabs')
         return writeTabs(this.store,args,this.history.moveEvents())
+      case 'finishDraft':
+        this.store.finishDraft(args.path,args.op)
+        this.notify()
+        return {ok:true,history:this.history.rows(true)}
       case 'references': {
         const targets = this.store.tree().filter(e => within(e.path,args.path))
         if (!targets.length) throw Error('Target missing')
@@ -135,7 +157,11 @@ export class Workspace {
       ? [action,args,actor.assignment,actor.invocation] : [action,args,actor.assignment])
     const prior = this.history.findOp(op)
     if (prior && prior.hash !== hash) throw Error('Operation ID reused with different arguments')
-    if (prior && !prior.members) return { change: prior }
+    if (prior && !prior.members) return action === 'writeDraft'
+      ? draftReceipt(this.history,prior,args.path,args.text) : { change: prior }
+    const pending = this.store.replayDraft(op,hash)
+    if (pending) return pending
+    if (action !== 'writeDraft' && /^draft:[a-f0-9-]{36}:\d+$/.test(op)) throw Error('Operation ID reused outside the editor')
     // A fresh temporary thread may choose a new operation ID after losing
     // a reply. Match the exact logical request across attempts as well.
     const effect = actor.attempt ? digest([action,args,actor.assignment]) : undefined
@@ -160,6 +186,7 @@ export class Workspace {
       }
       const inverse = members?.[index] ?? (action === 'undo' || action === 'redo' ? args.id : undefined)
       let plan: Plan
+      let accepted: (() => void) | undefined
       switch (action) {
         case 'patch':
           plan = planPatch(this.store,this.views,args.base,args.patch)
@@ -179,8 +206,23 @@ export class Workspace {
         case 'saveView':
           plan = this.views.saveView(args)
           break
+        case 'restore':
+          checkPath(args.source)
+          if (this.hasUnsavedDraft(args.path)) throw Error('Resolve the open draft before restoring this version.')
+          plan = this.history.restore(args)
+          break
+        case 'writeDraft':
         case 'save':
+          if (action === 'writeDraft' && (args.base === 'absent' || within(args.path,'.space/views')))
+            throw Error('Expected an existing editable note.')
           plan = planSave(this.store,args.path,args.base,args.text)
+          if (action === 'writeDraft' && !plan.moves) {
+            const receipt = this.store.writeDraft(args.path,args.base,args.text,actor.window,op,hash)
+            this.update([args.path])
+            this.notify()
+            return receipt
+          }
+          if (action === 'writeDraft') accepted = this.store.checkWrite(actor.window,op)
           break
         case 'move':
           plan = planMove(this.store,args.path,args.to,undefined,args.base)
@@ -249,14 +291,15 @@ export class Workspace {
         implementation:plan.implementation, variants:plan.variants,
         origin: actor.assignment ? 'Codex' : 'You', assignment: actor.assignment,
         attempt:actor.attempt, effect,
-        action: inverse ? (redo ? 'redo' : 'undo') : action, paths: edits.map(e => e.path).filter(path => !transcriptPath(path)),
+        action: inverse ? (redo ? 'redo' : 'undo') : action === 'writeDraft' ? 'save' : action,
+        paths: edits.map(e => e.path).filter(path => !transcriptPath(path)),
         dirsBefore: edits.filter(e => e.base === 'dir').map(e => e.path),
         dirsAfter: edits.filter(e => e.data === 'dir').map(e => e.path),
         moves, inverse, kept, group: group ? op : undefined, members: index === 0 ? members : undefined
       }
       this.store.commit(change, edits)
-      try { this.indexUpdate(edits.map(e => e.path)) }
-      catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
+      accepted?.()
+      this.update(edits.map(e => e.path))
       if (moves?.length) {
         try { readTabs(this.store,this.store.tree(),this.history.moveEvents(),true) }
         catch { this.store.warning = 'Move saved. Check local tabs before closing Space.' }
@@ -264,6 +307,7 @@ export class Workspace {
       this.notify()
       const saved = this.history.findOp(currentOp)
       if (!saved || saved.id !== change.id) throw Error('Change unavailable. Check recovery status.')
+      if (action === 'writeDraft') return draftReceipt(this.history,saved,args.path,args.text)
       result = { change: saved }
     }
     return result

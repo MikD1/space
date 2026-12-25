@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNod
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, FileText, Search, History, MessageSquareText, PanelLeft,
-  Pencil, Plus, Save, X
+  Pencil, Plus, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
 import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
@@ -58,6 +58,7 @@ function Conflict() {
     <button onClick={() => {
       if (disk) Object.assign(draft, disk, {saved: disk.text, conflict: undefined})
       else draft.text = draft.saved
+      draft.failure = draft.pending = draft.version = undefined
       app.error = ''
       app.dialog = undefined
       app.changed()
@@ -67,6 +68,7 @@ function Conflict() {
       draft.rev = disk.rev
       draft.saved = disk.text
       draft.conflict = undefined
+      draft.failure = draft.pending = draft.version = undefined
       app.dialog = undefined
       app.run(() => app.save())
     }}>Save draft over disk</button>}
@@ -75,7 +77,9 @@ function Conflict() {
 
 function Reversal({row}: {row: Row}) {
   return row.state === 'Kept' ? <span>Kept</span> :
-    <button className="action" disabled={app.busy || !app.link.connected} onClick={() => app.reverse(row)}>
+    <button className="action" disabled={app.busy || !app.link.connected}
+      // Reversal already flushes the editor. Blur would disable this button before click.
+      onMouseDown={event => event.preventDefault()} onClick={() => app.reverse(row)}>
       {row.state === 'Undone' ? 'Redo' : 'Undo'}
     </button>
 }
@@ -173,10 +177,6 @@ function Tabs({hasNotes}: {hasNotes: boolean}) {
       </span>
       {page.custom && !page.viewError && <ViewSaveAction app={app} page={page} key={page.id}/>}
       {draft && <div className="tools">
-        {page.edit && <>
-          <span role="status">{draft.text !== draft.saved ? 'Unsaved' : 'Saved'}</span>
-          <Icon label="Save" icon={Save} click={() => app.run(() => app.save())} disabled={!app.link.connected}/>
-        </>}
         <Icon label={page.edit ? 'Read note' : 'Edit Markdown'} icon={page.edit ? BookOpen : Pencil}
           click={() => app.run(() => app.mode(!page.edit))}/>
       </div>}
@@ -191,6 +191,7 @@ function closePanelFocus() {
 function Workspace() {
   useSyncExternalStore(app.subscribe, app.snapshot)
   const {draft, page, data, link, toast} = app
+  const failure = draft?.conflict === undefined && !link.error && draft?.failure
   const files = app.space ? data.tree : data.tree.filter(regular)
   const notes = files.filter(e => !e.dir && notePath(e.path))
   const workspace = link.session?.name
@@ -221,7 +222,13 @@ function Workspace() {
     <main inert={!!overlay}>
       <Tabs hasNotes={!!notes.length}/>
       {link.error && <div className="banner" role="alert">{link.error}</div>}
-      {data.warning && <div className="banner" role="alert">{data.warning}</div>}
+      {data.warning && !(failure && data.warning.includes(failure.message)) &&
+        <div className="banner" role="alert">{data.warning}</div>}
+      {failure && <div className="banner" role="alert">
+        {failure.history ? 'Could not add the saved file to history.' : 'Could not save. Keep this window open.'}
+        {' '}{failure.message}
+        <button disabled={app.busy || !link.connected} onClick={() => app.run(() => app.retrySave())}>Retry</button>
+      </div>}
       {app.error && draft?.conflict === undefined && !app.creating && !app.dialog && <div className="banner" role="alert">{app.error}</div>}
       {draft?.conflict !== undefined && <div role="alert" className="banner">
         The file changed on disk.

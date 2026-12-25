@@ -4,6 +4,10 @@ One Node.js service runs in a Linux VM and serves one workspace. The browser con
 
 [System diagrams](c4/README.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [Technical design](design.md)
 
+## How notes are saved
+
+The browser sends the text after a second of quiet or about two seconds of typing. The service writes Markdown and a local recovery record. Search and other windows read that text immediately. The service records one Git version per changed five-minute interval and any remaining changes when editing ends. Each version appears in Change history. Restoring one adds a new commit at the note’s current path.
+
 ## How Codex works
 
 Suppose you ask, “Record our decision in the trip plan.”

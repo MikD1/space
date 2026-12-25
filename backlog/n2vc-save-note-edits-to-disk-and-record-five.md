@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-25
 ---
@@ -20,7 +20,7 @@ A pause to think currently adds another Git commit and another entry to Change h
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Space writes the file after one second of quiet or about two seconds of typing. It records changed text every five minutes and at the end of editing. Each version has one Git commit and one history entry. Recovery uses a local copy of the pending text. Finish edits before cloning.
 
 ---
 
@@ -69,11 +69,13 @@ Update [notes](../docs/product/notes.md), [history](../docs/product/history.md),
 
 ## Plan
 
-- [ ] Implement recoverable, revision-checked disk writes and timed Git publication.
-- [ ] Wire browser save, finish, reconnect, index updates and shutdown.
-- [ ] Exercise deadlines, competing changes, recovery, undo and clone.
-- [ ] Update architecture and operations, run checks and address independent review.
+- [x] Implement recoverable, revision-checked disk writes and timed Git publication.
+- [x] Wire browser save, finish, reconnect, index updates and shutdown.
+- [x] Exercise deadlines, competing changes, recovery, undo and clone.
+- [x] Update architecture and operations, run checks and address independent review.
 
 ## Log
 
 - Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.
+- Use the service clock and workspace poll for deadlines. Disconnects leave the schedule intact and a deadline may run one poll late. Keep the latest accepted text locally until publication so an outside replacement can be recorded separately. This costs a second copy of each pending note.
+- Independent review reproduced a superseded request overwriting a later revert. Use one sequence counter per live window. After restart, earlier windows can only retrieve an existing receipt. This avoids keeping an unbounded log of individual saves. Verified five Git commits and five selectable versions in both history scopes with a simulated clock.

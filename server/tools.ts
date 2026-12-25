@@ -39,13 +39,14 @@ function completedOperation(id:string,op:string) {
 function report(error:unknown) {
   const message = error instanceof Error ? error.message : ''
   // Raw process, Git and filesystem diagnostics can include host paths.
-  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused)/.test(message))
+  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused|Resolve the open draft|The note changed|The note moved)/.test(message))
     return message.slice(0,1200)
   return 'Action rejected. Check permissions, arguments and current state.'
 }
 
+const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDraft'])
 function discover() {
-  const shared = describe().filter(item => item.name !== 'saveTabs')
+  const shared = describe().filter(item => !browserOnly.has(item.name))
     .map(({name,description,requiresOperationId,args}) => ({name,description,requiresOperationId,args}))
   return [...shared,...Object.entries(privateActions).map(([name,[description,args]]) =>
     ({name,description,requiresOperationId:false,args:z.toJSONSchema(args)}))]
@@ -93,6 +94,7 @@ export function toolServer(workspace:Workspace, execute:Execute,
     async function run(item:AgentCall,inside=false):Promise<unknown> {
       current()
       const {action,args,op} = input.parse(item)
+      if (browserOnly.has(action)) throw Error('User action required')
       switch (action) {
         case 'actions': return discover()
         case 'ask': return invocation.ask(privateActions.ask[1].parse(args).question)
@@ -142,7 +144,6 @@ export function toolServer(workspace:Workspace, execute:Execute,
           }
           return results
         }
-        case 'confirm': case 'agent': case 'saveTabs': throw Error('User action required')
       }
       const parsed = validate(action,args)
       if (parsed.action === 'command' || parsed.action === 'invokeView') {

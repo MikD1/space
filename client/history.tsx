@@ -3,11 +3,14 @@ import { ChevronDown, ChevronRight, FileDiff, FileText, FolderClosed, Pencil, Re
 import { diffLines } from 'diff'
 import { addDays, localDate } from '../shared/markdown.ts'
 import type { Row } from '../shared/model.ts'
+import type { FileChange, Note } from '../shared/api.ts'
+import { indexedNote } from '../shared/search.ts'
 import { dateLabel, useLocalDay } from './editor.tsx'
 import { title, type SpaceWindow } from './window.ts'
 import './history.css'
 
-type FileChange = { path: string, before: string | null, after: string | null }
+type Side = 'before'|'after'
+type Preview = { path:string, base:string, source:string, side:Side, text:string }
 type Scope = { scope?:string, expanded?:string[] }
 
 export function historyDay(day:string,today:string) {
@@ -32,47 +35,106 @@ function Diff({before,after,full=false}:{before:string|null, after:string|null, 
   })}</pre>
 }
 
-function FileVersion({app,file,current}:{app:SpaceWindow,file:FileChange,current:string}) {
-  const {path,before,after} = file
-  const [mode,show] = useState<'previous'|'saved'|'compare'>()
-  const [latest,setLatest] = useState<string|null>()
+function unsettled(app:SpaceWindow,path:string) {
+  const draft = app.drafts.get(path)
+  return draft && (draft.text !== draft.saved || draft.conflict !== undefined)
+}
+
+function Restore({app,row,preview,current,close}:{
+  app:SpaceWindow,row:Row,preview:Preview,current:string,close:()=>void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [failure,setFailure] = useState('')
+  const {path,base,side,text,source} = preview
+  const stale = current !== path || app.data.tree.find(e => e.path === path)?.rev !== base
+  const blocked = failure || (stale ? 'This note changed. Close this preview and compare with current again.' :
+    unsettled(app,path) ? 'Resolve the open draft before restoring this version.' : '')
+  useLayoutEffect(() => {ref.current!.showModal()},[])
+  function confirm() {
+    app.run(async () => {
+      try {
+        if (unsettled(app,path)) throw Error('Resolve the open draft before restoring this version.')
+        await app.mutate('restore',{id:row.id,source,side,path,base})
+        ref.current?.close()
+      } catch (e) { setFailure(e instanceof Error ? e.message : String(e)) }
+    })
+  }
+  return <dialog ref={ref} className="restore-note" aria-label="Restore version" onClose={close}>
+    <h2>Restore version?</h2>
+    <p>Replace the text in <b>{path}</b> with the version {side === 'before' ? 'just before' : 'from'}{' '}
+      {new Date(row.time).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'medium'})}?
+      The current text stays in Change history.</p>
+    <pre>{text || '(Empty note)'}</pre>
+    {blocked && <p role="alert">{blocked}</p>}
+    <footer>
+      <button onClick={() => ref.current?.close()}>Cancel</button>
+      <button className="action" disabled={!!blocked || app.busy || !app.link.connected}
+        onClick={confirm}>Restore version</button>
+    </footer>
+  </dialog>
+}
+
+function FileVersion({app,file,current,row,card}:{
+  app:SpaceWindow,file:FileChange,current:string,row:Row,card:boolean
+}) {
+  const {path,before,after,restoreUnavailable} = file
+  const [selected,select] = useState<Side>()
+  const [compare,setCompare] = useState(false)
+  const [latest,setLatest] = useState<Note>()
   const [error,setError] = useState('')
+  const [preview,setPreview] = useState<Preview>()
   const entry = app.data.tree.find(e => e.path === current)
+  const exists = entry && !entry.dir
   const isNote = /\.md$/i.test(current)
+  const restorable = !card && !row.inverse && indexedNote(path) && indexedNote(current)
+  // Avoid reading every linked note when a folder move is expanded.
+  const read = compare || restorable && !restoreUnavailable && (!!selected || row.paths.length === 1)
   useEffect(() => {
-    if (mode !== 'compare') return
     let valid = true
     setLatest(undefined)
     setError('')
-    if (!entry || entry.dir) { setLatest(null); return }
-    void app.link.call<{text:string}>('read',{path:current})
-      .then(({text}) => { if (valid) setLatest(text) })
+    if (!read || !exists || !app.link.connected) return
+    void app.link.call<Note>('read',{path:current})
+      .then(note => { if (valid) setLatest(note) })
       .catch(e => { if (valid) setError(e.message) })
     return () => { valid = false }
-  }, [mode,current,entry?.rev])
-  const version = before ?? after
+  }, [read,exists,current,entry?.rev,app.link.connected])
+  const disk = latest && latest.path === current && latest.rev === entry?.rev ? latest : undefined
+  const side = selected ?? (compare && before !== null || after === null ? 'before' : 'after')
+  const version = file[side]
+  function show(next:Side) {
+    select(!compare && selected === next ? undefined : next)
+    setCompare(false)
+  }
   return <section className="file-version">
     <strong><FileText/>{path}</strong>
     <div className="version-controls">
-      {entry && !entry.dir && isNote && <button className="action" onClick={e =>
+      {exists && isNote && <button className="action" onClick={e =>
         app.run(() => app.open(current, e.ctrlKey || e.metaKey))}>Open {current === path ? 'note' : current}</button>}
-      {before !== null && <button aria-pressed={mode === 'previous'} onClick={() =>
-        show(mode === 'previous' ? undefined : 'previous')}>Previous version</button>}
-      {after !== null && <button aria-pressed={mode === 'saved'} onClick={() =>
-        show(mode === 'saved' ? undefined : 'saved')}>Saved version</button>}
-      {isNote && <button aria-pressed={mode === 'compare'} onClick={() =>
-        show(mode === 'compare' ? undefined : 'compare')}><FileDiff/>Compare with current</button>}
+      {before !== null && <button aria-pressed={selected === 'before'} onClick={() => show('before')}>Previous version</button>}
+      {after !== null && <button aria-pressed={selected === 'after'} onClick={() => show('after')}>Saved version</button>}
+      {isNote && <button aria-pressed={compare} onClick={() => {
+        if (card) select(undefined)
+        setCompare(!compare)
+      }}><FileDiff/>Compare with current</button>}
     </div>
-    {!mode && <Diff before={before} after={after}/>}
-    {mode === 'previous' && <pre className="lines">{before}</pre>}
-    {mode === 'saved' && <pre className="lines">{after}</pre>}
-    {mode === 'compare' && (error ? <p role="alert">{error}</p> : latest === undefined ? <p>Loading…</p> :
-      <><small>{before === null ? 'Saved' : 'Previous'} version → {latest === null ? 'Missing file' : current}</small>
-        <Diff before={version} after={latest} full/></>)}
+    {!compare && (selected ? <pre className="lines">{version}</pre> : <Diff before={before} after={after}/>)}
+    {error && <p role="alert">{error}</p>}
+    {compare && !error && (exists && !disk ? <p>Loading…</p> :
+      <><small>{side === 'after' ? 'Saved' : 'Previous'} version → {exists ? current : 'Missing file'}</small>
+        <Diff before={version} after={disk?.text ?? null} full/></>)}
+    {restorable && version !== null && <div className="restore-controls">
+      {restoreUnavailable ? <small>{restoreUnavailable}</small> : !exists ? <small>Note unavailable.</small> :
+        unsettled(app,current) ? <small>Resolve the open draft before restoring this version.</small> :
+        disk && (disk.text === version ? <small>Current text</small> :
+          <button className="action" disabled={app.busy || !app.link.connected} onClick={() =>
+            setPreview({path:current,base:disk.rev,source:path,side,text:version})}>Restore version</button>)}
+    </div>}
+    {preview && <Restore app={app} row={row} preview={preview} current={current} close={() => setPreview(undefined)}/>}
   </section>
 }
 
-function Details({app,row}:{app:SpaceWindow,row:Row}) {
+function Details({app,row,card}:{app:SpaceWindow,row:Row,card:boolean}) {
   const [files,update] = useState<FileChange[]>()
   const [error,setError] = useState('')
   useEffect(() => {
@@ -84,7 +146,7 @@ function Details({app,row}:{app:SpaceWindow,row:Row}) {
   if (error) return <p role="alert">{error}</p>
   if (!files) return <p>Loading…</p>
   return files.map((file,i) => file.path === '.space/settings.json' && files.length > 1 ? null :
-    <FileVersion app={app} file={file} key={file.path} current={row.currentPaths?.[i] ?? file.path}/>)
+    <FileVersion app={app} row={row} card={card} file={file} key={file.path} current={row.currentPaths?.[i] ?? file.path}/>)
 }
 
 export function GroupButtons({app,rows}:{app:SpaceWindow,rows:Row[]}) {
@@ -118,7 +180,7 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
   const label = moved ? moved.from + ' → ' + moved.to : row.paths[0] ?? row.action
   const path = moved?.to ?? row.paths[0]
   const Glyph = row.dirsAfter?.includes(path) || row.dirsBefore?.includes(path) ? FolderClosed :
-    ['save','patch','task'].includes(row.action) ? Pencil : FileText
+    ['save','patch','task','restore'].includes(row.action) ? Pencil : FileText
   const info = row.action + ' · ' + row.origin
   const extra = row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)
   const state = row.state !== 'Applied' && ' · ' + row.state
@@ -136,7 +198,7 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
     </header>
     {open && <div className="revision-files">
       {!!row.variants?.length && <p>Shared by {row.variants.join(', ')}</p>}
-      <Details app={app} row={row}/>
+      <Details app={app} row={row} card={card}/>
     </div>}
   </div>
 }
@@ -155,7 +217,7 @@ export function HistoryView({app}:{app:SpaceWindow}) {
   for (const row of app.data.history) {
     const paths = row.currentPaths ?? row.paths
     for (const path of paths) if (/\.md$/i.test(path)) choices.add(path)
-    if (scope && !paths.includes(scope) && !row.paths.includes(scope)) {
+    if (scope && !paths.includes(scope)) {
       if (row.assignment) partial.add(row.assignment)
       continue
     }
