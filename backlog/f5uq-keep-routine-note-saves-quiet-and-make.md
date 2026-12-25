@@ -40,8 +40,10 @@ Update the [quick start](../README.md), [note guide](../docs/product/notes.md#sa
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [ ] Remove routine editor feedback and retain actionable failures.
+- [ ] Exercise quiet saves, recovery and existing actions in the browser.
+- [ ] Update guides, complete checks and address independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.

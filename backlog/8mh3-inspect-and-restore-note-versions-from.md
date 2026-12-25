@@ -40,8 +40,11 @@ Update the [history](../docs/product/history.md), [workspace](../docs/product/wo
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [ ] Add a revision-checked restore action and note history navigation.
+- [ ] Preview and restore versions from the timeline.
+- [ ] Check restoration, cancellation, stale input and identity across moves.
+- [ ] Update guides, complete checks and address independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.

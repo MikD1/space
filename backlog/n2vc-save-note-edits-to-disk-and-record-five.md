@@ -69,8 +69,11 @@ Update [notes](../docs/product/notes.md), [history](../docs/product/history.md),
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [ ] Implement recoverable, revision-checked disk writes and timed Git publication.
+- [ ] Wire browser save, finish, reconnect, index updates and shutdown.
+- [ ] Exercise deadlines, competing changes, recovery, undo and clone.
+- [ ] Update architecture and operations, run checks and address independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Deliver the three tasks together for one local rollout. Target the current format only. Retain the workspace files and Git history.
