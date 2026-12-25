@@ -1,6 +1,6 @@
 # How Codex uses Space
 
-Space gives five private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. The [core instructions](../../guidance/instructions.md) describe how Codex should use them.
+Space gives five private tools to the Codex sessions it starts from Chat or **Search Space**. External agents cannot connect. The [installed core](../../guidance/instructions.md) sets behavior across tools, including how to handle uncertainty, personal guidance and retries. The tools describe their own arguments.
 
 | Tool | What it can do | Example |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Follow the arrows from the installation, workspace and browser to [the start of 
 
 | When | What Space provides | Source |
 | --- | --- | --- |
-| `thread/start` | `developerInstructions` contains the exact [installed core](../../guidance/instructions.md) for this attempt. | [Codex adapter](../../server/codex.ts) |
+| `thread/start` | The CLI receives the exact [installed core](../../guidance/instructions.md) as developer instructions in `developerInstructions`. | [Codex adapter](../../server/codex.ts) |
 | `turn/start` | One JSON request with `assignment`, optional `conversation`, `mode` (`chat` or `search`), `retry`, send-time `context`, `messages`, `completed` and `processed`. | [Assignments](../../server/assignments.ts) |
 | Same JSON request | Optional `instructions` with path and text, plus `skills` with names, paths and optional summaries. A missing or blank preference file contributes nothing. Invalid UTF-8, NUL or over 64 KiB stops the attempt for repair. | [Personal guidance](../../server/guidance.ts) and [file format](../product/skills.md#what-codex-receives) |
 | During work | The five private tool interfaces, [selected action schemas](#space-actions), skill bodies through `read`, other requested materials and the [SDK](../../sdk/README.md) through offline commands at `/sdk/README.md`. | [MCP](../../server/mcp.ts) and [action handler](../../server/tools.ts) |
@@ -28,6 +28,8 @@ Follow the arrows from the installation, workspace and browser to [the start of 
 For example, after you agree to save a [meeting workflow](../product/skills.md#customize-a-workspace), Codex can use `save` or `patch` on `.space/skills/meeting-notes/SKILL.md`. The next request lists its name, path and optional summary. For meeting notes, Codex can use `read` to get the steps. A separate note lookup can skip that read.
 
 Retry uses the current files, the original request and recorded outcomes, including undo decisions. A skill can guide a choice but cannot grant access.
+
+For a custom view, the `space` tool explains how to discover actions. The `saveCustom` entry points to the SDK. Codex can request just that action’s schema and read the SDK when building the view. See the [signed-in instruction trials](../../backlog/wedr-shorten-space-core-instructions-and/verification.md) for examples.
 
 Run `node --test test/guidance.test.ts` for an [offline example](../../test/guidance.test.ts). For a specific run, subscribe to the in-process Node diagnostics channel `space.context` before sending. The first event identifies the assembled request, source paths and counts. Match later events by `attempt` to see returned Space actions, requested schemas, direct file reads and command tool names. Preparation alone does not prove model delivery. Shell commands are opaque and native model context is outside Space. Space saves no trace. Keep paths and IDs private.
 

@@ -41,7 +41,7 @@ Ask “From now on, include the owner of each task” to revise the skill. “Sk
 
 [Diagram of each request](../architecture/c4/README.md#what-codex-receives-on-each-attempt) · [Diagram of on-demand reads](../architecture/c4/README.md#what-codex-loads-on-demand)
 
-Space sends its [core instructions](../../guidance/instructions.md), any workspace preferences and a skill catalog with each request and its [context](codex.md#context-at-send-time). The core stays in the installation. Your preferences supplement it. An empty or missing preferences file leaves the core in effect.
+Space sends its [installed core](../../guidance/instructions.md) as developer instructions on each attempt. The request carries your message, its [context](codex.md#context-at-send-time), any workspace preferences and a skill catalog. Your preferences supplement the core. An empty or missing preferences file leaves the core in effect.
 
 The catalog lists each skill’s folder name and path. Space checks the first 4 KiB for a summary of up to 240 characters. It uses the single-line `description:` field between the `---` lines above or falls back to a leading `# Title`. Both are optional. Keep secrets out of instructions and skills.
 

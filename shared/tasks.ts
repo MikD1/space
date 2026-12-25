@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { addDays } from './markdown.ts'
-import type { TasksArgs } from './search.ts'
+import { resultPage, type TasksArgs } from './search.ts'
 
 export const filters = z.strictObject({
   folder: z.string().max(4096),
@@ -19,7 +19,7 @@ export const taskQuery = z.strictObject({
   filters, timezone:z.string().min(1).max(128), now:z.iso.datetime({offset:true}).optional(),
   note:z.string().min(1).max(4096).optional(), heading:z.string().optional(),
   due:z.iso.date().optional().describe('Exact calendar date when filters.date is Any date'),
-  cursor:z.int().nonnegative().optional(), limit:z.int().positive().max(200).optional()
+  ...resultPage
 })
 
 export function todayIn(timezone: string, instant: Date | string = new Date()) {

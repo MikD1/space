@@ -12,7 +12,7 @@ import { imageArgs, imageCopies } from './agent-images.ts'
 const space = z.strictObject({
   action:z.string().min(1),
   argsJson:z.string().describe('JSON object encoded as a string, "{}" for no arguments.'),
-  op:z.string().min(1).max(96).optional().describe('Required operation ID for a mutation, stable across retries.'),
+  op:z.string().min(1).max(96).optional().describe('When requiresOperationId is true, use a unique ID matching ^[A-Za-z0-9_-]{1,96}$. Reuse it only to retry the same mutation.'),
   requested:z.boolean().optional().describe('True only for a change the user explicitly requested.')
 })
 const runScript = z.strictObject({script:z.string().min(1)})
@@ -40,7 +40,7 @@ const tools = [{
   inputSchema:z.toJSONSchema(writeArgs,{target:'draft-7'})
 },{
   name:'prepare_image',
-  description:'Copy one current workspace image to a private, read-only path for view_image. PNG, JPEG, GIF or WebP. Maximum 20 MiB each and 64 MiB per attempt.',
+  description:'Copy a current workspace image to a private, read-only file. Pass the returned path to view_image. PNG, JPEG, GIF or WebP. Maximum 20 MiB each and 64 MiB per attempt.',
   inputSchema:z.toJSONSchema(imageArgs,{target:'draft-7'})
 }]
 

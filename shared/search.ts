@@ -1,9 +1,11 @@
 import { z } from 'zod'
 
 // The cursor advances within a single query. A live refresh starts at zero.
-const page = {
+export const resultPage = {
   limit: z.int().min(1).max(200).optional(),
-  cursor: z.int().nonnegative().optional()
+  cursor: z.int().nonnegative().optional().describe(
+    'For complete results, pass next as cursor until absent. Check coverage.partial separately for incomplete indexing or skipped files.'
+  )
 }
 const path = z.string().min(1).max(4096)
 const offset = z.int().nonnegative()
@@ -12,7 +14,7 @@ export const coverage = z.strictObject({
   indexed: offset, total: offset, skipped: z.array(z.string())
 })
 export const searchArgs = z.strictObject({
-  query: z.string().max(256).regex(/^[^\0]*$/), scope: z.enum(['notes','chats','all']).optional(), ...page
+  query: z.string().max(256).regex(/^[^\0]*$/), scope: z.enum(['notes','chats','all']).optional(), ...resultPage
 })
 const reference = { path, rev: z.string() }
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
@@ -35,7 +37,7 @@ export function indexedNote(path: string) {
 }
 const notePath = path.refine(indexedNote)
 export const linksArgs = z.strictObject({
-  source: notePath.optional(), target: notePath.optional(), ...page
+  source: notePath.optional(), target: notePath.optional(), ...resultPage
 })
 export const linksResult = z.strictObject({
   items: z.array(z.strictObject({
@@ -45,7 +47,7 @@ export const linksResult = z.strictObject({
 })
 export const tasksArgs = z.strictObject({
   folder: z.string().max(4096).optional(), date: z.string().nullable().optional(),
-  done: z.boolean().optional(), note: path.optional(), heading: z.string().optional(), ...page
+  done: z.boolean().optional(), note: path.optional(), heading: z.string().optional(), ...resultPage
 })
 export const tasksResult = z.strictObject({
   items: z.array(z.strictObject({

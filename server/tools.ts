@@ -28,10 +28,10 @@ const privateActions = {
   enumerate:['Walk every file under a folder with revisions and completion status',
     z.strictObject({folder:z.string().max(4096),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
   processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
-  document:['Read a PDF page (1-based) or UTF-8 original in chunks',z.strictObject({
+  document:['Read a PDF page (1-based) or UTF-8 original in chunks. PDF links use Report.pdf#page=3',z.strictObject({
     path,base:key,page:z.int().positive().optional(),cursor:offset
   })],
-  batch:['Run up to 100 independent operations with individual IDs and outcomes',z.strictObject({items:z.array(input).min(1).max(100)})]
+  batch:['Run up to 100 independent actions. Each mutation needs its own stable op. Results and errors are per item.',z.strictObject({items:z.array(input).min(1).max(100)})]
 } as const
 
 type Execute = (window:string,action:string,args:unknown,op?:string,assignment?:string,attempt?:string)=>Promise<unknown>

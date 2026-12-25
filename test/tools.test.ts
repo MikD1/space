@@ -30,6 +30,16 @@ test('agent discovery lists compact metadata and returns only requested argument
     assert.equal(typeof entry.requiresOperationId,'boolean')
   }
   assert.equal(entries.find(row => row.name === 'save')?.requiresOperationId,true)
+  const descriptions = Object.fromEntries(entries.map(row => [row.name,row.description]))
+  assert.match(descriptions.search,/Note\.md#L7.*space:chat\/\{conversation\}\/\{message\}/)
+  assert.match(descriptions.document,/\.pdf#page=3/)
+  assert.match(descriptions.invokeView,/bound operation.*refreshing.*never authorizes a write/)
+  assert.match(descriptions.command,/revision.*inspect/i)
+  assert.match(descriptions.restore,/detail.*read/)
+  assert.match(descriptions.saveView,/existing/)
+  assert.match(descriptions.saveCustom,/\/sdk\/README\.md/)
+  assert.match(descriptions.batch,/each mutation.*op/i)
+  assert.equal(entries.find(row => row.name === 'batch')?.requiresOperationId,false)
   const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft']
   for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!browserOnly.includes(name),name)
   const names = ['read','search','ask','actions']
@@ -39,6 +49,9 @@ test('agent discovery lists compact metadata and returns only requested argument
     assert.deepEqual(entry,entries.find(row => row.name === names[index]))
     assert.ok(Object.hasOwn(args.properties,['path','query','question','names'][index]))
   }
+  const paged = await call('actions',{names:['search','links','tasks']}) as
+    {args:{properties:{cursor:{description:string}}}}[]
+  for (const {args} of paged) assert.match(args.properties.cursor.description,/next as cursor.*coverage\.partial/)
   for (const forbidden of browserOnly) await assert.rejects(call(forbidden))
   for (const name of [...browserOnly,'missing','constructor','__proto__'])
     await assert.rejects(call('actions',{names:['read',name]}),/Unknown action/)

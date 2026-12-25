@@ -107,7 +107,7 @@ export const catalog = {
     modelSettings.extend({models:z.array(agentModel)})),
   setModel: mutation('Set a Chat or Search Space default at the modelSettings revision, or pass null to follow Codex',
     z.strictObject({scope:z.enum(['chat','overlay']), base:key, choice:modelChoice.nullable()})),
-  search: action('Find note and message passages with coverage and page cursors', searchArgs, searchResult),
+  search: action('Find note and message passages with coverage and page cursors. Reply links use Note.md#L7 or space:chat/{conversation}/{message}', searchArgs, searchResult),
   links: action('List note links by exact source or target with coverage', linksArgs, linksResult),
   tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),
   retryIndex: action('Retry indexing skipped sources', empty, coverage),
@@ -124,11 +124,11 @@ export const catalog = {
   example: action('Load a built-in view and its source without saving it',z.strictObject({implementation}),customView),
   loadSource: action('Read versioned custom view code and the saved variants that share it',
     z.strictObject({implementation}),source.extend({rev:key,variants:z.array(path)})),
-  saveCustom: mutation('Create a workspace view and its first *.view.md file with a new ID and source',
+  saveCustom: mutation('Create a view with a new ID, source and first *.view.md file. See /sdk/README.md via run_script',
     z.strictObject({path,implementation,settings,source,icon:viewIcon.optional()})),
   updateSource: mutation('Change shared view code at its current revision',
     z.strictObject({implementation,base:key,source})),
-  invokeView: action('Invoke one named action published by the current view during an active assignment',
+  invokeView: action('Invoke a published action in the active view. Check its bound operation. Opening or refreshing a view never authorizes a write',
     z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
   sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
   attachment: action('Read an embedded local image by its referring note and exact image path',
@@ -149,7 +149,7 @@ export const catalog = {
     z.object({rev:key, pending:key.optional(), change:row.optional()}), true),
   finishDraft: action('Record the last acknowledged edit in history', target.extend({op:key}),
     z.object({ok:z.literal(true), history:z.array(row)})),
-  restore: mutation('Restore Markdown as a new edit from a recorded source to the current path and base',
+  restore: mutation('Restore Markdown as a new edit. Check detail for the recorded source and side, read for the current path and base',
     base.extend({id:key, source:path, side:z.enum(['before','after'])})),
   mkdir: mutation('Create an empty folder', target),
   delete: mutation('Request deletion of a file or folder and its contents', base),
@@ -159,7 +159,7 @@ export const catalog = {
   redoGroup: mutation('Reapply just the last group undo', group),
   confirm: action('Approve a pending deletion in the requesting window', z.strictObject({ token: key }), changed),
   inspect: action('Inspect the originating window', empty, state),
-  command: action('Request an acknowledged command against current window state', command, state)
+  command: action('Control the originating window using the revision from inspect. Inspect again if acknowledgment is lost', command, state)
 }
 export type Action = keyof typeof catalog
 export function describe() {

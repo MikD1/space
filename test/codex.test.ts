@@ -255,6 +255,12 @@ test('native CLI can start a signed-out thread, list private tools and run comma
     const threadId = thread.thread.id
     const list = await request('mcpServerStatus/list',{threadId,serverName:'space'})
     assert.deepEqual(Object.keys(list.data[0].tools).sort(),['exec_command','prepare_image','run_script','space','write_stdin'])
+    const {space,prepare_image} = list.data[0].tools
+    const {op,requested} = space.inputSchema.properties
+    assert.ok(op.description.includes('^[A-Za-z0-9_-]{1,96}$'))
+    assert.match(op.description,/retry.*same mutation/)
+    assert.match(requested.description,/explicitly requested/)
+    assert.match(prepare_image.description,/returned path.*view_image/)
     const invoke = async (tool:string,args:object) => request('mcpServer/tool/call',
       {threadId,server:'space',tool,arguments:args})
     const args = {action:'actions',argsJson:'{}'}
