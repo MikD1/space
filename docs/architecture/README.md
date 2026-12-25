@@ -10,6 +10,8 @@ The browser sends the text after a second of quiet or about two seconds of typin
 
 ## How Codex works
 
+[What reaches Codex on each attempt](c4/README.md#what-codex-receives-on-each-attempt) · [What Codex loads on demand](c4/README.md#what-codex-loads-on-demand)
+
 Suppose you ask, “Record our decision in the trip plan.”
 
 1. Space captures the conversation, pinned destination, active view and any quote you sent. It resolves the [model and reasoning effort](design.md#model-selection) for this attempt and starts a temporary Codex thread.
@@ -31,6 +33,7 @@ Only the user can approve deletion. **Stop** revokes the attempt's tools and pen
 
 ## Further reading
 
+- For a walkthrough, run `npx -y likec4 build docs/architecture/c4 --output-single-file --use-hash-history -o test-results/architecture` from the repository root. Open `test-results/architecture/index.html`, choose either Codex diagram and select **Start**.
 - [Request context](tools.md#request-context) shows which sources reach Codex and how to trace one attempt.
 - [Data ownership](design.md#data-ownership) and [recovery](design.md#saving-and-recovery) explain what survives interruption, a folder copy or a clone.
 - [View SDK](../../sdk/README.md) covers the browser API shared by all views.

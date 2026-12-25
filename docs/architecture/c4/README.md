@@ -41,6 +41,7 @@ graph TB
     Space.Codex@{ shape: rectangle, label: "Codex App Server" }
     Space.Scripts@{ shape: rectangle, label: "Analysis process" }
     Space.Git@{ shape: disk, label: "Repository" }
+    Space.Installation@{ shape: disk, label: "Space installation" }
     Space.Files@{ shape: disk, label: "Workspace" }
   end
   ModelService@{ shape: rectangle, label: "OpenAI" }
@@ -56,19 +57,21 @@ a named operation`" .-> Space.Web
   Space.Api -. "`lists models and sends the core
 and request in separate steps`" .-> Space.Codex
   Space.Api -. "`runs offline scripts and commands`" .-> Space.Scripts
+  Space.Api -. "`[...]`" .-> Space.Installation
   Space.Api -. "`[...]`" .-> Space.Files
   Space.Api -. "`commits files and
 operation metadata`" .-> Space.Git
   Space.Codex -. "`requests private tools`" .-> Space.Api
+  Space.Scripts -. "`reads the mounted view SDK`" .-> Space.Installation
   Space.Scripts -. "`reads user materials`" .-> Space.Files
   Space.Codex -. "`sends prompts, tool
 results and images`" .-> ModelService
   ModelService -. "`looks up public sources`" .-> PublicWeb
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Files primary
+  class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Installation,Space.Files primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class ModelService,PublicWeb gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -91,6 +94,7 @@ graph TB
     SpaceApi.Store@{ shape: rectangle, label: "Store" }
   end
   SpaceScripts@{ shape: rectangle, label: "Analysis process" }
+  SpaceInstallation@{ shape: disk, label: "Space installation" }
   SpaceFiles@{ shape: disk, label: "Workspace" }
   SpaceGit@{ shape: disk, label: "Repository" }
   SpaceWeb -. "`requests actions and
@@ -121,18 +125,77 @@ and requests commits`" .-> SpaceApi.Store
 and commit metadata`" .-> SpaceApi.Store
   SpaceApi.Jobs -. "`lists models and sends the core
 and request in separate steps`" .-> SpaceCodex
+  SpaceApi.Jobs -. "`reads the core instructions`" .-> SpaceInstallation
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
+  SpaceApi.Documents -. "`loads built-in view
+definitions and examples`" .-> SpaceInstallation
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks files and persists
 notes and recovery records`" .-> SpaceFiles
   SpaceApi.Store -. "`commits files and
 operation metadata`" .-> SpaceGit
   SpaceScripts -. "`reads user materials`" .-> SpaceFiles
+  SpaceScripts -. "`reads the mounted view SDK`" .-> SpaceInstallation
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class SpaceWeb,SpaceCodex,SpaceScripts,SpaceFiles,SpaceGit primary
+  class SpaceWeb,SpaceCodex,SpaceScripts,SpaceInstallation,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### What Codex receives on each attempt
+
+Space sends the installed core separately from the request. The JSON includes the current conversation or one-off message, any personal instructions and a list of skills with names, paths and optional summaries. On Retry, Space reuses the original request, refreshes the guidance and includes recorded outcomes.
+
+```mermaid
+---
+title: "What Codex receives on each attempt"
+---
+graph TB
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceInstallation@{ shape: disk, label: "Space installation" }
+  SpaceApi@{ shape: rectangle, label: "VM service" }
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  SpaceWeb -. "`Sends message and context or retry IDs`" .-> SpaceApi
+  SpaceFiles -. "`Adds optional .space/instructions.md`" .-> SpaceApi
+  SpaceFiles -. "`Lists metadata from .space/skills/`" .-> SpaceApi
+  SpaceFiles -. "`Supplies this chat and retry state`" .-> SpaceApi
+  SpaceInstallation -. "`Provides guidance/instructions.md`" .-> SpaceApi
+  SpaceApi -. "`Sends the full core at thread/start`" .-> SpaceCodex
+  SpaceApi -. "`Sends request JSON at turn/start`" .-> SpaceCodex
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceWeb,SpaceFiles,SpaceInstallation,SpaceApi,SpaceCodex primary
+  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### What Codex loads on demand
+
+These are independent examples. Each tool call returns its own result. Codex can request a schema, read a selected procedure or note, or consult the installed SDK when working on a view.
+
+```mermaid
+---
+title: "What Codex loads on demand"
+---
+graph TB
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  SpaceApiTools@{ shape: rectangle, label: "Private tools" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceScripts@{ shape: rectangle, label: "Analysis process" }
+  SpaceInstallation@{ shape: disk, label: "Space installation" }
+  SpaceCodex -. "`Gets schemas by name with actions`" .-> SpaceApiTools
+  SpaceCodex -. "`Selects a skill or note with read`" .-> SpaceApiTools
+  SpaceApiTools -. "`Reads .space/skills/{name}/SKILL.md`" .-> SpaceFiles
+  SpaceApiTools -. "`Reads the selected note`" .-> SpaceFiles
+  SpaceCodex -. "`Requests the SDK guide with run_script`" .-> SpaceApiTools
+  SpaceApiTools -. "`Runs an offline command`" .-> SpaceScripts
+  SpaceScripts -. "`Reads sdk/README.md at /sdk/README.md`" .-> SpaceInstallation
+  SpaceApiTools -. "`Returns the requested results`" .-> SpaceCodex
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceCodex,SpaceFiles,SpaceScripts,SpaceInstallation primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class SpaceApiTools sky
+  linkStyle 0,1,2,3,4,5,6,7 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Deployment · Personal installation
@@ -151,6 +214,7 @@ graph TB
     LocalVm.Codex@{ shape: rectangle, label: "Codex App Server" }
     LocalVm.Scripts@{ shape: rectangle, label: "Analysis process" }
     LocalVm.Git@{ shape: disk, label: "Repository" }
+    LocalVm.Installation@{ shape: disk, label: "Space installation" }
     LocalVm.Files@{ shape: disk, label: "Workspace" }
   end
   LocalHost.Web -. "`opens built-in and custom views
@@ -160,15 +224,17 @@ a named operation`" .-> LocalHost.Web
   LocalVm.Api -. "`lists models and sends the core
 and request in separate steps`" .-> LocalVm.Codex
   LocalVm.Api -. "`runs offline scripts and commands`" .-> LocalVm.Scripts
+  LocalVm.Api -. "`[...]`" .-> LocalVm.Installation
   LocalVm.Api -. "`[...]`" .-> LocalVm.Files
   LocalVm.Api -. "`commits files and
 operation metadata`" .-> LocalVm.Git
   LocalVm.Codex -. "`requests private tools`" .-> LocalVm.Api
+  LocalVm.Scripts -. "`reads the mounted view SDK`" .-> LocalVm.Installation
   LocalVm.Scripts -. "`reads user materials`" .-> LocalVm.Files
   LocalHost.Web -. "`requests actions and
 receives updates`" .-> LocalVm.Api
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class LocalHost.Web,LocalHost.Frame,LocalVm.Api,LocalVm.Codex,LocalVm.Scripts,LocalVm.Git,LocalVm.Files primary
-  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
+  class LocalHost.Web,LocalHost.Frame,LocalVm.Api,LocalVm.Codex,LocalVm.Scripts,LocalVm.Git,LocalVm.Installation,LocalVm.Files primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

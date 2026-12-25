@@ -42,6 +42,9 @@ model {
     scripts = container 'Analysis process' 'Runs Bash scripts and terminal sessions with private scratch and no network' {
       technology 'bubblewrap, Bash'
     }
+    installation = database 'Space installation' 'Ships the core instructions, view SDK and built-in view sources' {
+      technology 'Markdown, TypeScript, HTML, CSS, JavaScript'
+    }
     files = database 'Workspace' 'User files, settings, unfinished work and local recovery state' {
       technology 'Linux filesystem, Markdown, JSON'
     }
@@ -55,16 +58,19 @@ model {
     actions -> queries 'invalidates affected paths'
     queries -> files 'observes and indexes current files'
     http -> jobs 'connects, sends, answers and stops'
+    jobs -> installation 'reads the core instructions'
     jobs -> codex 'lists models and sends the core and request in separate steps' { technology 'JSON-RPC, stdio' }
     codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
     jobs -> tools 'grants and revokes each attempt'
     tools -> scripts 'runs offline scripts and commands'
+    scripts -> installation 'reads the mounted view SDK'
     scripts -> files 'reads user materials'
     tools -> http 'requests checked actions for the originating window'
     jobs -> store 'reads personal guidance and saves progress and conversations'
     jobs -> history 'restores completed work and reconciles changes'
     http -> actions 'dispatches requests'
     actions -> documents 'reads view definitions and plans edits'
+    documents -> installation 'loads built-in view definitions and examples'
     documents -> store 'verifies source files'
     history -> documents 'resolves links again on reversal'
     actions -> history 'finds operations and requests restore or undo'

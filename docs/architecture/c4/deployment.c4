@@ -8,6 +8,7 @@ deployment {
       instanceOf space.api
       instanceOf space.codex
       instanceOf space.scripts
+      instanceOf space.installation
       instanceOf space.files
       instanceOf space.git
     }

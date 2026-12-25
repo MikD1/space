@@ -9,7 +9,32 @@ views {
   }
   view service of space.api {
     title 'C3 · VM service'
-    include *, space.web, space.files, space.git, space.codex, space.scripts
+    include *, space.web, space.files, space.git, space.codex, space.scripts, space.installation
+  }
+  dynamic view requestContext {
+    title 'What Codex receives on each attempt'
+    description 'Space sends the installed core separately from the request. The JSON includes the current conversation or one-off message, any personal instructions and a list of skills with names, paths and optional summaries. On Retry, Space reuses the original request, refreshes the guidance and includes recorded outcomes.'
+    autoLayout TopBottom
+    space.web -> space.api 'Sends message and context or retry IDs'
+    space.files -> space.api 'Adds optional .space/instructions.md'
+    space.files -> space.api 'Lists metadata from .space/skills/'
+    space.files -> space.api 'Supplies this chat and retry state'
+    space.installation -> space.api 'Provides guidance/instructions.md'
+    space.api -> space.codex 'Sends the full core at thread/start'
+    space.api -> space.codex 'Sends request JSON at turn/start'
+  }
+  dynamic view onDemand {
+    title 'What Codex loads on demand'
+    description 'These are independent examples. Each tool call returns its own result. Codex can request a schema, read a selected procedure or note, or consult the installed SDK when working on a view.'
+    autoLayout TopBottom
+    space.codex -> space.api.tools 'Gets schemas by name with actions'
+    space.codex -> space.api.tools 'Selects a skill or note with read'
+    space.api.tools -> space.files 'Reads .space/skills/{name}/SKILL.md'
+    space.api.tools -> space.files 'Reads the selected note'
+    space.codex -> space.api.tools 'Requests the SDK guide with run_script'
+    space.api.tools -> space.scripts 'Runs an offline command'
+    space.scripts -> space.installation 'Reads sdk/README.md at /sdk/README.md'
+    space.api.tools -> space.codex 'Returns the requested results'
   }
   deployment view personal {
     title 'Deployment · Personal installation'
