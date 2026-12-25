@@ -184,25 +184,26 @@ test('Views uses the installed name and exposes the source on an incompatible de
   await page.getByText(/Blackbird/).first().waitFor()
 })
 
-test('plain HTML runs only as a view and manual creation saves it in Files and Views',async t => {
+test('plain HTML runs only as a view and the catalog has no New view button',async t => {
   const {page,file,button,service} = await windowTest(t,{'Plain.md':'# Plain\n<script>throw Error("never")</script>'})
   await file('Plain').click()
   assert.equal(await page.locator('iframe').count(),0)
-  await button('Search Space').click()
-  await button('Views').click()
-  await button('New view').click()
-  const dialog = page.getByRole('dialog',{name:'New view'})
-  await dialog.getByLabel('Name').fill('Drawing')
-  await dialog.getByLabel('Implementation ID').fill('plain')
-  await dialog.getByLabel('HTML').fill('<h1>My drawing</h1>')
-  await dialog.getByRole('button',{name:'New view'}).click()
-  await file('Drawing').waitFor()
+  await service.execute('test','saveCustom',{
+    path:'Drawing.view.md',implementation:'plain',settings:{},
+    source:{api:1,html:'<h1>My drawing</h1>',css:'',js:''}
+  },'drawing')
+  await file('Drawing').click()
   await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
   await page.reload()
   await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
   await file('Plain').click()
   await page.locator('iframe').waitFor({state:'detached'})
-  await choose(page,'Drawing')
+  await button('Search Space').click()
+  await button('Views').click()
+  const drawing = page.getByRole('option',{name:'Drawing',exact:true})
+  await drawing.waitFor()
+  assert.equal(await button('New view').count(),0)
+  await drawing.click()
   await frame(page).getByRole('heading',{name:'My drawing'}).waitFor()
   assert.deepEqual(service.workspace.history.rows().map(r => r.action),['saveCustom'])
 })

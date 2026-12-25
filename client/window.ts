@@ -65,7 +65,6 @@ export class SpaceWindow {
   chat = false
   chatWidth = 0
   space = false
-  choosingView?: {newTab:boolean}
   overlay?: Overlay
   folder?: string
   expanded = new Set<string>()
@@ -209,7 +208,7 @@ export class SpaceWindow {
   }
 
   private async command(command: Command, guard:()=>void) {
-    if (this.dialog || this.confirmation || this.creating || this.choosingView || this.busy) throw new Error('Window busy')
+    if (this.dialog || this.confirmation || this.creating || this.busy) throw new Error('Window busy')
     const {action, args} = command
     switch (action) {
       case 'folder': {

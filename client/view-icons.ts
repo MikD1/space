@@ -15,7 +15,6 @@ const icons: Record<string, LucideIcon> = {
   star: Star
 }
 
-export const viewIcons = Object.keys(icons)
 export function viewIcon(name?:string) {
   return name && Object.hasOwn(icons,name) ? icons[name] : PanelsTopLeft
 }

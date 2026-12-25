@@ -13,7 +13,9 @@ When a subscription refreshes a list, restore keyboard focus only if the same co
 
 ## Write a view
 
-In **Views**, choose **New view**. Enter a name, folder, ID, icon, JSON settings and code. Use 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks`, `graph` and `history`. Creation writes the first variant and four files under `.space/views/<id>/` together.
+Ask Codex to create a custom view. Its [authoring skill](skills/space-view-author/SKILL.md) uses `saveCustom` with a `.view.md` path, a fresh `implementation` ID, `settings`, `source` and an optional `icon`. The filename supplies the view name. For the ID, use 1–80 letters, digits, underscores or hyphens starting with a letter or digit. Space reserves `tasks`, `graph` and `history`.
+
+Space saves the first variant together with four files under `.space/views/<id>/`.
 
 - `view.md` holds the catalog name, API version, icon and defaults. The directory name gives the stable ID.
 - `index.html` contains the body fragment.
@@ -110,7 +112,7 @@ Publish exact arguments before enabling an action. A user interaction can invoke
 
 ### Plain JavaScript
 
-This example uses only the bridge. In **New view**, supply `{"source":"Books/Reading List.md"}` as settings, `<main></main>` as HTML and this code as JS. It opens the selected source without using any UI components.
+This example opens a reading list using only the bridge. Set `settings` to `{"source":"Books/Reading List.md"}`. In `source`, use `api: 1`, `<main></main>` for `html`, an empty string for `css` and the following script for `js`.
 
 ```js
 const main = document.querySelector('main')

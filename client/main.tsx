@@ -12,7 +12,7 @@ import { Files, Icon, start, closePanel } from './files.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
 import { CustomPane } from './custom.tsx'
-import { ViewSaveAction, NewView } from './view-form.tsx'
+import { ViewSaveAction } from './view-form.tsx'
 import { viewIcon } from './view-icons.ts'
 import { Editor } from './editor.tsx'
 import { attention } from './agent.ts'
@@ -258,7 +258,6 @@ function Workspace() {
     </Modal>}
     {app.dialog === 'conflict' && draft && <Conflict/>}
     {app.confirmation && <Confirm/>}
-    {app.choosingView && <NewView app={app}/>}
     {app.overlay && <SearchSpace app={app}/>}
   </div>
 }
@@ -281,7 +280,7 @@ window.addEventListener('beforeunload', e => {
   if (app.dirty) { e.preventDefault(); e.returnValue = true }
 })
 window.addEventListener('keydown', e => {
-  if (app.dialog || app.confirmation || app.choosingView || document.querySelector('dialog[open]')) return
+  if (app.dialog || app.confirmation || document.querySelector('dialog[open]')) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     if (!app.overlay) app.showSearch()

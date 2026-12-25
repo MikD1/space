@@ -1,36 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Bookmark, X } from 'lucide-react'
-import { viewIcons } from './view-icons.ts'
-import { implementation, settings } from '../shared/views.ts'
 import { join, parent, regular, viewPath, type Page, type SpaceWindow } from './window.ts'
 import './view-form.css'
 
 type Props = {app:SpaceWindow, page:Page}
 
-async function create(app:SpaceWindow,path:string,fields:FormData) {
-  const field = (key:string) => String(fields.get(key) ?? '')
-  const id = field('implementation').trim()
-  if (/^history$/i.test(id)) throw Error('That implementation ID is reserved by Space.')
-  if (!implementation.safeParse(id).success)
-    throw Error('Use an ID of up to 80 letters, numbers, underscores or hyphens, starting with a letter or number.')
-  const views = await app.link.call<{implementation:string}[]>('views')
-  if (views.some(view => view.implementation.toLowerCase() === id.toLowerCase()))
-    throw Error('That implementation ID is already in use.')
-  let initial
-  try { initial = settings.parse(JSON.parse(field('settings'))) }
-  catch { throw Error('Enter settings as a JSON object.') }
-  const source = {api:1,html:field('html'),css:field('css'),js:field('js')}
-  await app.save()
-  await app.mutate('saveCustom',{path,implementation:id,settings:initial,source,icon:field('icon')})
-  await app.open(path, app.choosingView?.newTab)
-}
-
-function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void}) {
+function ViewForm({app,page,close}: Props & {close:()=>void}) {
   const ref = useRef<HTMLDialogElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const [error,setError] = useState('')
-  const label = page ? 'Save view' : 'New view'
-  const suggested = page?.custom && !viewPath(page.path) ? page.custom.name : ''
+  const label = 'Save view'
+  const suggested = page.custom && !viewPath(page.path) ? page.custom.name : ''
   useLayoutEffect(() => {
     ref.current!.showModal()
     nameField.current!.focus()
@@ -44,8 +24,7 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
       const path = join(String(fields.get('folder')), name + '.view.md')
       app.run(async () => {
         try {
-          if (!page) await create(app,path,fields)
-          else await app.saveVariant(page,path)
+          await app.saveVariant(page,path)
           close()
         } catch (e) { setError(String(e)) }
       })
@@ -54,21 +33,12 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
         <h2>{label}</h2>
         <button type="button" className="square" title="Close" aria-label="Close" onClick={close}><X/></button>
       </header>
-      <p id="save-hint">{page ? 'Create a file with the current view settings.' :
-        'Space adds your view to Views and saves a file in the selected folder.'}</p>
+      <p id="save-hint">Create a file with the current view settings.</p>
       <label>Name<input ref={nameField} name="name" required autoComplete="off" placeholder="View name" defaultValue={suggested}/></label>
-      <label>Folder<select name="folder" defaultValue={page ? parent(page.path) : ''}>
+      <label>Folder<select name="folder" defaultValue={parent(page.path)}>
         <option value="">Workspace root</option>
         {app.data.tree.filter(f => f.dir && regular(f)).map(f => <option key={f.path}>{f.path}</option>)}
       </select></label>
-      {!page && <>
-        <label>Implementation ID<input name="implementation" required placeholder="reading-list"/></label>
-        <label>Icon<select name="icon">{viewIcons.map(icon =>
-          <option value={icon} key={icon}>{icon.replaceAll('-', ' ')}</option>)}</select></label>
-        <label>Settings (JSON)<textarea name="settings" defaultValue="{}" spellCheck={false}/></label>
-        {['HTML','CSS','JS'].map(name =>
-          <label key={name}>{name}<textarea name={name.toLowerCase()} spellCheck={false}/></label>)}
-      </>}
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" onClick={close}>Cancel</button>
@@ -76,13 +46,6 @@ function ViewForm({app,page,close}: {app:SpaceWindow, page?:Page, close:()=>void
       </footer>
     </form>
   </dialog>
-}
-
-export function NewView({app}: {app:SpaceWindow}) {
-  return <ViewForm app={app} close={() => {
-    app.choosingView = undefined
-    app.changed()
-  }}/>
 }
 
 export function ViewSaveAction({app,page}: Props) {

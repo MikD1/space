@@ -17,7 +17,7 @@
 .save-view header button { margin-right: -6px; color: var(--subtle) }
 .save-view p { color: var(--subtle); margin: 6px 0 13px; line-height: 1.5 }
 .save-view label { display: block; font-size: 13px; color: #464e5f; font-weight: 550; margin-top: 16px }
-.save-view :is(input, select, textarea) {
+.save-view :is(input, select) {
   display: block;
   width: 100%;
   margin-top: 5px;
@@ -30,15 +30,13 @@
   border: 1px solid #cdd4df;
   border-radius: 7px;
 }
-.save-view :is(input, select, textarea):focus { outline: 2px solid #d7dfff; outline-offset: 0; border-color: var(--blue) }
+.save-view :is(input, select):focus { outline: 2px solid #d7dfff; outline-offset: 0; border-color: var(--blue) }
 .save-view [role=alert] { color: #ab3027; margin: 9px 0 0; font-size: 13px; overflow-wrap: anywhere }
 .save-view footer { margin-top: 24px }
 .save-view footer button { height: 35px; padding-inline: 15px; font-size: 13px; font-weight: 540 }
 .save-view footer [type=submit]:enabled { background: var(--blue); color: white }
 .save-view footer [type=submit]:enabled:hover { background: #314bb9 }
 
-.save-view textarea { height: 56px; padding: 6px 10px; font: 13px/1.5 monospace; resize: vertical }
-.save-view:has(textarea) { width: min(94vw,540px) }
 @container (max-width: 720px) {
   .nav .view-save { padding-inline: 6px }
   .nav .view-save span { display: none }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History,
-  MessageSquareText, PanelLeft, Plus, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
+  MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import { viewTarget, type SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
@@ -238,10 +238,6 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     </div>
     <footer>
       <span>{choices.length} {choices.length === 1 ? 'result':'results'}</span>
-      {browsingViews && <button className="action" disabled={!app.link.connected} onClick={e => {
-        app.choosingView = {newTab:e.ctrlKey || e.metaKey}
-        close()
-      }}><Plus/>New view</button>}
       {cursor > 0 && <button onClick={() => { page(Math.max(0,cursor-40)); select(0) }}>Previous</button>}
       {result?.next !== undefined && <button onClick={() => { page(result.next!); select(0) }}>Next</button>}
       {!!choices.length && <div className="tools"><kbd><ArrowUp/></kbd><kbd><ArrowDown/></kbd> Navigate

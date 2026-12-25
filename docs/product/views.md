@@ -23,7 +23,9 @@ The graph follows [internal note links](notes.md#internal-note-links). Edits, mo
 
 ## Create a view
 
-Ask [Codex](codex.md) to create a view, for example “Create a packing list grouped by person in Travel.” To adapt Tasks or Knowledge Graph, ask Codex to read the original and create a custom view with your changes. Space adds the new view to **Views** and creates its first file in **Travel** together. You can also choose **New view** in **Views** to [write your own](../../sdk/README.md#write-a-view).
+In **Chat** or a [one-off request](codex.md#one-off-requests), tell [Codex](codex.md) what you want to see. For example, “Create a packing list grouped by person in Travel.” Space adds the packing list to **Views** and saves its first settings file in **Travel**.
+
+To adapt Tasks or Knowledge Graph, ask Codex to use the original as a starting point for a custom view. The built-in view stays available with its original behavior.
 
 ## Saving a view
 

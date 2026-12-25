@@ -427,7 +427,7 @@ Allow patches to user materials, workspace instructions, skills and custom view 
 
 ## Interactive custom views
 
-The user or Codex can write arbitrary HTML, CSS and JavaScript for the contents of a tab. A view can implement its own layout, drawing, gestures and interaction logic. A timeline with draggable items, for example, needs no timeline component in Space. The [window controls](../product/workspace.md#tabs-and-navigation), tab management, confirmations and change notifications remain part of Space.
+Custom views use HTML, CSS and JavaScript for the contents of a tab. A view can implement its own layout, drawing, gestures and interaction logic. A timeline with draggable items, for example, needs no timeline component in Space. The [window controls](../product/workspace.md#tabs-and-navigation), tab management, confirmations and change notifications remain part of Space.
 
 ### View files
 
@@ -513,7 +513,7 @@ Use the installed Tasks and Knowledge Graph sources as examples. Saving a varian
 
 ### Saving and checking a view
 
-Codex uses `saveCustom` and the user chooses **New view**. Both write a new workspace implementation, its defaults and the first variant in one reversible change. [Save view](../product/views.md#saving-a-view) uses `saveView` to create only a settings file. It opens the file in the same tab, so **Back** restores the previous view and its temporary state.
+Codex uses `saveCustom` to write a new workspace implementation, its defaults and the first variant in one reversible change. Users find and open existing views in **Views**. [Save view](../product/views.md#saving-a-view) uses `saveView` to create only a settings file. It opens the file in the same tab, so **Back** restores the previous view and its temporary state.
 
 Deleting a file leaves the open tab usable and its view available in **Views**. Restore that tab by implementation ID on reload. Undoing the creation of a view is a separate operation. Keep its shared files if any other variant depends on them.
 
