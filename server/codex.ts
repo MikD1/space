@@ -59,7 +59,7 @@ export class Codex implements Driver {
     const tools = await privateTools(root,this.options)
     try {
       if (turn?.signal.aborted) throw new Failure(stopped)
-      const child = appServer(root,tools.path,this.options)
+      const {child,githubEnabled} = appServer(root,tools.path,this.options,!!turn)
       const lines = createInterface({input:child.stdout})
       const kill = () => child.kill('SIGKILL')
       let timer:NodeJS.Timeout|undefined
@@ -74,8 +74,8 @@ export class Codex implements Driver {
       function send(message:object) {
         if (child.stdin.writable) child.stdin.write(JSON.stringify(message)+'\n')
       }
-      function request(method:string,params:object) {
-        phase = method
+      function request(method:string,params:object,next=method) {
+        phase = next
         clearTimeout(timer)
         timer = setTimeout(() => { timedOut = true; kill() },method === 'turn/interrupt' ? 1000 : 30_000)
         send({method,id:++id,params})
@@ -84,6 +84,11 @@ export class Codex implements Driver {
         tools.revoke()
         if (turnId) request('turn/interrupt',{threadId,turnId})
         else kill()
+      }
+      function startTurn() {
+        if (!turn || !threadId) throw new Disconnected(incompatible)
+        tools.activate(turn,threadId)
+        request('turn/start',{threadId,effort:choice?.effort,input:[{type:'text',text:turn.prompt}]})
       }
       child.on('error',() => lines.close())
       child.stdin.on('error',kill)
@@ -107,7 +112,7 @@ export class Codex implements Driver {
           }
           if (message.id === id) {
             clearTimeout(timer)
-            if (error) throw failure(error)
+            if (error && phase !== 'github') throw failure(error)
             switch (phase) {
               case 'initialize':
                 if (!result?.userAgent?.includes('/0.177.1 ')) throw new Disconnected(incompatible)
@@ -147,16 +152,23 @@ export class Codex implements Driver {
                     result.sandbox.networkAccess !== false || result.modelProvider !== 'openai' ||
                     result.approvalPolicy !== 'never') throw new Disconnected(incompatible)
                 if (result.model !== choice?.model) throw new Failure(unavailableChoice)
-                request('mcpServerStatus/list',{serverName:'space',threadId})
+                request('mcpServerStatus/list',{serverName:'space',threadId,detail:'toolsAndAuthOnly'})
                 break
               case 'mcpServerStatus/list': {
                 const catalog = result?.data?.[0]
                 if (!turn || !threadId || catalog?.name !== 'space' || !privateNames.every(name => catalog.tools?.[name]))
                   throw new Disconnected(incompatible)
-                tools.activate(turn,threadId)
-                request('turn/start',{threadId,effort:choice?.effort,input:[{type:'text',text:turn.prompt}]})
+                // Named requests wait on this thread's connection. Starting
+                // the turn earlier can omit GitHub from the first model call.
+                if (githubEnabled)
+                  request('mcpServerStatus/list',{serverName:'github',threadId,detail:'toolsAndAuthOnly'},'github')
+                else startTurn()
                 break
               }
+              case 'github':
+                // A failed optional connection must not block local work.
+                startTurn()
+                break
               case 'turn/start':
                 turnId = result?.turn?.id
                 if (!turnId) throw new Disconnected(incompatible)
@@ -189,7 +201,8 @@ export class Codex implements Driver {
                 case 'imageView': turn.progress('Viewing an image'); break
                 case 'collabAgentToolCall': case 'subAgentActivity': turn.progress('Working with subagents'); break
                 case 'mcpToolCall':
-                  turn.progress(params.item.tool === 'run_script' ? 'Reading files' :
+                  turn.progress(params.item.server === 'github' ? 'Reading GitHub' :
+                    params.item.tool === 'run_script' ? 'Reading files' :
                     params.item.tool === 'space' && params.item.arguments?.action === 'downloadAttachment' ? 'Downloading attachment' :
                     ['exec_command','write_stdin'].includes(params.item.tool) ? 'Running a command' : 'Working in Space')
                   break

@@ -14,17 +14,20 @@ graph TB
   User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
   Space@{ shape: rectangle, label: "Space" }
   ModelService@{ shape: rectangle, label: "OpenAI" }
+  Github@{ shape: rectangle, label: "GitHub MCP server" }
   PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`[...]`" .-> Space
   ModelService -. "`looks up public sources`" .-> PublicWeb
   Space -. "`sends prompts, tool
 results and images`" .-> ModelService
   Space -. "`downloads requested attachments`" .-> PublicWeb
+  Space -. "`reads repository files
+and commits on demand`" .-> Github
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class ModelService,PublicWeb gray
-  linkStyle 0,1,2,3 stroke:#8D8D8D,stroke-dasharray:8 4
+  class ModelService,Github,PublicWeb gray
+  linkStyle 0,1,2,3,4 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C2 · Containers
@@ -46,6 +49,7 @@ graph TB
     Space.Files@{ shape: disk, label: "Workspace" }
   end
   ModelService@{ shape: rectangle, label: "OpenAI" }
+  Github@{ shape: rectangle, label: "GitHub MCP server" }
   PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
@@ -68,12 +72,14 @@ operation metadata`" .-> Space.Git
   Space.Api -. "`downloads requested attachments`" .-> PublicWeb
   Space.Codex -. "`sends prompts, tool
 results and images`" .-> ModelService
+  Space.Codex -. "`reads repository files
+and commits on demand`" .-> Github
   ModelService -. "`looks up public sources`" .-> PublicWeb
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Installation,Space.Files primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class ModelService,PublicWeb gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
+  class ModelService,Github,PublicWeb gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -232,6 +238,38 @@ graph TB
   class SpaceCodex,SpaceWeb,SpaceApi,SpaceFiles,SpaceGit primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class PublicWeb gray
+  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How GitHub history reaches a project note
+
+For each attempt the VM service checks the GitHub entry in the user’s Codex configuration and the token variable it names. The isolated CLI gets the read-only connection. The model receives tool results. The token stays out of the prompt, scripts and workspace.
+
+```mermaid
+---
+title: "How GitHub history reaches a project note"
+---
+graph TB
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceApi@{ shape: rectangle, label: "VM service" }
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  Github@{ shape: rectangle, label: "GitHub MCP server" }
+  ModelService@{ shape: rectangle, label: "OpenAI" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceGit@{ shape: disk, label: "Repository" }
+  SpaceWeb -. "`Requests a project timeline in a note`" .-> SpaceApi
+  SpaceApi -. "`Enables read-only GitHub tools`" .-> SpaceCodex
+  SpaceCodex -. "`Reads files and commit history`" .-> Github
+  SpaceCodex -. "`Sends the evidence for the timeline`" .-> ModelService
+  ModelService -. "`Requests a note edit with commit links`" .-> SpaceCodex
+  SpaceCodex -. "`Calls the private note edit tool`" .-> SpaceApi
+  SpaceApi -. "`Saves the Markdown note`" .-> SpaceFiles
+  SpaceApi -. "`Records the note edit for undo`" .-> SpaceGit
+  SpaceApi -. "`Shows the change for review`" .-> SpaceWeb
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceWeb,SpaceApi,SpaceCodex,SpaceFiles,SpaceGit primary
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class Github,ModelService gray
   linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

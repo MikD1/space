@@ -12,7 +12,7 @@ Space gives five private tools to the Codex sessions it starts from Chat or **Se
 
 Only `space` can apply an agent edit. Codex deletions take effect without confirmation, including through `patch`, `invokeView`, undo or redo. You can [review and undo them](../product/workspace.md#deletion-and-recovery) in **Change history**. Codex cannot confirm a manual deletion, save tab snapshots or start assignments.
 
-[Codex capabilities](#codex-capabilities) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
+[Codex capabilities](#codex-capabilities) · [GitHub](#github-repository-reads) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
 
 ## Request context
 
@@ -41,6 +41,19 @@ Run `node --test test/guidance.test.ts` for an [offline example](../../test/guid
 - **Image viewing** starts with `prepare_image` and the file's `path` and `base` revision. Pass the returned path to `view_image`. The CLI sees only selected copies under `/space/images`. Space accepts PNG, JPEG, GIF and WebP up to 20 MiB each and 64 MiB total per attempt.
 - **Image generation** depends on the model and account. Space takes inline bytes from a completed generation in the main turn and uses `upload` to create a `Generated-<hash>` image at the workspace root. The reply embeds that file. Space ignores private CLI paths. An unsupported or missing result produces a warning.
 - **Subagents** run one level deep with up to three helpers. The main thread supplies the task without the full conversation. Space checks the CLI's MCP thread identity. Delegated and unidentified calls can read workspace data, prepare images and use offline commands. They cannot change workspace data, run batches, ask the user or control the window. All threads in an attempt share its scratch area and terminal sessions. Stop revokes them together.
+
+## GitHub repository reads
+
+With the [optional VM setup](../operations/README.md#github-through-codex), Codex calls the hosted GitHub MCP server directly. The `mcp__github` namespace is separate from the five private tools. The [launcher](../../server/codex-sandbox.ts) allows only the following [repository reads](../../server/github.ts), subject to both the configured tool lists and the server's actual catalog.
+
+| Purpose | Tools |
+| --- | --- |
+| Identify the account and find repositories | `get_me`, `search_repositories` |
+| Inspect files and code | `get_file_contents`, `search_code`, `get_file_blame` |
+| Investigate history | `list_branches`, `list_commits`, `get_commit`, `search_commits` |
+| Check tags and releases | `list_tags`, `get_tag`, `list_releases`, `get_latest_release`, `get_release_by_tag` |
+
+For a [project note](c4/README.md#how-github-history-reaches-a-project-note), the core asks Codex to check the branch, follow commit pages, link evidence and flag gaps. The agent chooses what to read. A main-thread lookup shows **Reading GitHub**. A note edit still goes through `space` with its revision and operation ID. The [offline example](../../test/github-native.test.ts) exercises this path with simulated GitHub and model responses.
 
 ## Space actions
 

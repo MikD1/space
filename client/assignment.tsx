@@ -13,6 +13,7 @@ export function Explanation() {
   return <p className="disclosure">Codex and its subagents can read your workspace.
     The model receives your request, conversation context, workspace instructions, skill summaries,
     tool results and images it views. Searches can send queries to the public web.
+    If configured, Codex can read GitHub repositories from any workspace. GitHub receives the requests.
     Attachment hosts can see download requests and the IP address of the Space server.
     Codex can edit and delete files without confirmation. You can review and undo changes in Change history.</p>
 }

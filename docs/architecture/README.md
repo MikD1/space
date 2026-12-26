@@ -21,6 +21,8 @@ Suppose you ask, “Record our decision in the trip plan.”
 
 Codex can delete files and folders without an open window or a separate confirmation. Space records each deletion for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
 
+For a [project timeline from GitHub](c4/README.md#how-github-history-reaches-a-project-note), the service checks the VM account’s Codex configuration and the token variable it names. The CLI can read files and commits directly from GitHub’s read-only MCP server. The model receives the results. The note uses the same edit and undo path as the trip plan.
+
 ## Where the work happens
 
 | Part | Responsibility |
@@ -33,7 +35,7 @@ Codex can delete files and folders without an open window or a separate confirma
 
 ## Further reading
 
-- For a walkthrough, run `npx -y likec4 build docs/architecture/c4 --output-single-file --use-hash-history -o test-results/architecture` from the repository root. Open `test-results/architecture/index.html`, choose either Codex diagram and select **Start**.
+- For a walkthrough, run `npx -y likec4 build docs/architecture/c4 --output-single-file --use-hash-history -o test-results/architecture` from the repository root. Open `test-results/architecture/index.html`, choose a dynamic view and select **Start**.
 - [Request context](tools.md#request-context) shows which sources reach Codex and how to trace one attempt.
 - [Data ownership](design.md#data-ownership) and [recovery](design.md#saving-and-recovery) explain what survives interruption, a folder copy or a clone.
 - [View SDK](../../sdk/README.md) covers the browser API shared by all views.

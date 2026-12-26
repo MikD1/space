@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 
-const {mode,catalog,expected,core} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
+const {mode,catalog,expected,core,github} = JSON.parse(readFileSync('/home/codex/auth.json','utf8'))
 assert.equal(process.argv[2],'app-server')
 assert.ok(process.argv.includes('--stdio'))
 for (const key of ['shell_tool','unified_exec','plugins','apps','hooks','browser_use','computer_use']) {
@@ -19,6 +19,12 @@ for (const key of ['code_mode','code_mode_only']) {
 }
 for (const option of ['web_search="live"','agents.max_depth=1','agents.max_threads=3']) assert.ok(process.argv.includes(option))
 assert.equal(process.env.OPENAI_API_KEY,undefined)
+const githubConfig = process.argv.find(arg => arg.startsWith('mcp_servers.github='))
+assert.equal(!!githubConfig,!!github)
+assert.equal(process.env.SPACE_GITHUB_TOKEN,github ? 'github_pat_test' : undefined)
+assert.equal(process.env.MY_GITHUB_TOKEN,undefined)
+assert.equal(process.argv.some(arg => /github_pat_test|MY_GITHUB_TOKEN|mcp_servers.unrelated/.test(arg)),false)
+if (github) assert.ok(githubConfig.includes('enabled_tools=["list_commits"]'))
 for (const path of ['/home/codex/config.toml','/bin/bash','/workspace','/scratch','/etc/passwd']) {
   assert.ok(!existsSync(path))
 }
@@ -88,8 +94,9 @@ async function run(steps) {
   finish('completed')
 }
 
-let initialized = false, listed = false
+let initialized = false, listed = false, discovered = false
 for await (const line of createInterface({input:process.stdin})) {
+  assert.ok(!line.includes('github_pat_test'))
   const {method,id,params} = JSON.parse(line)
   const reply = result => send({id,result})
   switch (method) {
@@ -127,6 +134,7 @@ for await (const line of createInterface({input:process.stdin})) {
       assert.match(params.developerInstructions,/`enumerate`.*`processed`.*revision/)
       assert.match(params.developerInstructions,/live web search.*HTTPS Markdown link/)
       assert.match(params.developerInstructions,/network restriction applies to commands/)
+      assert.match(params.developerInstructions,/mcp__github.*commit pages.*coverage and gaps/)
       assert.match(params.developerInstructions,/requested web attachments.*downloadAttachment.*direct public HTTPS URL/)
       assert.match(params.developerInstructions,/fork_turns:"none"/)
       reply({thread:{id:threadId,ephemeral:true},model:catalog==='mismatch' ? quick.model : params.model,
@@ -135,9 +143,19 @@ for await (const line of createInterface({input:process.stdin})) {
       break
     case 'mcpServerStatus/list':
       assert.equal(params.threadId,threadId)
-      reply({data:[{name:'space',tools:await startTools()}]})
+      assert.equal(params.detail,'toolsAndAuthOnly')
+      if (params.serverName==='github') {
+        assert.ok(github && mcp)
+        discovered = true
+        if (github==='unavailable') send({id,error:{message:'unauthorized '+sensitive}})
+        else reply({data:[{name:'github',tools:{list_commits:{}}}]})
+      } else {
+        assert.equal(params.serverName,'space')
+        reply({data:[{name:'space',tools:await startTools()}]})
+      }
       break
     case 'turn/start':
+      assert.equal(discovered,!!github)
       assert.equal(params.threadId,threadId)
       assert.equal(params.effort,expected?.effort ?? main.defaultReasoningEffort)
       reply({turn:{id:turnId,status:'inProgress'}})

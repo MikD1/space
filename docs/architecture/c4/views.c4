@@ -5,7 +5,7 @@ views {
   }
   view containers of space {
     title 'C2 · Containers'
-    include *, publicWeb
+    include *, publicWeb, github
   }
   view service of space.api {
     title 'C3 · VM service'
@@ -49,6 +49,20 @@ views {
     space.api -> space.files 'Saves the note'
     space.api -> space.git 'Records the note edit for undo'
     space.web -> space.api 'Reads the note and local poster'
+  }
+  dynamic view githubHistory {
+    title 'How GitHub history reaches a project note'
+    description 'For each attempt the VM service checks the GitHub entry in the user’s Codex configuration and the token variable it names. The isolated CLI gets the read-only connection. The model receives tool results. The token stays out of the prompt, scripts and workspace.'
+    autoLayout TopBottom
+    space.web -> space.api 'Requests a project timeline in a note'
+    space.api -> space.codex 'Enables read-only GitHub tools'
+    space.codex -> github 'Reads files and commit history'
+    space.codex -> modelService 'Sends the evidence for the timeline'
+    modelService -> space.codex 'Requests a note edit with commit links'
+    space.codex -> space.api 'Calls the private note edit tool'
+    space.api -> space.files 'Saves the Markdown note'
+    space.api -> space.git 'Records the note edit for undo'
+    space.api -> space.web 'Shows the change for review'
   }
   deployment view personal {
     title 'Deployment · Personal installation'

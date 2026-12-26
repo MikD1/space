@@ -43,7 +43,7 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   mkdirSync(signedIn)
   writeFileSync(join(signedIn,'auth.json'),'fixture')
   assert.throws(() => appServer(root,tools.path,{offline:{home:signedIn,provider}}),/isolation/)
-  const child = appServer(root,tools.path,options)
+  const {child} = appServer(root,tools.path,options)
   t.after(() => {child.kill('SIGKILL')})
 
   const replies = createInterface({input:child.stdout})[Symbol.asyncIterator]()

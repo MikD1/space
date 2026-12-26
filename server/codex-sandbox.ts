@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, realpathSync, readdirSync } from 'node:fs'
-import type { Readable } from 'node:stream'
+import type { Readable, Writable } from 'node:stream'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { githubConnection, githubUrl } from './github.ts'
 
 export class Disconnected extends Error { override name = 'Disconnected' }
 export const isolation = 'Codex isolation failed. Install bubblewrap and enable Linux user namespaces.'
@@ -11,7 +12,7 @@ export const login = 'Sign in with ChatGPT using codex login --device-auth in th
 const cli = 'Install the native Codex CLI 0.177.1 on PATH in the VM and reconnect.'
 export type Options = {
   // Protocol tests run entirely offline with a disposable login directory.
-  offline?: {home:string, executable?:string, bwrap?:string, provider?:string}
+  offline?: {home:string, executable?:string, bwrap?:string, provider?:string, githubEnv?:NodeJS.ProcessEnv}
 }
 
 const sdk = fileURLToPath(new URL('../sdk', import.meta.url))
@@ -46,9 +47,17 @@ const enabled = ['view_image','image_generation','multi_agent','multi_agent_v2']
 export const privateNames = ['space','run_script','exec_command','write_stdin','prepare_image']
 const inside = (parent:string, path:string) => path === parent || path.startsWith(parent + '/')
 
+// Construct the CLI configuration from trusted constants and the selected
+// read tools. Never forward a user-supplied command, header or endpoint.
+function githubServer(tools:string[]) {
+  return 'mcp_servers.github={url="'+githubUrl+'",bearer_token_env_var="SPACE_GITHUB_TOKEN",'+
+    'required=false,startup_timeout_sec=5,omit_tools_from=["deferred","code_mode"],enabled_tools='+JSON.stringify(tools)+
+    ',tools={'+tools.map(name=>name+'={approval_mode="approve"}').join(',')+'}}'
+}
+
 // The networked runtime has no workspace, shell, user config, browser
-// profile or inherited environment. Only the trusted CLI sees auth.json.
-export function appServer(root:string, socket:string, options:Options) {
+// profile or inherited environment. Only attempts need GitHub credentials.
+export function appServer(root:string, socket:string, options:Options, includeGitHub=false) {
   const {offline} = options
   const binary = offline?.executable ?? discover()
   const home = resolve(offline?.home ?? process.env.CODEX_HOME ?? join(homedir(),'.codex'))
@@ -70,8 +79,10 @@ export function appServer(root:string, socket:string, options:Options) {
     }
     const file = lstatSync(auth,{throwIfNoEntry:false})
     if (file && (offline?.provider || !file.isFile() || file.nlink !== 1 || inside(folder,realpathSync(auth)))) throw Error()
+    const github = includeGitHub && githubConnection(home,folder,offline ? offline.githubEnv ?? {} : process.env)
     const args = [
       ...baseline, ...(offline ? [] : ['--share-net']),
+      ...(github ? ['--args','3'] : []),
       '--ro-bind','/etc/ssl/certs/ca-certificates.crt','/etc/ssl/certs/ca-certificates.crt',
       '--ro-bind','/etc/resolv.conf','/etc/resolv.conf',
       '--ro-bind',binary,'/runtime/codex','--ro-bind',bridge,'/runtime/mcp.mjs',
@@ -92,12 +103,21 @@ export function appServer(root:string, socket:string, options:Options) {
       '-c','agents.max_threads=3','-c','agents.max_depth=1',
       '-c','forced_login_method="chatgpt"','-c','cli_auth_credentials_store="file"',
       '-c','web_search="live"','-c','projects."/space".trust_level="trusted"',
+      ...(github ? ['-c',githubServer(github.tools)] : []),
       // Keep these direct so each call reaches the attempt checks.
       '-c','mcp_servers.space={command="/runtime/node",args=["/runtime/mcp.mjs"],tool_timeout_sec=3600,'+
         'required=true,omit_tools_from=["deferred","code_mode"],enabled_tools='+JSON.stringify(privateNames)+
         ',tools={'+privateNames.map(name=>name+'={approval_mode="approve"}').join(',')+'}}'
     ]
-    return spawn(offline?.bwrap ?? '/usr/bin/bwrap',args,{env:{},stdio:['pipe','pipe','ignore']})
+    const bwrap = offline?.bwrap ?? '/usr/bin/bwrap'
+    if (!github) return {child:spawn(bwrap,args,{env:{},stdio:['pipe','pipe','ignore']}),githubEnabled:false}
+    // Bubblewrap reads NUL-separated options from this pipe. Neither its
+    // command line nor Codex's contains the secret or its original name.
+    const child = spawn(bwrap,args,{env:{},stdio:['pipe','pipe','ignore','pipe']}) as ChildProcessByStdio<Writable,Readable,null>
+    const secret = child.stdio[3] as Writable
+    secret.on('error',() => child.kill('SIGKILL'))
+    secret.end('--setenv\0SPACE_GITHUB_TOKEN\0'+github.token+'\0')
+    return {child,githubEnabled:true}
   } catch { throw new Disconnected(isolation) }
 }
 

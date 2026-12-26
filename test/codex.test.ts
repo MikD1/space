@@ -113,6 +113,41 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
   assert.ok(!progress.join(' ').includes(image.args.url))
 })
 
+test('only attempts with the current GitHub entry receive the selected credentials and tools', async t => {
+  const {root,home} = disposable(t)
+  const profile = join(home,'config.toml')
+  const entry = [
+    '[mcp_servers.unrelated]', 'command="other"',
+    '[mcp_servers.github]', 'url="https://api.githubcopilot.com/mcp/readonly"',
+    'bearer_token_env_var="MY_GITHUB_TOKEN"', 'enabled_tools=["list_commits","push_files"]'
+  ].join('\n')
+  const expectGitHub = (github:boolean|'unavailable') =>
+    writeFileSync(join(home,'auth.json'),JSON.stringify({mode:'chatgpt',github}))
+  const githubEnv = {MY_GITHUB_TOKEN:'github_pat_test',OPENAI_API_KEY:'unrelated'}
+  const driver = new Codex({offline:{home,executable,githubEnv}})
+  writeFileSync(profile,entry)
+  expectGitHub(false)
+  await driver.connect(root)
+  expectGitHub(true)
+  const {turn,progress,deltas} = capture(root,JSON.stringify({steps:[
+    {notify:'item/started',params:{item:{type:'mcpToolCall',server:'github',tool:'list_commits'}}},
+    {script:'test -z "${SPACE_GITHUB_TOKEN:-}${MY_GITHUB_TOKEN:-}" && echo isolated',expect:'isolated'},
+    {delta:'Read the project.'}
+  ]}))
+  await driver.run(turn)
+  assert.ok(progress.includes('Reading GitHub'))
+  assert.deepEqual(deltas,['Read the project.'])
+  const ordinary = capture(root,JSON.stringify({steps:[{delta:'Still connected.'}]}))
+  expectGitHub('unavailable')
+  await driver.run(ordinary.turn)
+  expectGitHub(false)
+  for (const config of [entry+'\nenabled=false','invalid toml','']) {
+    writeFileSync(profile,config)
+    await driver.run(ordinary.turn)
+  }
+  assert.deepEqual(ordinary.deltas,Array(4).fill('Still connected.'))
+})
+
 test('script descendants read permitted materials, keep private scratch and cannot write originals', async t => {
   const {root,home} = disposable(t)
   for (const path of ['.space/pending','.space/chats','.space/assignments',
@@ -232,7 +267,7 @@ test('native CLI can start a signed-out thread, list private tools and run comma
     await assert.rejects(new Codex(options).connect(root),/Sign in with ChatGPT/)
     const tools = await privateTools(root,options)
     t.after(() => tools.close())
-    const child = appServer(root,tools.path,options)
+    const {child} = appServer(root,tools.path,options)
     t.after(() => {child.kill('SIGKILL')})
     const replies = createInterface({input:child.stdout})[Symbol.asyncIterator]()
     let id = 0

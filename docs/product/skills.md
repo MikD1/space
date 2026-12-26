@@ -22,6 +22,8 @@ You can ask Codex to save a rule at any time or write it yourself. Choose **Show
 
 For a single film note, just ask for the original poster and sources. The [installed guidance](../../guidance/instructions.md) tells Codex to find requested web attachments, save them with [`downloadAttachment`](../architecture/tools.md#saving-a-web-attachment) and cite the source. It tells Codex to embed supported images and never execute downloaded files. A personal skill can specify your preferred film note layout.
 
+For [GitHub project notes](codex.md#research-a-github-project), the core asks Codex to follow commit pages, cite key changes by date and report gaps. A personal skill can specify which headings to update or how to group milestones. Only the [VM configuration](../operations/README.md#github-through-codex) grants repository access. Keep the token out of guidance files.
+
 An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, update them in place and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
 
 Write general preferences in `.space/instructions.md` (up to 64 KiB of UTF-8 text). A skill is a Markdown file describing one procedure. Create `SKILL.md` exactly one folder below `.space/skills/`. For example, save this in `.space/skills/meeting-notes/SKILL.md`.

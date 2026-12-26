@@ -564,6 +564,14 @@ Space owns the UI, Markdown transcripts, source links, notifications, change car
 
 This decision covers a personal installation in a local VM. Before offering a hosted or commercial service, revisit authentication. The [App Server account documentation](https://learn.chatgpt.com/docs/app-server#auth-endpoints) restricts that use. OpenAI documents [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) separately.
 
+### Read-only GitHub access
+
+For each assignment attempt, the [launcher](../../server/codex-sandbox.ts) reads the [optional GitHub entry](../operations/README.md#github-through-codex) from the VM user's Codex configuration. Model discovery skips this step. The service parses the user file outside the workspace, checks the exact read-only URL and intersects configured tools with the [repository reads](tools.md#github-repository-reads). An unsupported or disabled entry contributes nothing. It never mounts the personal configuration.
+
+The service sends the selected token to bubblewrap over a private pipe. Bubblewrap sets a fixed variable for the isolated CLI. The CLI uses it to authenticate directly to GitHub over HTTPS. Offline commands stay isolated. Before the first model call, Space checks the thread's private tool catalog and waits for optional GitHub discovery. Named status requests reuse the thread's connections. GitHub has a five-second startup timeout. A failed GitHub connection leaves the required Space tools available.
+
+The [project timeline](c4/README.md#how-github-history-reaches-a-project-note) uses normal reads and a versioned note edit. The service stores no GitHub credentials or repository index. Resulting chat text and edits can contain private material and travel in Git. [Offline tests](../../test/github-native.test.ts) substitute both the model and GitHub. They cover successful reads, a rejected token and undo.
+
 ### Model selection
 
 On explicit connection, read the pages of [`model/list`](https://learn.chatgpt.com/docs/app-server#models). Keep visible model identifiers, labels, effort levels and recommendations in memory. The list describes choices for this connection. The provider can still reject a request.

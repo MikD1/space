@@ -25,6 +25,7 @@ test('Chat shows the disclosure, real previews and keyboard controls for reviewi
   await page.evaluate(() => document.fonts.ready)
   const intro = chat.locator('.intro')
   await intro.getByText(/model receives/).waitFor()
+  await intro.getByText(/read GitHub repositories from any workspace/).waitFor()
   assert.equal(await intro.getByRole('button',{name:'Connect Codex'}).evaluate(el => el.clientHeight),37)
   await button('Connect Codex').click()
   await chat.getByLabel('Message Codex').fill(title)

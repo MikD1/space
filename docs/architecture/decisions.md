@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-27: Share the read-only GitHub connection across workspaces
+
+To [research a project](c4/README.md#how-github-history-reaches-a-project-note) without a second sign-in or token store, Space uses the VM account’s enabled GitHub MCP entry and the token variable it names. The service passes the isolated CLI a restricted set of read tools for the official read-only endpoint. Other personal servers and settings stay outside the session. All workspaces running with that configuration and token share the same repository access, so the owner must limit access on GitHub. GitHub receives the requests and the model can see private repository content.
+
 ## 2026-12-26: Fetch requested public files in the VM service
 
 The main agent can [request a local attachment](tools.md#saving-a-web-attachment) from a direct public HTTPS URL. The VM service makes a limited GET and records an undoable download. This keeps scripts offline and lets notes use the saved file without contacting the source. The remote host sees the request and the service's IP address. Sites that require redirects, credentials or IPv6 alone need a different source or manual insertion.
@@ -78,7 +82,7 @@ To resume discussions after a restart or folder move, Space owns [transcripts an
 
 ## 2026-12-21: Separate account access from scripts
 
-The App Server needs a ChatGPT login and a network route. Run the native CLI with a private configuration and no native shell. Run Bash separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. Authorize only the [private tools](tools.md) in this process. Space retains ownership of user confirmations. A CLI upgrade requires checking a model turn as well as direct tool calls because the two paths apply different approval rules.
+The App Server needs a ChatGPT login and a network route. Run the native CLI with a private configuration and no native shell. Run Bash separately with a read-only workspace, private scratch and no network. A per-attempt Unix socket connects the stdio MCP bridge to Space. This depends on Linux namespaces and the checked CLI protocol. Only the [private tools](tools.md) can request workspace edits over MCP. Space retains ownership of user confirmations. A CLI upgrade requires checking a model turn as well as direct tool calls because the two paths apply different approval rules.
 
 ## 2026-12-21: Commit chat turns and checkpoint streams locally
 

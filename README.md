@@ -15,6 +15,7 @@ Use **Chat** for a discussion or **Ask Codex** in **Search Space** for a one-off
 | What can Codex read, change or open? | [Agent tools, window commands and safeguards](docs/architecture/tools.md) |
 | How can I reuse my own workflow? | [Workspace instructions and skills](docs/product/skills.md#customize-a-workspace) |
 | How do I connect my account? | [Codex setup, sign-in and isolation](docs/operations/README.md#codex-in-the-vm) |
+| How can I add a project's history to a note? | [Read GitHub through Codex](docs/product/codex.md#research-a-github-project) · [Set up read-only access](docs/operations/README.md#github-through-codex) |
 
 ## Run locally
 

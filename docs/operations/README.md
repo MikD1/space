@@ -85,6 +85,37 @@ The working directory of a script or terminal command is a read-only view of wor
 
 The service continues accepted work, including deletions, after the browser closes. Return to Chat or Search Space to answer questions. Use [Change history](../product/history.md) to undo a deletion. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
 
+### GitHub through Codex
+
+GitHub is optional. Configure the [hosted GitHub MCP server](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-codex.md) for the account running Space. All workspaces started with these settings share the same access.
+
+1. On GitHub, create a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for the intended owner and repositories. Grant **Contents** read-only and set an expiration. Keep the token outside the workspace, shell history, command arguments, chat and logs.
+2. In the user's `$CODEX_HOME/config.toml` (normally `~/.codex/config.toml`), add or edit the single `github` entry. Use the exact [read-only URL](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md#optional-headers). This also selects read-only access for ordinary Codex sessions using the entry.
+
+```toml
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/readonly"
+bearer_token_env_var = "GITHUB_PAT_TOKEN"
+```
+
+3. Give the named variable to the process starting Space. For a one-time Bash session in the VM, run the following from the installation directory. The prompt hides the token. Replace the example path with your workspace.
+
+```bash
+(
+  read -rsp 'GitHub token: ' GITHUB_PAT_TOKEN && printf '\n' || exit 1
+  export GITHUB_PAT_TOKEN
+  npm start -- /absolute/path/to/notes
+)
+```
+
+If the service already receives the variable, start as usual. Setting a variable in another terminal does not update a running service. Restart after changing the token. Space stores no copy.
+
+**Check access.** In a trusted workspace, connect Codex and [ask about a repository](../product/codex.md#research-a-github-project) you selected. Look for **Reading GitHub** and verify a linked commit. A Codex login alone cannot confirm repository access. If the lookup fails, check the service environment, entry name and URL, token expiry, granted repositories and any required organization approval.
+
+**Configuration limits.** Use a regular UTF-8 file owned by the VM account, with no symlinks or hard links, up to 1 MiB outside the workspace. Space reads only the user-level entry. It accepts the two fields above and optional `enabled`, `enabled_tools` and `disabled_tools`. Additional GitHub settings, missing credentials or an invalid configuration leave GitHub unavailable. Other Codex work remains available. See [supported reads](../architecture/tools.md#github-repository-reads).
+
+**Disconnect.** Stop active requests first. Remove the entry or set `enabled = false` in it. The next attempt checks the file again. To revoke the token for all clients, delete it on GitHub. A workspace copy carries any saved research, without the connection.
+
 ### Public attachment downloads
 
 [Saving a web attachment](../architecture/tools.md#saving-a-web-attachment) requires outbound DNS and direct HTTPS from the Node.js service. No additional account or API key is needed. The host sees the request path, query and service IP address. Space asks Codex to exclude private data from URLs. It cannot recognize every secret.
@@ -95,7 +126,7 @@ The service allows four downloads at once. Each has 15 seconds and 20 MiB for a 
 
 ## Release checks
 
-The reference VM runs Ubuntu 26.04 LTS on arm64 with 8 virtual CPUs and 7.7 GiB of RAM. Use the [root setup](../../README.md#run-locally) with `npm ci`, Playwright Chromium and the isolation dependencies above. The default `bk check && npm test && npm run build` includes the release journeys. It uses no existing login. The native CLI tests use a local provider in an isolated network namespace to check the advertised search mode, image viewing, Code Mode and delegated calls. A missing CLI skips the native checks. A missing Code Mode host skips its test.
+The reference VM runs Ubuntu 26.04 LTS on arm64 with 8 virtual CPUs and 7.7 GiB of RAM. Use the [root setup](../../README.md#run-locally) with `npm ci`, Playwright Chromium and the isolation dependencies above. The default `bk check && npm test && npm run build` includes the release journeys. It uses no existing login. The native CLI tests use a local provider in an isolated network namespace to check the advertised search mode, image viewing, Code Mode and delegated calls. The [GitHub tests](../../test/github-native.test.ts) use a local MCP server and synthetic tokens for repository reads and rejected access. A missing CLI skips the native checks. A missing Code Mode host skips its test.
 
 - `npm run test:release` rebuilds the app and runs the packaged journeys sequentially. In the VM, a TCP relay forwards HTTP and WebSocket traffic. The harness blocks remote page assets. A fixture supplies model events and tool requests. The crash cases send SIGKILL only to a child service using generated files.
 - `node test/bench.ts` measures HTTP search from a cold start through 1,000 external replacements. It generates 3,000 notes and 2,000 transcripts. The resident high water mark includes the worker and excludes Chromium and short-lived Git processes.

@@ -10,6 +10,18 @@ Codex can read materials across the current workspace, including selected source
 
 Codex can delete notes, files and folders without asking you to click **Delete**. To recover a deleted item, find the change in [Change history](workspace.md#deletion-and-recovery) and choose **Undo**.
 
+## Research a GitHub project
+
+[Set up GitHub in Codex](../operations/README.md#github-through-codex) once on the VM. Every workspace running under that account with the same configuration and token shares read access, including private repositories the token can read. Codex can contact GitHub to discover tools at the start of any assignment. On a lookup, GitHub receives the request and the model receives the results. Only use this connection with trusted workspaces.
+
+Open a project note, [pin it in Chat](#record-a-decision) and try the following request.
+
+> Read the repository linked in this note. Explain what the project does and why. Summarize the main milestones on the default branch by date, from the first commit through today. Link each milestone to a commit and preserve my own notes.
+
+You can also name a repository in the message or ask a question in **Search Space**. **Reading GitHub** indicates a lookup. Check the branch, dates, source links and any coverage gaps in the reply. A large history may take multiple requests. If access fails, check the [connection](../operations/README.md#github-through-codex) outside Chat. Never paste a token into a message.
+
+GitHub stays unchanged. Review the [note edit or undo it](history.md#applying-and-undoing-edits) as usual. Ask again to update the note. Space does not sync repositories. Disconnecting leaves saved notes and conversations in place. Opening a private link still requires access on GitHub.
+
 ## Choose a model
 
 Open **Settings** with the gear at the bottom of **Files**. Connect Codex to see the available models. Until you make a choice, each mode follows Codex defaults.
