@@ -9,7 +9,7 @@ views {
   }
   view service of space.api {
     title 'C3 · VM service'
-    include *, space.web, space.files, space.git, space.codex, space.scripts, space.installation
+    include *, space.web, space.files, space.git, space.codex, space.scripts, space.installation, publicWeb
   }
   dynamic view requestContext {
     title 'What Codex receives on each attempt'
@@ -35,6 +35,20 @@ views {
     space.api.tools -> space.scripts 'Runs an offline command'
     space.scripts -> space.installation 'Reads sdk/README.md at /sdk/README.md'
     space.api.tools -> space.codex 'Returns the requested results'
+  }
+  dynamic view downloadImage {
+    title 'How a film poster reaches a note'
+    description 'The main agent selects a direct public image URL. The VM service checks the destination and image, then saves a local attachment. The browser reads the saved copy even if the image host goes offline.'
+    autoLayout TopBottom
+    space.codex -> space.api 'Calls downloadImage with a URL'
+    space.api -> publicWeb 'Requests the image over HTTPS'
+    space.api -> space.files 'Saves in .space/attachments/'
+    space.api -> space.git 'Records the upload for undo'
+    space.api -> space.codex 'Returns the saved path'
+    space.codex -> space.api 'Links the poster in Markdown'
+    space.api -> space.files 'Saves the note'
+    space.api -> space.git 'Records the note edit for undo'
+    space.web -> space.api 'Reads the note and local poster'
   }
   deployment view personal {
     title 'Deployment · Personal installation'

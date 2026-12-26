@@ -20,6 +20,8 @@ You can ask Codex to save a rule at any time or write it yourself. Choose **Show
 | “Always use YYYY-MM-DD in filenames.” | A workspace preference in `.space/instructions.md` |
 | “Save this process for future meeting transcripts.” | A skill in `.space/skills/meeting-notes/SKILL.md` |
 
+For a single film note, just ask for the original poster and sources. The [installed guidance](../../guidance/instructions.md) tells Codex to find requested web images, save a local copy with [`downloadImage`](../architecture/tools.md#saving-a-web-image) and cite the source. A personal skill can specify your preferred film note layout.
+
 An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, update them in place and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
 
 Write general preferences in `.space/instructions.md` (up to 64 KiB of UTF-8 text). A skill is a Markdown file describing one procedure. Create `SKILL.md` exactly one folder below `.space/skills/`. For example, save this in `.space/skills/meeting-notes/SKILL.md`.

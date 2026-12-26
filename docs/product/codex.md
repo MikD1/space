@@ -31,6 +31,10 @@ Ask “Check the latest Node.js release online and link the official announcemen
 
 Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Images it views go to the model. Ask for subagents to check several sources in parallel. They receive a separate task and can read across the workspace. Only the main agent can request edits or control the window.
 
+Try “Create a note about the 2021 film Dune with its original poster and links to the sources.” Codex can find the poster and [save a local copy](notes.md#attachments-and-images) in the same request. The image host sees the requested URL and the Space server's IP address. Keep private details out of URLs. Opening the note reads the copy from your workspace.
+
+Space accepts direct public HTTPS links to PNG, JPEG, GIF and WebP images up to 20 MiB. A site may block downloads or require a login or redirect. Space asks Codex to keep the source link and explain any missing image. You can paste it into the editor yourself. The image and note appear as separate changes under the same request.
+
 Space asks Codex to delegate, generate images or change model settings only on explicit request. Parallel work and image generation can consume more of your account allowance.
 
 When your account supports it, ask “Generate a cover for my travel journal.” Space saves a generated image in the workspace root and displays it in the answer. Use **Change history** to undo the upload. The original remains in Git history.

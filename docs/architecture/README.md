@@ -16,7 +16,7 @@ Suppose you ask, “Record our decision in the trip plan.”
 
 1. Space captures the conversation, pinned destination, active view and any quote you sent. It resolves the [model and reasoning effort](design.md#model-selection) for this attempt and starts a temporary Codex thread.
 2. Space supplies the [core](../../guidance/instructions.md) and a separate request with any [personal preferences and skill summaries](../product/skills.md). Codex can read a relevant skill or ask which plan you mean.
-3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. Codex can look up public sources through the model service.
+3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. The model service handles web search. The VM service can [download a requested web image](c4/README.md#how-a-film-poster-reaches-a-note) directly into the workspace.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
 Codex can delete files and folders without an open window or a separate confirmation. Space records each deletion for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.

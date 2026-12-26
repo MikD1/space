@@ -13,9 +13,7 @@ Space can search the web and save image bytes it already has. It cannot retrieve
 
 ## Decisions
 
-Proposed approach pending approval for outbound requests from the service.
-
-- Use the main agent's private Space tool to request one public HTTPS image at a time. Leave the browser, custom views and shell offline for image downloads.
+- Let the main agent save requested public HTTPS images directly through Space. Keep the existing browser, custom view and terminal restrictions.
 - Have Space check the destination and file, then save an ordinary attachment. The image host will see the request and the service's IP address.
 - Link the saved copy from the note. If a download fails, keep the source link and report the gap. Never substitute generated artwork without permission.
 
@@ -33,17 +31,17 @@ Proposed approach pending approval for outbound requests from the service.
 
 Extend the [private action catalog](../server/tools.ts) with a mutation called `downloadImage`. The user can ask for a film note with the original poster without supplying a URL. Codex finds and verifies a direct public image URL, calls the action with a stable operation ID, then uses the actual saved path in a relative Markdown image link. Keep a separate source citation.
 
-Restrict the service to HTTPS GET on the default port without credentials, cookies or caller headers. Validate the destination before connecting, pin a checked public address and reject redirects or validate each hop. Bound time, bytes and concurrency. Check the image type and container before writing. Follow [OWASP's guidance for external image URLs](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#case-2-application-can-send-requests-to-any-external-ip-address-or-domain-name).
+Restrict the service to HTTPS GET on the default port without credentials, cookies or caller headers. Validate the destination before connecting, pin a checked public address and reject redirects. Bound time, bytes and concurrency. Check the image type and container before writing. Follow [OWASP's guidance for external image URLs](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#case-2-application-can-send-requests-to-any-external-ip-address-or-domain-name).
 
 Use the existing image upload and assignment history. Preserve existing files on a name collision. Identify a retry by its logical request before contacting the source again. Stop must cancel the request and prevent later writes. Never expose a general fetch endpoint to the browser or a script.
 
 ## Plan
 
 - [x] Reproduce the gap in a disposable workspace and verify manual image insertion.
-- [ ] Implement a restricted image download and test network policy with deterministic substitutes.
-- [ ] Integrate with private actions, Stop, Retry, conflict handling and undo.
-- [ ] Verify a nested film note with an offline image in Chromium. Check failed downloads leave no file.
-- [ ] Update agent guidance, user and operations guides, architecture and the access notice.
+- [x] Implement a restricted image download and test network policy with deterministic substitutes.
+- [x] Integrate with private actions, Stop, Retry, conflict handling and undo.
+- [x] Verify a nested film note with an offline image in Chromium. Check failed downloads leave no file.
+- [x] Update agent guidance, user and operations guides, architecture and the access notice.
 - [ ] Run the project checks and an independent review.
 
 ## Log
@@ -51,3 +49,9 @@ Use the existing image upload and assignment history. Preserve existing files on
 In a disposable workspace, a simulated turn received “Invalid arguments for upload” for a URL and “Unknown action” for downloadImage. A base64 PNG saved under .space/attachments and decoded in Chromium from a nested note. The remote image in the same note produced no image element. The command sandbox had only loopback and mounted the workspace read-only. The five offline media and native CLI tests passed. No account or real image host was used.
 
 The existing drop, paste, link repair and attachment tests also passed. A workspace skill can guide Codex through these actions but cannot give it access to a missing download operation.
+
+The developer approved public image downloads by the local service and preferred immediate attachment storage over a separate temporary file or network access for the shell. The same Chat or Search Space request covers research, download and writing.
+
+Use the existing image container checks and 20 MiB limit. Require a direct HTTPS response from a public IPv4 host and limit each request to 15 seconds. This excludes some sites and formats but keeps the service from following unchecked redirects or forwarding credentials. The model receives guidance to keep private data out of URLs. The service cannot tell whether a public URL contains sensitive data.
+
+Identify a download by the original URL, filename stem and assignment before fetching. Persist the digest with the upload so a lost reply or a later retry can recover the result without sending another request. A new assignment can intentionally save another copy.

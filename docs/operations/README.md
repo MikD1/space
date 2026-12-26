@@ -77,6 +77,14 @@ The working directory of a script or terminal command is a read-only view of wor
 
 The service continues accepted work, including deletions, after the browser closes. Return to Chat or Search Space to answer questions. Use [Change history](../product/history.md) to undo a deletion. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
 
+### Public image downloads
+
+[Saving a web image](../architecture/tools.md#saving-a-web-image) requires outbound DNS and direct HTTPS from the Node.js service. It takes no additional account, API key or proxy configuration. The host sees the request path, query and service IP address. Space asks Codex to exclude private data from URLs. It cannot recognize every secret.
+
+The [download client](../../server/download-image.ts) checks IPv4 DNS answers and connects to one checked address with TLS verification for the original hostname. It rejects local interfaces, private and special addresses, IP literals, credentials, nonstandard ports and redirects. It sends no cookies or authorization headers. A firewall can further restrict outbound traffic from the VM.
+
+Allow up to four concurrent downloads per service. Each has 15 seconds and 20 MiB for a direct, uncompressed PNG, JPEG, GIF or WebP response with a matching media type. For failures, try another direct public link or paste the image into the editor. Terminal commands remain offline.
+
 ## Release checks
 
 The reference VM runs Ubuntu 26.04 LTS on arm64 with 8 virtual CPUs and 7.7 GiB of RAM. Use the [root setup](../../README.md#run-locally) with `npm ci`, Playwright Chromium and the isolation dependencies above. The default `bk check && npm test && npm run build` includes the release journeys. It uses no existing login. The native CLI tests use a local provider in an isolated network namespace to check the advertised search mode, image viewing, Code Mode and delegated calls. A missing CLI skips the native checks. A missing Code Mode host skips its test.

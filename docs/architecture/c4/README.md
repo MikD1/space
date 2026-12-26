@@ -19,11 +19,12 @@ graph TB
   ModelService -. "`looks up public sources`" .-> PublicWeb
   Space -. "`sends prompts, tool
 results and images`" .-> ModelService
+  Space -. "`downloads requested images`" .-> PublicWeb
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class ModelService,PublicWeb gray
-  linkStyle 0,1,2 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C2 · Containers
@@ -64,6 +65,7 @@ operation metadata`" .-> Space.Git
   Space.Codex -. "`requests private tools`" .-> Space.Api
   Space.Scripts -. "`reads the mounted view SDK`" .-> Space.Installation
   Space.Scripts -. "`reads user materials`" .-> Space.Files
+  Space.Api -. "`downloads requested images`" .-> PublicWeb
   Space.Codex -. "`sends prompts, tool
 results and images`" .-> ModelService
   ModelService -. "`looks up public sources`" .-> PublicWeb
@@ -71,7 +73,7 @@ results and images`" .-> ModelService
   class Space.Web,Space.Frame,Space.Api,Space.Codex,Space.Scripts,Space.Git,Space.Installation,Space.Files primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class ModelService,PublicWeb gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### C3 · VM service
@@ -93,6 +95,7 @@ graph TB
     SpaceApi.Documents@{ shape: rectangle, label: "Document operations" }
     SpaceApi.Store@{ shape: rectangle, label: "Store" }
   end
+  PublicWeb@{ shape: rectangle, label: "Public web" }
   SpaceScripts@{ shape: rectangle, label: "Analysis process" }
   SpaceInstallation@{ shape: disk, label: "Space installation" }
   SpaceFiles@{ shape: disk, label: "Workspace" }
@@ -126,6 +129,7 @@ and commit metadata`" .-> SpaceApi.Store
   SpaceApi.Jobs -. "`lists models and sends the core
 and request in separate steps`" .-> SpaceCodex
   SpaceApi.Jobs -. "`reads the core instructions`" .-> SpaceInstallation
+  SpaceApi.Tools -. "`downloads requested images`" .-> PublicWeb
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
   SpaceApi.Documents -. "`loads built-in view
 definitions and examples`" .-> SpaceInstallation
@@ -140,7 +144,9 @@ operation metadata`" .-> SpaceGit
   class SpaceWeb,SpaceCodex,SpaceScripts,SpaceInstallation,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 stroke:#8D8D8D,stroke-dasharray:8 4
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class PublicWeb gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### What Codex receives on each attempt
@@ -196,6 +202,37 @@ graph TB
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class SpaceApiTools sky
   linkStyle 0,1,2,3,4,5,6,7 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How a film poster reaches a note
+
+The main agent selects a direct public image URL. The VM service checks the destination and image, then saves a local attachment. The browser reads the saved copy even if the image host goes offline.
+
+```mermaid
+---
+title: "How a film poster reaches a note"
+---
+graph TB
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceApi@{ shape: rectangle, label: "VM service" }
+  PublicWeb@{ shape: rectangle, label: "Public web" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceGit@{ shape: disk, label: "Repository" }
+  SpaceCodex -. "`Calls downloadImage with a URL`" .-> SpaceApi
+  SpaceApi -. "`Requests the image over HTTPS`" .-> PublicWeb
+  SpaceApi -. "`Saves in .space/attachments/`" .-> SpaceFiles
+  SpaceApi -. "`Records the upload for undo`" .-> SpaceGit
+  SpaceApi -. "`Returns the saved path`" .-> SpaceCodex
+  SpaceCodex -. "`Links the poster in Markdown`" .-> SpaceApi
+  SpaceApi -. "`Saves the note`" .-> SpaceFiles
+  SpaceApi -. "`Records the note edit for undo`" .-> SpaceGit
+  SpaceWeb -. "`Reads the note and local poster`" .-> SpaceApi
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceCodex,SpaceWeb,SpaceApi,SpaceFiles,SpaceGit primary
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class PublicWeb gray
+  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Deployment · Personal installation

@@ -130,7 +130,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Change records | Each committed Space edit has a JSON record in its Git commit. It carries the operation identity, affected paths and details needed for individual and grouped undo. |
 | Local recovery | Exclude `.space/pending/` from Git. Keep pending note text, the write journal and partial assignment output here until resolved. |
 | File versions | One `.git` at the workspace root holds the version history. Space and the user share the same branch history. Git internals are excluded from the workspace tree, content search and agent tools. |
-| Inputs and attachments | Keep originals in place during analysis. New [images inserted from the host](#documents-and-images) keep their original bytes under `.space/attachments/YYYY-MM/`. The user chooses which files to delete. |
+| Inputs and attachments | Keep originals in place during analysis. New [editor uploads and web downloads](#documents-and-images) keep their original bytes under `.space/attachments/YYYY-MM/`. The user chooses which files to delete. |
 | [Search and task indexes](#search-at-the-expected-scale) | A SQLite database in the service's memory is rebuilt from workspace files on every service start. No index file enters the workspace or Git. Losing the index must never lose a task, conversation, version, link target or undo action. |
 
 Users may configure a private remote and synchronize the branch themselves. Space makes local commits. Preserve the commit messages and full history to retain undo and assignment results. Remote configuration, pulls and pushes remain under user control. Work without a network or remote must be possible.
@@ -164,6 +164,8 @@ The user can keep `Health/Lab Results.pdf` beside `Health/Lab Results.md`. These
 Space lists PDFs in `Files` without an open or preview action. The [document tool](tools.md#working-through-a-folder) extracts text from PDF pages and UTF-8 files. [Photos and image-only pages](../product/notes.md#attachments-and-images) need separate transcription.
 
 On paste or drop from the host, the editor chooses `.space/attachments/YYYY-MM/` using the browser's local month. It requests [automatic naming on collision](tools.md#space-actions) and links to the path returned by `upload`. The service checks the current tree, creates missing folders and records the image in Git. Dragging an image from `Files` reuses its existing path.
+
+For a requested web image, the main agent can [supply a public HTTPS URL and filename stem](tools.md#saving-a-web-image). The service checks history before making a [restricted request](../operations/README.md#public-image-downloads). It verifies the image container and media type, checks the attempt again and applies the same upload rules in the browser's time zone. The operation digest covers the URL, stem and assignment so a retry can recover the result even if the image has changed online. The upload record contains the digest and saved path. A separate note edit can cite the source.
 
 Store a standard Markdown image reference relative to the note. Moving or renaming the note, image or containing folder repairs affected paths in one undoable operation. Removing a reference leaves the file intact. Reading mode resolves images even with `.space` hidden. The [view SDK](../../sdk/README.md#reads) can request an image under `.space/attachments/` only through a matching reference in an ordinary note. Other `.space` paths remain outside that query.
 
@@ -426,6 +428,7 @@ Codex reads workspace materials through [private tools](tools.md). Only `space` 
 | Kind of work | How Space handles it |
 | --- | --- |
 | Search and analysis | Scripts and terminal commands can search read-only files and process exports offline. Each attempt has a writable temporary directory outside the workspace. Public lookups use Codex web search. |
+| Web images | The service handles [direct downloads](c4/README.md#how-a-film-poster-reaches-a-note) through the main agent's private action. Only a verified image can reach the upload step. |
 | Text edits to Markdown or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
 | Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. Record a deleted folder and its contents as a single change. |
 | Bulk work | A script can prepare files and a list of requested changes in the temporary directory. One API call can submit the batch. Space validates each operation and reports what actually succeeded. A single submission can produce several individually reversible changes in one card. |
