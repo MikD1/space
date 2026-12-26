@@ -42,9 +42,22 @@ body { margin: 0 }
 .space-button:disabled { opacity: .6; cursor: default }
 .space-icon { width: 17px; height: 17px; flex: none }
 .space-icon-button { min-width: 30px; padding: 0 }
-.space-menu { border: 1px solid var(--line); background: var(--paper); cursor: pointer; padding: 4px }
+/* An inline background shorthand replaces the arrow image, so keep the native picker there. */
+select:not([multiple], [style*="background:" i]):is(:not([size]), [size="0"], [size="1"]) {
+  text-overflow: ellipsis;
+  @media (forced-colors: none) {
+    appearance: none;
+    padding-inline: 10px 28px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%23636b7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+    background-position: right 6px center;
+    &:dir(rtl) { background-position: left 6px center }
+  }
+}
+.space-menu { border: 1px solid var(--line); background-color: var(--paper); cursor: pointer; padding: 4px }
 .space-filter { padding: 2px 6px; font-size: 13px; color: var(--subtle) }
-.space-filter .space-menu { border: none; background: transparent; color: var(--ink) }
+.space-filter .space-menu { border: none; background-color: transparent; color: var(--ink) }
 .space-checkbox { margin: 4px 0; width: 17px; height: 17px; flex: none; accent-color: var(--blue); cursor: pointer }
 .space-heading { font-size: 19px; line-height: 1.35; letter-spacing: -.03em; margin: 28px 0 10px; overflow-wrap: anywhere }
 .space-list { padding: 0; margin: 0; list-style: none }

@@ -142,6 +142,8 @@ open.onclick = event => Space.invoke(event, 'source').catch(report)
 | `await imagePreview(note, path, alt)` | An image element for a referenced attachment. |
 | `day(offset = 0)` | Browser-local calendar date as `YYYY-MM-DD`. |
 
+The [theme](theme.css) gives `menu`, `filter` and plain HTML dropdowns the same inset arrow as Space. Use `background-color` to change the fill and leave `padding-inline-end` to the theme. Overriding `background` can remove the arrow image. The browser draws its own arrow in forced colors.
+
 Create `const actions = Space.ui.controls(showError)` for each render. Use `actions.taskRow(id, item, options?)` with a task query item and a short unique ID. Reuse an ID only for the same operation, such as a task repeated in two groups. The row options include `context` for the source label, `compact` for the date control and `shortcuts` for Today and Tomorrow. Use `actions.noteLink(name, path, label, selection?, base?)` to navigate to a note. For custom controls, `actions.bind(declaration)` returns a listener for the named operation. Finish with `await actions.publish({settings, filters, selection})` before showing the controls. This includes all registered actions and routes invocation errors to `showError`. A new action list invalidates controls from an older render. Publishing only filters or selection keeps the existing actions.
 
 ## Check a view

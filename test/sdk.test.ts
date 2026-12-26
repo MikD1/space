@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type { FrameLocator, Page } from 'playwright'
+import type { FrameLocator, Locator, Page } from 'playwright'
 import { readingFixture, projectFixture } from './view-fixtures.ts'
 import { windowTest } from './browser.ts'
 import { serializeCustom, serializeMetadata } from '../shared/views.ts'
@@ -18,6 +18,55 @@ async function fits(frame: FrameLocator) {
   assert.equal(size[0], size[1], 'View must fit the frame without horizontal scrolling')
   assert.equal(await frame.getByRole('alert', {includeHidden:true}).textContent(), '')
 }
+
+test('Space and custom views reserve room for one inset arrow on dropdowns', async t => {
+  const {page,button} = await windowTest(t, {
+    '.space/views/choices/view.md':serializeMetadata({name:'Choices',implementation:'choices',settings:{}}),
+    '.space/views/choices/index.html':`
+      <select aria-label="Plain"><option>All</option></select>
+      <select aria-label="Custom" style="background: white"><option>All</option></select>
+      <select multiple></select><select size="2"></select>`,
+    '.space/views/choices/styles.css':'select { background: white; padding: 4px }',
+    '.space/views/choices/view.js':`
+      document.body.append(Space.ui.menu('Sort', ['Title'], 'Title', () => {}),
+        Space.ui.filter('Status', ['All'], 'All', () => {}))`
+  }, {}, {
+    async connect() { return [{model:'first',displayName:'First model',isDefault:true,defaultEffort:'xhigh',efforts:['xhigh']}] },
+    async run() { assert.fail('No model call expected') }
+  })
+  async function checkArrow(field:Locator) {
+    const style = await field.evaluate(node => {
+      const {appearance,backgroundImage,backgroundPosition,backgroundRepeat,paddingInlineEnd} = getComputedStyle(node)
+      return {appearance,backgroundImage,backgroundPosition,backgroundRepeat,paddingInlineEnd}
+    })
+    assert.equal(style.appearance,'none')
+    assert.match(style.backgroundImage,/data:image\/svg\+xml/)
+    assert.equal(style.backgroundRepeat,'no-repeat')
+    assert.equal(style.backgroundPosition,'calc(100% - 6px) 50%')
+    assert.ok(parseFloat(style.paddingInlineEnd) >= 28)
+  }
+  await button('Settings').click()
+  const chat = page.getByRole('group',{name:'Chat'})
+  assert.ok(await chat.getByLabel('Model').isDisabled())
+  await checkArrow(chat.getByLabel('Model'))
+  await button('Connect Codex').click()
+  await chat.getByLabel('Reasoning').locator('option[value=xhigh]:checked').waitFor({state:'attached'})
+  await checkArrow(chat.getByLabel('Reasoning'))
+  await page.keyboard.press('Escape')
+  const frame = await open(page,'Choices')
+  for (const label of ['Plain','Sort','Status']) await checkArrow(frame.getByLabel(label))
+  assert.equal(await frame.getByLabel('Custom').evaluate(node => getComputedStyle(node).appearance),'auto')
+  assert.deepEqual(await frame.getByRole('listbox').evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node).backgroundImage)),['none','none'])
+  await button('Save view').click()
+  const folder = page.getByRole('dialog',{name:'Save view'}).getByLabel('Folder')
+  await checkArrow(folder)
+  await page.emulateMedia({forcedColors:'active'})
+  assert.deepEqual(await folder.evaluate(node => {
+    const {appearance,backgroundImage} = getComputedStyle(node)
+    return [appearance,backgroundImage]
+  }),['auto','none'])
+})
 
 test('book covers and filters work from the keyboard, including with a missing default source', async t => {
   const {page, read} = await windowTest(t, {
