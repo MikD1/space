@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-26
 ---
@@ -17,7 +17,9 @@ Show fenced Mermaid diagrams in Markdown notes so people can read flowcharts and
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Fenced Mermaid blocks now render offline in the note reader. Readers can expand wide diagrams and use search or a line link to open the source. Errors show the original block and a hint. The file stays portable. See the [example](../docs/product/notes.md#mermaid-diagrams) and [technical design](../docs/architecture/design.md#editing-and-reading-markdown).
+
+The backlog check, all 328 tests, build and independent review passed. After the final automatic theme adjustment, the eight Markdown and Mermaid tests and browser checks passed on the rebuilt app. No follow-up tasks.
 
 ---
 
@@ -36,7 +38,7 @@ Switching to Edit Markdown must expose the original source. Show the new diagram
 - [x] Bundle a local Mermaid renderer and integrate it with reading mode.
 - [x] Cover rendering, fallback, isolation, source editing and search in browser tests.
 - [x] Verify real note examples at desktop and narrow widths and update the guides.
-- [ ] Run the project checks, complete independent review and record the results.
+- [x] Run the project checks, complete independent review and record the results.
 
 ## Log
 
@@ -49,3 +51,5 @@ The first two browser tests reproduced the missing diagrams before the change. L
 Review found that a link to a diagram line could open at the top, tall diagrams could displace a selected passage or saved position, and dark themes could show white arrows on white. Treat direct line destinations as passages, restore the requested position as diagrams finish until the reader interacts, and give dark diagrams a dark background. A third browser test reproduced the layout shift before the fix. Chromium and WebKit both kept the paragraph in view after the fix.
 
 The renderer keeps dark labels when only `themeVariables.darkMode` is set. Use a dark background for the five named dark themes. Resolve `auto` to the light reader's palette because WebKit can otherwise apply light text from the OS dark mode to the white page. A stalled worker test in Chromium showed source on timeout and rendered the next block successfully.
+
+The reviewer confirmed the fixes. Checks used disposable workspaces and local substitutes. No authenticated model calls or live services were used.
