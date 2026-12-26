@@ -57,9 +57,11 @@ const changed = (draft: Draft) => draft.text !== draft.saved
 const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
 const panel = z.enum(['files','chat'])
 type Panel = z.infer<typeof panel>
+// Extreme flex bases can overflow layout arithmetic before a panel shrinks.
+const panelWidth = z.number().min(0).max(65535)
 const panelSettings = z.object({
   files: z.boolean(), chat: z.boolean(),
-  filesWidth: z.number().nonnegative(), chatWidth: z.number().nonnegative(),
+  filesWidth: panelWidth, chatWidth: panelWidth,
   overlay: panel.nullable(), priority: panel.nullable()
 }).partial()
 type Panels = z.infer<typeof panelSettings>

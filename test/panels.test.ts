@@ -97,13 +97,24 @@ test('a browser profile remembers its panel choices while other profiles restore
   await other.goto(service.url)
   await other.getByRole('tab',{name:'Plan'}).waitFor()
   assert.ok(await other.getByRole('button',{name:'Chat',exact:true}).isVisible())
+  const second = await profile.newPage()
+  await second.goto(service.url)
+  await second.getByRole('tab',{name:'Plan'}).waitFor()
   await other.getByRole('button',{name:'Hide Files'}).click()
+  const chat = second.getByRole('complementary',{name:'Chat'})
+  await second.getByRole('button',{name:'Chat',exact:true}).click()
+  await second.getByRole('separator',{name:'Resize Chat'}).press('ArrowLeft')
+  const width = (await chat.boundingBox())!.width
+  await second.getByRole('button',{name:'Hide Chat'}).click()
+  await second.close()
   await other.close()
   const reopened = await profile.newPage()
   await reopened.goto(service.url)
   await reopened.getByRole('tab',{name:'Plan'}).waitFor()
   assert.ok(await reopened.getByRole('button',{name:'Show Files'}).isVisible())
   assert.ok(await reopened.getByRole('button',{name:'Chat',exact:true}).isVisible())
+  await reopened.getByRole('button',{name:'Chat',exact:true}).click()
+  assert.equal((await reopened.getByRole('complementary',{name:'Chat'}).boundingBox())!.width,width)
   await page.reload()
   await tab('Plan').waitFor()
   assert.ok(await button('Show Files').isVisible())
@@ -143,13 +154,16 @@ test('corrupt or blocked local storage leaves panels and tabs usable', async t =
   await file('Plan').click()
   await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['Plan.md']))
   await button('Hide Files').click()
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find(name => name.startsWith('space:panels:'))!
-    localStorage.setItem(key,JSON.stringify({files:false,chatWidth:'invalid'}))
-  })
-  await page.reload()
-  await tab('Plan').waitFor()
-  await button('Hide Files').click()
+  for (const invalid of [{files:false,chatWidth:'invalid'},{chat:true,filesWidth:30_000_000,chatWidth:30_000_000}]) {
+    await page.evaluate(value => {
+      const key = Object.keys(localStorage).find(name => name.startsWith('space:panels:'))!
+      localStorage.setItem(key,JSON.stringify(value))
+    },invalid)
+    await page.reload()
+    await tab('Plan').waitFor()
+    assert.ok(await button('Chat').isVisible())
+    await button('Hide Files').click()
+  }
   await page.addInitScript(() => Object.defineProperty(window,'localStorage',{
     get() { throw new DOMException('Storage blocked','SecurityError') }
   }))
