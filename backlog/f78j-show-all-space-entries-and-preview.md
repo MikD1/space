@@ -3,13 +3,13 @@ status: todo  # todo | done | dropped
 priority: p3  # p1 (high) | p2 | p3 (low)
 created: 2026-12-24
 ---
-# Show all .space entries and preview workspace files in tabs
+# Show protected .space records to the workspace owner
 
 ## Summary
 
 Let the workspace owner inspect every file and folder under `.space` when they choose **Show .space folder**. They should be able to see what Space stores, including settings, conversations and temporary work, without leaving the app.
 
-Open text files anywhere in the workspace in a read-only tab. For example, someone can inspect a CSV export, a JSON file or the source of a custom view. Show the name, type and size of binary files.
+Reuse [read-only file previews](tq8g-read-text-files-and-images-in-existing.md) for newly visible records. Keep the existing visibility rules for ordinary workspace files and attachments.
 
 ## Decisions
 
@@ -30,14 +30,14 @@ Open text files anywhere in the workspace in a read-only tab. For example, someo
 
 ## Spec
 
-Extend the [file browser](../docs/product/workspace.md#file-browser) and [tabs](../docs/product/workspace.md#tabs-and-navigation). Verify these cases in a disposable workspace.
+Depends on [tq8g](tq8g-read-text-files-and-images-in-existing.md) for general text, image and binary previews. Extend the [file browser](../docs/product/workspace.md#file-browser) and [tabs](../docs/product/workspace.md#tabs-and-navigation) to cover protected records. Verify these cases in a disposable workspace.
 
 1. Both visibility controls reveal the complete `.space` tree, including empty folders, `settings.json`, `tabs.json`, `chats/`, `assignments/`, `pending/`, `skills/`, `views/` and user materials. Preserve filesystem safety checks. Hiding the folder leaves open tabs intact.
-2. Open files in the current tab or a new tab. Show UTF-8 text regardless of extension, including extensionless files, HTML, CSS and JavaScript. Display literal text with a monospaced font, line numbers, selection and copy. Never execute previewed code. Bound large previews and label truncated, binary or unreadable content clearly.
+2. Apply the same text display, limits and binary file details to protected records through an owner-only read path. Display chat transcripts as read-only Markdown. Keep existing edit and view behavior for permitted files.
 3. Refresh previews when Space or an external editor changes a file. Handle a disappearing checkpoint gracefully. Opening `tabs.json` must not trigger a write loop. Skip temporary recovery files on restart. Browsing creates no history entries.
 4. Enforce service record protections on the server and in menus, keyboard actions and drag and drop. Verify that opening a protected preview cannot expose it through agent context, tools, scripts or view APIs. Keep separate chat search working.
 
-Update the workspace guide and technical design. [Revision comparisons](sbgw-review-and-compare-revisions-beyond.md) and [PDF rendering](d7mj-evaluate-ways-to-open-pdf-sources.md) are separate tasks.
+Update the workspace guide and technical design. [Revision comparisons](sbgw-review-and-compare-revisions-beyond.md) and [PDF rendering](w6iq-read-pdfs-and-follow-page-links-in-space.md) are separate tasks.
 
 ## Plan
 
