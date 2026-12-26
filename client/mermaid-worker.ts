@@ -2,6 +2,10 @@ import { initialize, MermaidError, prepare, renderSync } from 'mermaid'
 
 initialize({securityLevel: 'stricter', imageLabels: false, deterministic: true})
 
+// Only these themes draw light text on transparent SVG. Setting darkMode
+// alone leaves the default theme's dark labels in place.
+const darkThemes = new Set(['dark', 'classic-dark', 'neo-dark', 'redux-dark', 'redux-dark-color'])
+
 function hint(error: unknown) {
   if (error instanceof MermaidError) {
     if (error.code === 'UNSUPPORTED_DIAGRAM') return 'Unsupported diagram type.'
@@ -18,8 +22,7 @@ self.onmessage = async ({data}: MessageEvent<string>) => {
   try {
     const {config} = await prepare(data)
     const {svg, width, height} = renderSync(data)
-    // Mermaid leaves the SVG transparent, including for themes with white text.
-    const dark = config.theme?.includes('dark') || config.themeVariables?.darkMode === true
+    const dark = darkThemes.has(config.theme ?? '')
     self.postMessage({svg, width, height, dark})
   } catch (error) {
     self.postMessage(hint(error))
