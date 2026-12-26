@@ -27,7 +27,15 @@ const row = z.looseObject({
 const reversal = z.strictObject({ id: key })
 const group = z.strictObject({ assignment: key })
 const pending = z.looseObject({ token: key, targets: z.array(entry), references: z.array(path) })
-export const tabs = z.strictObject({ targets: z.array(path), active: z.int().min(-1) })
+const tabList = z.strictObject({ targets: z.array(path), active: z.int().min(-1) })
+const panels = z.strictObject({
+  files: z.boolean(), chat: z.boolean(),
+  filesWidth: z.number().nonnegative(), chatWidth: z.number().nonnegative(),
+  overlay: z.enum(['files','chat']).nullable()
+}).partial()
+export type Panels = z.infer<typeof panels>
+export const tabs = tabList.extend({ panels: panels.optional() })
+const saveTabs = z.union([tabList, z.strictObject({panels})])
 const moveEvent = z.object({ id: key, moves: z.array(z.object({ from: path, to: path })) })
 const changed = z.union([z.looseObject({ change: row }), pending])
 export const sessionSchema = z.strictObject({ window: key, session: key, root: key, name: z.string() })
@@ -133,7 +141,7 @@ export const catalog = {
   sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
   attachment: action('Read an embedded local image by its referring note and exact image path',
     target.extend({note:path}),z.object({path,base64:z.string(),rev:key,mime:key})),
-  saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
+  saveTabs: action('Remember tab order and selection or update side panels in this workspace copy', saveTabs, saveTabs),
   references: action('Find verified incoming references for a file or folder', target,
     z.object({ references: z.array(path) })),
   move: mutation('Move or rename an item and repair verified references', base.extend({ to: path })),

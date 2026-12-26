@@ -115,6 +115,43 @@ test('tab state restores surviving duplicates and next or previous position, wit
   assert.equal(w.snapshot().history.length,0)
 })
 
+test('panel changes and tab selection survive independent saves and restarts without history', t => {
+  const w = setup(t, {'A.md':'a'})
+  const panels = {files:false, chat:true, filesWidth:231.5, chatWidth:400, overlay:'chat'}
+  w.run('saveTabs',{panels})
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:[],active:-1,panels})
+  const tabs = w.tabs(['A.md','blank','A.md'],2)
+  w.run('saveTabs',{panels:{chatWidth:0}})
+  w.run('saveTabs',{panels:{overlay:null}})
+  const updated = {...panels,chatWidth:0,overlay:null}
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{...tabs,panels:updated})
+  for (const invalid of [{files:1},{chatWidth:-1},{filesWidth:Infinity},{overlay:'both'},{unknown:true}])
+    assert.throws(() => w.run('saveTabs',{panels:invalid}),/Invalid arguments/)
+  assert.throws(() => w.run('saveTabs',{...tabs,panels}),/Invalid arguments/)
+  w.tabs([],-1)
+  assert.deepEqual(w.snapshot().tabs,{targets:[],active:-1,panels:updated})
+  assert.equal(w.snapshot().history.length,0)
+})
+
+test('panel updates preserve pending moves and invalid local panel data leaves valid tabs intact', t => {
+  const w = setup(t, {'Old.md':'text'})
+  const path = join(w.root,'.space','tabs.json')
+  const tabs = {targets:['Old.md'],active:0}
+  writeFileSync(path,JSON.stringify({...tabs,lastMove:null,panels:{chatWidth:'wide'}}))
+  assert.deepEqual(w.snapshot().tabs,tabs)
+  const {id} = w.move('Old.md','New.md')
+  // Simulate interruption between the committed move and replacement of a legacy snapshot.
+  writeFileSync(path,JSON.stringify({...tabs,lastMove:null}))
+  const panels = {chat:true}
+  w.run('saveTabs',{panels})
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:['New.md'],active:0,panels})
+  w.commit('undo',{id})
+  assert.deepEqual(w.snapshot().tabs,{...tabs,panels})
+})
+
 test('numbered uploads keep long names within the byte limit without splitting Unicode characters', t => {
   const folder = '.space/attachments/2026-12/'
   const stem = 'x'.repeat(247)

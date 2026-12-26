@@ -33,10 +33,10 @@ Extend the local tab snapshot compatibly. A panel-only action must not rewrite a
 
 ## Plan
 
-- [ ] Save panel changes with the local tab snapshot and test compatibility and moves.
+- [x] Save panel changes with the local tab snapshot and test compatibility and moves.
 - [ ] Restore and save panel choices in the browser, including resizing and narrow windows.
 - [ ] Exercise reloads in Chromium and adapt journeys that expect Chat to start closed.
-- [ ] Align product, data model, technical design and operations guides.
+- [x] Align product, data model, technical design and operations guides.
 - [ ] Run project checks, review independently and resolve findings.
 
 ## Log
