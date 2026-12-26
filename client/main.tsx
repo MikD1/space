@@ -3,7 +3,7 @@ import './style.css'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeft, ArrowRight, BookOpen, File, FileText, Search, History, MessageSquareText, PanelLeft,
+  ArrowLeft, ArrowRight, BookOpen, File, FileText, FolderClosed, Search, History, MessageSquareText, PanelLeft,
   Pencil, Plus, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
@@ -17,7 +17,7 @@ import { viewIcon } from './view-icons.ts'
 import { Editor } from './editor.tsx'
 import { attention } from './agent.ts'
 import { ChatPanel, Indicator } from './chat.tsx'
-import { DeletionPreview, Notifications } from './assignment.tsx'
+import { Notifications } from './assignment.tsx'
 
 const app = new SpaceWindow()
 
@@ -40,8 +40,22 @@ function Modal({name, children, confirm}: {name: string, children: ReactNode, co
 
 function Confirm() {
   const {targets, references, answer} = app.confirmation!
+  const root = targets.reduce((a,b) => a.path.length <= b.path.length ? a : b)
+  const folders = targets.filter(t => t.dir && t !== root).length
+  const notes = targets.filter(t => !t.dir && notePath(t.path)).length
+  const others = targets.filter(t => !t.dir && !notePath(t.path)).length
   return <Modal name="Confirm deletion" confirm>
-    <DeletionPreview targets={targets} references={references}/>
+    <strong>Delete {root.path}?</strong>
+    {(root.dir || targets.length > 1) && <details>
+      <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
+      <ul>{targets.map(t => <li key={t.path}>
+        {t.dir ? <FolderClosed/> : notePath(t.path) ? <FileText/> : <File/>}{t.path}
+      </li>)}</ul>
+    </details>}
+    {references.length ? <>
+      <p>Links from these notes will stop working</p>
+      <ul>{references.map(path => <li key={path}><FileText/>{path}</li>)}</ul>
+    </> : <p>No incoming references found.</p>}
     <footer>
       <button onClick={() => answer(false)}>Cancel</button>
       <button className="danger" onClick={() => answer(true)}>Delete</button>

@@ -224,7 +224,7 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   followup.finish()
 })
 
-test('overlapping chats have independent attempts, Stop rejects late calls and pending deletion', async t => {
+test('overlapping chats have independent attempts and only the active retry can delete', async t => {
   const {root,restart,action,connect,driver,job} = await fixture(t)
   const path = 'Draft.md'
   writeFileSync(join(root,path),'Keep me')
@@ -234,38 +234,36 @@ test('overlapping chats have independent attempts, Stop rejects late calls and p
   await action(send('second','elsewhere'),'other')
   const [first,second] = driver.turns
   const deletion = {action:'delete',args:{path,base:workspace.store.revision(path)},op:'remove'}
-  const pending = assert.rejects(first.call(deletion),/active|unavailable/)
-  await setImmediate()
-  const {id,attempt,deletion:preview} = await job('first')
-  assert.equal(preview!.targets[0].path,path)
-  const decision = {action:'approve',id,attempt,allow:true,token:preview!.token} as const
-  await assert.rejects(action({...decision,token:'wrong'}),/changed/)
-  await assert.rejects(first.call({action:'read',args:{path}}),/Waiting/)
+  const pending = assert.rejects(first.call({action:'ask',args:{question:'Which draft?'}}),/active|unavailable/)
+  const {id,attempt,questionId} = await job('first')
+  assert.ok(questionId)
+  const answer = {action:'answer',id,attempt,questionId,text:path} as const
+  await assert.rejects(action({...answer,questionId:'wrong'}),/changed/)
+  await assert.rejects(first.call(deletion),/Waiting/)
   second.delta('Other chat continues')
   await action({action:'stop',id,attempt})
   await pending
   assert.ok(first.signal.aborted)
   assert.ok(!second.signal.aborted)
   assert.deepEqual((await job('second')).stream?.map(m => m.text),['Other chat continues'])
-  assert.throws(() => workspace.execute('confirm',{token:preview!.token},undefined,{window:'original'}),/unavailable/)
+  await assert.rejects(action(answer),/active/)
   await action({action:'retry',id,attempt},'replacement')
   const fresh = await job(id)
   assert.notEqual(fresh.attempt,attempt)
-  await assert.rejects(action(decision),/active/)
+  await assert.rejects(action(answer),/active/)
   await assert.rejects(action({action:'stop',id,attempt}),/active/)
   await assert.rejects(first.call(deletion),/active/)
   first.delta('stale')
   assert.equal((await job(id)).partial,'')
   assert.equal((await job(id)).stream,undefined)
-  const retry = driver.turns[2]
-  const denied = assert.rejects(retry.call(deletion),/declined/)
-  await setImmediate()
-  const token = (await job(id)).deletion!.token
-  assert.notEqual(token,preview!.token)
-  await action({...decision,attempt:fresh.attempt,token,allow:false},'replacement')
-  await denied
   assert.equal(workspace.store.read(path)?.toString(),'Keep me')
   assert.deepEqual(workspace.history.rows(),[])
+  const retry = driver.turns[2]
+  const {change} = await retry.call(deletion) as {change:Row}
+  assert.equal(change.attempt,fresh.attempt)
+  assert.equal(workspace.store.read(path),null)
+  assert.deepEqual((await job(id)).changes,[change.id])
+  assert.deepEqual((await job('second')).changes,[])
   second.finish()
   retry.finish()
 })

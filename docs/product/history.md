@@ -18,7 +18,7 @@ Restore applies to existing Markdown notes. Resolve any unsaved drafts in other 
 
 [Typing](notes.md#save-and-resolve-conflicts) produces one entry for each recorded version. Ordinary saves are silent. A move, a task update or a heading that renames the note still offers quick undo. Saving text leaves that notification and its timer alone.
 
-Codex edits normally take effect immediately. Space records each edit, keeps the information needed to undo it and makes the result available for review even after interruption. If Space cannot do that, it withholds the edit. Only you can [confirm a deletion](workspace.md#deletion-and-recovery).
+Codex edits take effect immediately, including [deletions](workspace.md#deletion-and-recovery). Space records each edit and keeps the information needed for review and undo even after interruption. If Space cannot do that, it withholds the edit.
 
 | Where you asked | Where to review |
 | --- | --- |

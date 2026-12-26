@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
-import { catalog, validate, type Result, type WindowState } from '../shared/api.ts'
+import { catalog, validate, type WindowState } from '../shared/api.ts'
 import { modelChoice } from '../shared/models.ts'
 import type { Invocation } from './hooks.ts'
 import type { AgentCall } from './driver.ts'
@@ -44,7 +44,7 @@ function completedOperation(id:string,op:string) {
 function report(error:unknown) {
   const message = error instanceof Error ? error.message : ''
   // Raw process, Git and filesystem diagnostics can include host paths.
-  if (/^(Patch conflict|Cannot extract text|Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |The user declined|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused|Resolve the open draft|The note changed|The note moved)/.test(message))
+  if (/^(Patch conflict|Cannot extract text|Cannot undo deletion of |Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |Waiting for input\.$|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused|Resolve the open draft|The note changed|The note moved)/.test(message))
     return message.slice(0,1200)
   return 'Action rejected. Check permissions, arguments and current state.'
 }
@@ -103,8 +103,13 @@ export function toolServer(workspace:Workspace, execute:Execute,
     function current() {
       if (!active(id,attempt,window)) throw Error('Assignment attempt unavailable')
     }
-    const call = (action:string,args:object,op?:string) => {
+    // A concurrent question can start while a batch yields or a view is inspected.
+    function ready() {
       current()
+      if (job.status === 'waiting') throw Error('Waiting for input.')
+    }
+    const call = (action:string,args:object,op?:string) => {
+      ready()
       return execute(window,action,args,op,id,attempt)
     }
     async function run(item:AgentCall,inside=false):Promise<unknown> {
@@ -113,7 +118,7 @@ export function toolServer(workspace:Workspace, execute:Execute,
       return result
     }
     async function perform(item:AgentCall,inside:boolean):Promise<unknown> {
-      current()
+      ready()
       const {action,args,op} = input.parse(item)
       if (browserOnly.has(action)) throw Error('User action required')
       switch (action) {
@@ -193,17 +198,7 @@ export function toolServer(workspace:Workspace, execute:Execute,
         }
       }
       if (!op) throw Error('Provide a stable op for this change.')
-      const operation = completedOperation(id,op)
-      let result = await call(parsed.action,parsed.args,operation) as Result
-      while ('token' in result) {
-        current()
-        const {token} = result
-        const approved = await invocation.confirm(result)
-        current()
-        if (!approved) throw Error('The user declined deletion.')
-        result = await execute(window,'confirm',{token}) as Result
-      }
-      return result
+      return call(parsed.action,parsed.args,completedOperation(id,op))
     }
     try {
       const result = await run(request)

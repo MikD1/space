@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, File, FileText, FolderClosed, LoaderCircle, MessageSquareText, Square, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, LoaderCircle, MessageSquareText, Square, Undo2, X } from 'lucide-react'
 import type { Job } from '../shared/agent.ts'
-import type { Entry, Row } from '../shared/model.ts'
+import type { Row } from '../shared/model.ts'
 import { pending } from './agent.ts'
 import { Markdown } from './editor.tsx'
 import { Icon } from './files.tsx'
 import { ChangeLine, GroupButtons } from './history.tsx'
-import { notePath, type SpaceWindow } from './window.ts'
+import type { SpaceWindow } from './window.ts'
 
 type Props = {app:SpaceWindow}
 export function Explanation() {
   return <p className="disclosure">Codex and its subagents can read your workspace.
     The model receives your request, conversation context, workspace instructions, skill summaries,
     tool results and images it views. Searches can send queries to the public web.
-    You can review and undo edits Codex makes through Space.</p>
+    Codex can edit and delete files without confirmation. You can review and undo changes in Change history.</p>
 }
 
 export function Connect({app}:Props) {
@@ -31,35 +31,13 @@ export function AgentError({app}:Props) {
   return message ? <div role="alert" className="banner">{message}</div> : null
 }
 
-export function DeletionPreview({targets,references}:{targets:Entry[],references:string[]}) {
-  const root = targets.reduce((a,b) => a.path.length <= b.path.length ? a : b)
-  const folders = targets.filter(t => t.dir && t !== root).length
-  const notes = targets.filter(t => !t.dir && notePath(t.path)).length
-  const others = targets.filter(t => !t.dir && !notePath(t.path)).length
-  return <>
-    <strong>Delete {root.path}?</strong>
-    {(root.dir || targets.length > 1) && <details>
-      <summary>Contents · {folders} folders · {notes} notes · {others} other files</summary>
-      <ul>{targets.map(t => <li key={t.path}>
-        {t.dir ? <FolderClosed/> : notePath(t.path) ? <FileText/> : <File/>}{t.path}
-      </li>)}</ul>
-    </details>}
-    {references.length ? <>
-      <p>Links from these notes will stop working</p>
-      <ul>{references.map(path => <li key={path}><FileText/>{path}</li>)}</ul>
-    </> : <p>No incoming references found.</p>}
-  </>
-}
-
 export function Progress({app,job,questionShown=false,statusShown=false}:Props & {
   job:Job,questionShown?:boolean,statusShown?:boolean
 }) {
-  const {id,attempt,question,questionId,deletion,status,partial} = job
+  const {id,attempt,question,questionId,status,partial} = job
   const agent = app.agent
   const text = questionId && agent.answers.get(questionId) || ''
   const disabled = !app.link.connected || agent.busy
-  const approve = (allow:boolean) => agent.run(() =>
-    agent.request({action:'approve',id,attempt,token:deletion!.token,allow}))
   return <div className="progress">
     {partial && <Markdown text={partial} app={app} showImages/>}
     {status !== 'done' && <>
@@ -81,11 +59,6 @@ export function Progress({app,job,questionShown=false,statusShown=false}:Props &
         }}/>
         <button className="action" disabled={disabled || !text.trim()}>Answer</button>
       </form>}
-      {status === 'waiting' && deletion && <section aria-label="Confirm deletion">
-        <DeletionPreview {...deletion}/>
-        <button disabled={disabled} onClick={() => approve(false)}>Cancel</button>
-        <button disabled={disabled} className="danger" onClick={() => approve(true)}>Delete</button>
-      </section>}
       {pending(job)
         ? <button className="action" disabled={disabled}
             onClick={() => agent.run(() => agent.request({action:'stop',id,attempt}))}><Square/>Stop Codex</button>

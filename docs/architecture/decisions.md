@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-26: Apply Codex deletions without a prompt
+
+A background assignment can [delete files and folders](design.md#space-api-and-visible-results) while the browser is closed. Space checks revisions and records the originals for undo. A mistake may break links before the user sees the change. Manual deletions still show the targets and incoming links for confirmation.
+
 ## 2026-12-26: Keep inserted images in monthly workspace folders
 
 Save [new editor uploads](design.md#documents-and-images) under `.space/attachments/YYYY-MM/`. The existing visibility setting keeps images out of the default file tree. Monthly folders limit the rows shown when browsing a collection spanning years. The [workspace scan](../../backlog/6fq2-keep-pasted-note-images-in-a-shared.md#log) still visits every file. Relative Markdown links work offline, but copying one project folder alone can leave its images behind.
@@ -58,7 +62,7 @@ To carry file versions and undo across machines, use [one repository](design.md#
 
 ## 2026-12-21: Route all edits through Space
 
-To make agent edits visible and reversible after interruption, the service owns [validated actions](design.md#space-api-and-visible-results), operation identity, confirmations and recovery. [Codex gets read-only workspace access](design.md#agent-file-access) and private tools for writes. This requires OS isolation and can make Codex unavailable on an otherwise usable installation.
+To make agent edits visible and reversible after interruption, the service owns [validated actions](design.md#space-api-and-visible-results), operation identity and recovery. [Codex gets read-only workspace access](design.md#agent-file-access) and private tools for writes. This requires OS isolation and can make Codex unavailable on an otherwise usable installation.
 
 ## 2026-12-21: Separate custom code from saved view settings
 

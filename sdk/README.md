@@ -106,9 +106,9 @@ Each action is `{name, description, action, args}`. Give each operation a unique
 | `task` | `{path, base, box, edit}`. Choose one of `{done: true}`, `{done: false}`, `{due: '2026-12-21'}`, `{due: null}` or `{postpone: true}`. Postpone adds one day to an open, dated task. |
 | `save` | `{path, base, text}`. Use `base: 'absent'` to create a note. |
 | `move` | `{path, base, to}`. |
-| `delete` | `{path, base}`. Space requests confirmation from the user. |
+| `delete` | `{path, base}`. Space asks for confirmation on a user interaction. A Codex invocation deletes immediately and records the change for undo. |
 
-Publish exact arguments before enabling an action. A user interaction can invoke one operation. Synthetic events, timers, subscriptions and old instances cannot authorize edits. Codex uses a separate host invocation for one published name and its exact arguments. No view can start an assignment or approve a deletion.
+Publish exact arguments before enabling an action. A user interaction can invoke one operation. Synthetic events, timers, subscriptions and old instances cannot authorize edits. Codex uses a separate host invocation for one published name and its exact arguments. No view can start an assignment or confirm a manual deletion.
 
 ### Plain JavaScript
 
@@ -149,5 +149,5 @@ Create `const actions = Space.ui.controls(showError)` for each render. Use `acti
 - Open offline, refresh and reopen. Check that opening and notifications leave source files and history unchanged.
 - Try empty and missing sources, multiple pages, partial indexing and a concurrent edit. Ignore late results from older reads.
 - Check keyboard navigation, focus and narrow windows. Match published selections, filters and operations to the controls with `inspect`.
-- In a disposable workspace, try a change once and undo it. Verify every occurrence, one history entry, stale revisions and deletion confirmation.
+- In a disposable workspace, try a change once and undo it. Verify every occurrence, one history entry, stale revisions and confirmation for a manual deletion.
 - Save two variants. Before changing shared code, check affected variants with `loadSource`. Verify independent settings, fallback values and undo.

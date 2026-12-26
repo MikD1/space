@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import type { Entry } from './model.ts'
 import { modelChoice, type AgentModel, type ModelChoice } from './models.ts'
 
 // These filenames identify the owner's guidance independently of its headings.
@@ -25,7 +24,6 @@ export const agentRequest = z.discriminatedUnion('action',[
   z.strictObject({action:z.literal('chatModel'),conversation:key,previous:modelChoice.nullable(),choice:modelChoice.nullable()}),
   z.strictObject({action:z.literal('pin'),conversation:key,path:path.nullable()}),
   z.strictObject({action:z.literal('answer'),...identity,questionId:key,text}),
-  z.strictObject({action:z.literal('approve'),...identity,token:key,allow:z.boolean()}),
   z.strictObject({action:z.literal('stop'),...identity}),
   z.strictObject({action:z.literal('retry'),...identity})
 ])
@@ -44,7 +42,7 @@ export type Job = {
   id:string,attempt:string,conversation?:string,status:'running'|'waiting'|'stopped'|'failed'|'interrupted'|'done',
   progress:string,partial:string,stream?:ChatMessage[],time:string,changes:string[],unsolicited:string[],
   processed?:{path:string,rev:string}[]
-  question?:string,questionId?:string,deletion?:{token:string,targets:Entry[],references:string[]}
+  question?:string,questionId?:string
 }
 export type AgentState = {
   connected:boolean,error?:string,models?:AgentModel[],chats:ChatHeader[],jobs:Job[]

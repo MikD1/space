@@ -19,7 +19,7 @@ export type Actor = {
   invocation?: { instance:string, name:string, revision:number }
 }
 type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
-type Pending = { request: Request, actor: Actor, op: string, fingerprint: string, expires: number }
+type Pending = { request: Request, window: string, op: string, fingerprint: string, expires: number }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function historicalPath(path: string) {
@@ -51,16 +51,6 @@ export class Workspace {
     this.store = typeof root === 'string' ? new Store(root) : root
     this.history = new History(this.store)
     this.views = new ViewCatalog(this.store,viewDirectory)
-  }
-
-  revoke(assignment:string, attempt:string) {
-    for (const [token,item] of this.pending)
-      if (item.actor.assignment === assignment && item.actor.attempt === attempt) this.pending.delete(token)
-  }
-
-  revokeInstance(window:string, instance:string) {
-    for (const [token,{actor}] of this.pending)
-      if (actor.window === window && actor.invocation?.instance === instance) this.pending.delete(token)
   }
 
   poll() {
@@ -148,10 +138,10 @@ export class Workspace {
       }
       case 'confirm': {
         const item = this.pending.get(args.token)
-        if (actor.assignment || !item || item.expires < Date.now() || item.actor.window !== actor.window)
+        if (actor.assignment || !item || item.expires < Date.now() || item.window !== actor.window)
           throw Error('Confirmation expired or unavailable')
         this.pending.delete(args.token)
-        return this.run(item.request, item.op, item.actor, item.fingerprint)
+        return this.run(item.request, item.op, actor, item.fingerprint)
       }
       case 'invokeView':
       case 'command':
@@ -280,8 +270,9 @@ export class Workspace {
       }
       const targets = edits.filter(edit => edit.path !== settings && edit.data === null && !moves?.some(move => move.from === edit.path))
         .map(edit => ({ path: edit.path, rev: edit.base, dir: edit.base === 'dir' }))
-      if (targets.length) {
-        const incoming = references(this.store,new Set(targets.map(e => e.path)))
+      // Verify incoming links for both origins. Only manual deletions need a preview.
+      const incoming = targets.length ? references(this.store,new Set(targets.map(e => e.path))) : undefined
+      if (incoming && !actor.assignment) {
         const fingerprint = digest([currentOp, currentHash, targets, incoming])
         if (approval) {
           if (fingerprint !== approval) throw Error('Deletion targets changed. Please review again.')
@@ -290,7 +281,7 @@ export class Workspace {
           const token = randomUUID()
           for (const [key, item] of this.pending)
             if (item.expires < Date.now() || item.op === op) this.pending.delete(key)
-          this.pending.set(token, { request, actor, op, fingerprint, expires: actor.attempt ? Infinity : Date.now() + 600_000 })
+          this.pending.set(token, { request, window:actor.window, op, fingerprint, expires:Date.now() + 600_000 })
           return { token, targets, references: incoming }
         }
       } else if (approval) throw Error('Deletion targets changed. Please review again.')

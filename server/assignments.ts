@@ -10,10 +10,10 @@ import { corePath, workspaceGuidance } from './guidance.ts'
 import { modelSettings } from './files.ts'
 
 type Send = Extract<AgentRequest,{action:'send'}>
-type Response = Extract<AgentRequest,{action:'approve'|'answer'}>
+type Answer = Extract<AgentRequest,{action:'answer'}>
 type Run = {
   entry:Assignment, window:string, controller:AbortController, revoke:()=>void, codex?:ModelChoice,
-  pending?:PromiseWithResolvers<string|boolean>, timer?:NodeJS.Timeout,
+  pending?:PromiseWithResolvers<string>, timer?:NodeJS.Timeout,
   items:Map<string|undefined,ChatMessage>, startsGroup:boolean
 }
 const interrupted = 'Interrupted. Review the completed work before retrying.'
@@ -323,8 +323,7 @@ export class Assignments {
     const prior = new Set(job.changes)
     const result = await this.hooks.invoke(request,{
       job, window:run.window,
-      ask:question => this.wait(run,{question}) as Promise<string>,
-      confirm:deletion => this.wait(run,{deletion}) as Promise<boolean>,
+      ask:question => this.wait(run,question),
       chat:id => {
         if (!this.live(run)) throw Error(stale)
         return this.files.chat(id)
@@ -350,31 +349,29 @@ export class Assignments {
     return result
   }
 
-  private wait(run:Run, fields:Pick<Job,'question'|'deletion'>) {
+  private wait(run:Run, question:string) {
     if (!this.live(run)) throw Error(stale)
-    if (run.pending || !fields.deletion && !fields.question?.trim()) throw Error('Invalid input request.')
+    if (run.pending || !question.trim()) throw Error('Invalid input request.')
     const {job} = run.entry
     this.refresh(job)
-    this.files.save(run.entry,{...fields,questionId:fields.question ? randomUUID() : undefined,status:'waiting',progress:'Waiting for input'},
-      fields.question ? {...message(job.id,'assistant',fields.question),question:true} : undefined)
+    this.files.save(run.entry,{question,questionId:randomUUID(),status:'waiting',progress:'Waiting for input'},
+      {...message(job.id,'assistant',question),question:true})
     if (job.conversation) run.items.delete(undefined)
-    run.pending = Promise.withResolvers<string|boolean>()
+    run.pending = Promise.withResolvers<string>()
     this.checkpoint(run)
     return run.pending.promise
   }
 
-  private respond(run:Run, request:Response) {
+  private respond(run:Run, request:Answer) {
     const {job} = run.entry
     const pending = run.pending
     if (!pending || job.status !== 'waiting') throw Error('No input is pending.')
-    if (request.action === 'approve' ? request.token !== job.deletion?.token : !job.question || job.questionId !== request.questionId)
-      throw Error('The pending request changed.')
-    this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined,deletion:undefined},
-      request.action === 'answer' ? message(job.id,'user',request.text) : undefined)
+    if (!job.question || job.questionId !== request.questionId) throw Error('The pending request changed.')
+    this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined},
+      message(job.id,'user',request.text))
     if (job.conversation) run.items.delete(undefined)
-    if (request.action === 'approve') run.startsGroup = true
     run.pending = undefined
-    pending.resolve(request.action === 'answer' ? request.text : request.allow)
+    pending.resolve(request.text)
     this.hooks.notify()
   }
 
@@ -390,7 +387,7 @@ export class Assignments {
   }
 
   private finish(entry:Assignment, status:Job['status'], progress:string) {
-    const update = {status,progress,question:undefined,questionId:undefined,deletion:undefined}
+    const update = {status,progress,question:undefined,questionId:undefined}
     try {
       this.refresh(entry.job)
       this.files.save(entry,update)

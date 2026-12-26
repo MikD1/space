@@ -24,7 +24,7 @@ The user owns the workspace. A complete copy includes `.space` for Space data an
 
 - Every user action in Space has an equivalent in the [internal Space API](#space-api-and-visible-results) available to the integrated Codex. Access through Space is confined to the current workspace. Required human decisions stay with the user.
 - Every Codex edit requires durable history, the information needed for undo and a reliable way to show the change. If Space cannot preserve these, it must withhold the edit. The [guarantee](../product/history.md#applying-and-undoing-edits) applies even after an interruption. A visible client receives updates immediately. When the browser is absent, the service saves the result for display on return.
-- Edits normally apply immediately. Deletion of a note, folder, attachment or saved view requires confirmation, including on redo. Moving or renaming an item and repairing its links form one undoable change.
+- Codex edits, including deletions, apply immediately. When the user deletes a note, file or folder in the interface, Space asks for confirmation. This includes deletions caused by manual undo or redo. Moving or renaming an item and repairing its links form one undoable change.
 - A [custom view](#view-runtime-and-space-api) can read live data as soon as it opens. Every write from the view must originate in an explicit user action or a specific action invoked by Codex. Opening, restoring or refreshing a view leaves workspace content unchanged.
 - Chat, notifications and [Change history](../product/mockup.html#change-history) expose the same undo state. Preserve later edits. If the original fragment cannot be located unambiguously, keep the current content and mark the change `Kept`.
 - Record observed versions from other editors. Intermediate versions created between observations may be unavailable. Tab navigation and automatic chat persistence stay out of change history.
@@ -152,7 +152,7 @@ The [overlay](../product/search.md) searches actual Space messages separately un
 2. On the user's [first request](../product/knowledge.md#first-pass-through-existing-materials), Codex reads the selected materials and illustrates a proposed structure with examples. The user can refine the organizing rules in Chat.
 3. Codex creates folders and writes complete new Markdown notes through the [Space API](#space-api-and-visible-results). It can combine material from several sources into one note or split one source across topics. Write [new links](#internal-note-links) between the resulting notes and reference existing documents in place. Keep the inputs unchanged for review.
 4. Space records the changes under the assignment and shows the actual results in a change card. A retry reconciles completed writes with the current files. Undo applies to the created items under the usual [selective undo rules](#selective-undo-and-redo). Preserve unrelated files added later to a newly created folder.
-5. The user reviews the result. Completing or interrupting the assignment leaves every input in place. The user can then [delete](../product/workspace.md#deletion-and-recovery) selected files or a folder with the usual confirmation and undo. Show remaining references before deletion. The same choice applies to [ChatGPT exports](../product/knowledge.md#chatgpt-exports). Space assigns no retention flags and runs no automatic cleanup.
+5. The user reviews the result. Completing or interrupting the assignment leaves every input in place. The user can then [delete](../product/workspace.md#deletion-and-recovery) selected files or a folder in Files after reviewing remaining references, or ask Codex to remove them. The same choice applies to [ChatGPT exports](../product/knowledge.md#chatgpt-exports). Space assigns no retention flags and runs no automatic cleanup.
 
 For example, Codex can use two travel notes and a ChatGPT export to write `Projects/Trip to Kyoto.md` and `Places/Kyoto.md`. The first links to the second with `[[Places/Kyoto]]`. The old folder layout and links impose no constraints on the new notes. A later [inbox assignment](#organizing-the-inbox) can move incoming files and update existing notes according to the user's instructions.
 
@@ -314,7 +314,7 @@ Open the timeline for a note from Files or with the history window command. Reso
 
 Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space applies an inverse operation to the current files and records the result in a new commit linked to the original change. For a task completion, revert only the checkbox and preserve a later date edit. For a move, re-evaluate links against the current files and check that the destination is free. If a fragment is ambiguous, keep the current content and mark it `Kept`.
 
-Process group undo in reverse order. Each successful reversal commit records the group action ID and the original change ID. If interrupted after two steps, reconstruct `Redo 2` from those commits. Replay just those actions in their original order. A previous individual undo stays separate. Recheck deletion confirmation on redo. Neither operation moves the branch back to an earlier commit.
+Process group undo in reverse order. Each successful reversal commit records the group action ID and the original change ID. If interrupted after two steps, reconstruct `Redo 2` from those commits. Replay just those actions in their original order. A previous individual undo stays separate. Confirm deletions on manual redo, even for an original Codex change. Neither operation moves the branch back to an earlier commit.
 
 ## Tabs and navigation
 
@@ -395,39 +395,41 @@ flowchart LR
     Index -->|Excerpts, tasks and coverage| API
 ```
 
-The browser and Codex share a catalog of Space actions. See the [tool guide](tools.md) for the subset available to Codex, additional agent actions and examples. A menu item, keyboard shortcut, overlay command and Codex tool call for the same operation use the same validation and produce the same result. A card, a notification and a history row refer to the same committed changes. Undoing a change through any of them updates the others.
+The browser and Codex share a catalog of Space actions. See the [tool guide](tools.md) for the subset available to Codex, additional agent actions and examples. Menu items, keyboard shortcuts, overlay commands and Codex tool calls share the same checks on target paths, revisions and recoverability. A card, a notification and a history row refer to the same committed changes. Undoing a change through any of them updates the others.
 
-**Mutation contract.** Each request carries an operation ID, action, targets, expected revisions and arguments. The service derives the origin from the connection and attaches the authenticated window or current assignment attempt. For the browser-only `writeDraft`, keep the receipt locally until publication. Each window numbers its writes in order. Accept an exact receipt replay or a higher number from a live window. Reconnects receive fresh window IDs, which prevents a delayed write from reversing a later revert. Bind `finishDraft` to the last accepted operation on that path. Store the operation ID of each committed action with its result in the change record. Repeating an identical committed request returns the recorded outcome and current undo state. Reject reusing its ID with different arguments. A pending confirmation binds the exact action, paths and revisions. Recheck these before acting on the user's answer.
+**Mutation contract.** Each request carries an operation ID, action, targets, expected revisions and arguments. The service derives the origin from the connection and attaches the authenticated window or current assignment attempt. For the browser-only `writeDraft`, keep the receipt locally until publication. Each window numbers its writes in order. Accept an exact receipt replay or a higher number from a live window. Reconnects receive fresh window IDs, which prevents a delayed write from reversing a later revert. Bind `finishDraft` to the last accepted operation on that path. Store the operation ID of each committed action with its result in the change record. Repeating an identical committed request returns the recorded outcome and current undo state. Reject reusing its ID with different arguments.
+
+**Deletions.** Check incoming references for both origins. Before a Codex deletion, check Git exclusions even for tracked files, since undo would recreate each path. Reject the operation if any file exceeds the 256 MiB limit on reading a Git blob for undo. A live assignment receives the committed change immediately, including for a patch, a published view action or a reversal. For a manual deletion, return a preview to the requesting window. Bind the confirmation to that window and recheck the operation, targets, revisions and incoming links before applying it. Codex has no access to the browser’s `confirm` action.
 
 | What Codex can do | API behavior |
 | --- | --- |
 | Discover actions | The agent’s `actions` request lists descriptions and operation ID requirements. Pass `names` for selected argument schemas. Use `inspect` to discover controls published by the active custom view. |
 | Inspect the window | Report the ordered tabs, active tab, visible panels and each view's source, selection and current filters. Include stable target IDs and a revision for the state being inspected. Distinguish the context captured at send time from the live window. |
 | Control the interface | Route commands such as opening a note in a new tab, activating a tab, going back or changing a filter to the window that received the request. Return the resulting state after the browser confirms the action. If the target has changed, return the current state so Codex can reassess the request. Never silently substitute the newly focused tab. |
-| Work with saved data | Use the same actions for notes, tasks, files, views, settings, conversations, history, undo and redo. Return the affected objects and any change IDs. Codex can initiate a deletion. Only the user can confirm it. |
+| Work with saved data | Use the same actions for notes, tasks, files, views, settings, conversations, history, undo and redo. Return the affected objects and any change IDs. |
 
 A hidden chat assignment leaves tabs and panels alone. The user can still issue window commands through the overlay. If the window closes, report window actions as unavailable and keep independent workspace operations running. On reconnection, refresh the data and inspect the actual window before reporting success for any unacknowledged command. Never replay a delayed tab switch automatically.
 
-**Coverage check.** For every action exposed by a Space view, verify that Codex can discover and invoke its API equivalent under the same conditions. For actions that require user confirmation, verify that the call returns a pending request and cannot approve it.
+**Coverage check.** Verify that Codex can discover and invoke each published view action. Check that an agent deletion produces one undoable change and that a manual deletion waits for confirmation.
 
 **Example.** Start editing a trip plan. Open the book list in a new tab using the file menu, then repeat from the same starting point with a modifier click and a request to Codex. Verify two tabs in each run. Switch back to the plan and check the editor mode and cursor. No run creates an entry in `Change history`. Verify that menus, the overlay and the API expose only the supported tab actions.
 
 ### Agent file access
 
-Codex reads workspace materials through [private tools](tools.md). Only `space` can apply changes to the live workspace. This gives Codex familiar search and analysis tools while Space can confirm deletions before they occur, repair links and record each reversible operation.
+Codex reads workspace materials through [private tools](tools.md). Only `space` can apply changes to the live workspace. Space validates requests, repairs links on moves and records each reversible operation.
 
 | Kind of work | How Space handles it |
 | --- | --- |
 | Search and analysis | Scripts and terminal commands can search read-only files and process exports offline. Each attempt has a writable temporary directory outside the workspace. Public lookups use Codex web search. |
 | Text edits to Markdown or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
-| Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. All entry points share deletion confirmation and history rules, including a deletion expressed in a patch. |
+| Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. Record a deleted folder and its contents as a single change. |
 | Bulk work | A script can prepare files and a list of requested changes in the temporary directory. One API call can submit the batch. Space validates each operation and reports what actually succeeded. A single submission can produce several individually reversible changes in one card. |
 
 Protect the live folder from direct writes by Codex and its child processes. A tool description alone cannot enforce this boundary. Users can still edit the originals in another editor or synchronize them with Git. Space records detected external edits independently.
 
 **Linux isolation.** Space uses [bubblewrap](https://manpages.debian.org/trixie/bubblewrap/bwrap.1.en.html) to separate Codex from Bash. The CLI has network access, a read-only login file, selected image copies and an optional Code Mode host. Its sandbox has no workspace mount or shell. Scripts and terminal commands see read-only materials and the SDK, with writable scratch space. They have no network, credentials, browser session, Git internals, recovery files or service socket. When isolation fails, Space explains the issue and keeps manual features available.
 
-Allow patches to user materials, workspace instructions, skills and custom view code. Use dedicated operations for settings, conversation state, change records and confirmations. Never accept a raw patch to service bookkeeping. Resolve file paths again when applying a patch, including paths in attached scripts' output.
+Allow patches to user materials, workspace instructions, skills and custom view code. Use dedicated operations for settings, conversation state and change records. Never accept a raw patch to service bookkeeping. Resolve file paths again when applying a patch, including paths in attached scripts' output.
 
 ## Interactive custom views
 
@@ -461,7 +463,7 @@ A move repairs structured paths in saved settings and workspace definitions. Ren
 | Save another variant | `Save view` writes a new Markdown file with the same implementation ID and the current settings. The existing variant keeps its settings. |
 | Change a filter or sort order | Update the current tab. Other tabs and saved files keep their own values. |
 | Update the shared custom implementation | Apply the change to every variant using that ID. Record the code update once and identify the affected variants in the change details. Undo or redo updates all of them together and preserves subsequent settings edits. |
-| Delete a variant | After confirmation, remove its settings file. Keep the source notes and shared code. Undoing the creation of the first variant must also preserve any code now used by a later variant. |
+| Delete a variant | Remove its settings file after confirmation for a manual action or immediately for Codex. Keep the source notes and shared code. Undoing the creation of the first variant must also preserve any code now used by a later variant. |
 
 ### View runtime and Space API
 
@@ -486,7 +488,7 @@ flowchart LR
 
 Space supplies one isolated runtime for both built-in and custom views. Using the visual components is optional. Every view, including one drawn entirely on a canvas, participates in the same [action catalog](#space-api-and-visible-results).
 
-**Running view code.** Opening a view runs the current implementation without a trust prompt. This includes code created by Codex, edited outside Space or received through Git. Space keeps no trust records for workspaces, authors or code versions. The same frame isolation, API checks and deletion confirmations apply to every view.
+**Running view code.** Opening a view runs the current implementation without a trust prompt. This includes code created by Codex, edited outside Space or received through Git. Space keeps no trust records for workspaces, authors or code versions. Every view uses the same frame isolation, API checks and [deletion rules](#space-api-and-visible-results).
 
 **When a view can write.** Opening, restoring, rendering and refreshing a view allow reads, calculations and changes to its temporary display state. Timers and subscriptions have the same limits. For example, a custom reading list can recompute reading statistics whenever a note changes. Only choosing `Mark as read` or asking Codex to do so changes the book's Markdown. The edit is immediately undoable.
 
@@ -556,7 +558,7 @@ The browser holds an unsent chat's choice in its draft. The first accepted send 
 
 The owner can [ask for help in Chat](../product/skills.md#plan-a-workflow-in-chat) in their own words at any time. The request uses the usual Chat context and delivery path. Opening a workspace starts no assignment. The owner can discuss an example from their existing folder or start with an empty one and agree to specific changes.
 
-The installed [core](../../guidance/instructions.md) directs Codex to save explicit preferences or recurring processes, ask before adopting inferred patterns and leave one-off exceptions in the request. Codex edits existing rules in place through ordinary versioned actions. This judgment belongs to the model. The service enforces the same permissions, revision checks, history and deletion approval as for notes.
+The installed [core](../../guidance/instructions.md) directs Codex to save explicit preferences or recurring processes, ask before adopting inferred patterns and leave one-off exceptions in the request. Codex edits existing rules in place through ordinary versioned actions. This judgment belongs to the model. The service applies the same permissions, revision checks and history rules as for notes.
 
 ### Messages and tools
 
@@ -564,7 +566,7 @@ The installed [core](../../guidance/instructions.md) directs Codex to save expli
 - Use [App Server](https://learn.chatgpt.com/docs/app-server) to start a thread and issue `turn/start`. Record completion, failure or interruption from `turn/completed`. On Stop, revoke the run's ability to initiate further changes before calling `turn/interrupt`.
 - For Chat, collect each `agentMessage` by item ID within the attempt. Apply deltas to that message and reconcile the completed text and phase once. Keep the same Space message ID from the local checkpoint through publication. Tool progress updates the status. Private reasoning and raw tool exchanges stay out of the transcript.
 - If an input request publishes a draft before its completed item arrives, update only the matching, unchanged draft. A clarification question stays visible even when the agent echoed its text in an update.
-- [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group after a confirmation or retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually. In Search Space, reconcile completed text by item before combining the parts so corrected citations and image previews survive.
+- [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group on retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually. In Search Space, reconcile completed text by item before combining the parts so corrected citations and image previews survive.
 - Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
 - Each attempt sends [the current core and request data](tools.md#request-context) separately. Retry rebuilds personal guidance and supplies the original request and current operation outcomes. Codex reads relevant procedures on demand.
 - Use [native Codex capabilities](tools.md#codex-capabilities) for live search, JavaScript, images and delegated analysis. The main thread handles edits. Check thread identity on private calls. Convert completed main-thread image bytes to reversible uploads and embed the workspace path in the reply. Keep raw tool events and private paths out of the transcript.
@@ -600,16 +602,16 @@ Each conversation keeps its cards in context. Persist the IDs of changes include
 | Space is visible with Chat collapsed or another conversation open | Keep the card in the original conversation and show an in-window notification linking to it. Preserve the user's tabs and panels. |
 | Browser is hidden, disconnected or closed | Continue permitted work. On return show the current file tree and make all cards available in their original conversations. No browser acknowledgment is required to apply a change. |
 | Overlay request | Preserve the change in history and deliver its notification when the UI is available. The overlay leaves no chat conversation. |
-| Agent needs an answer or a required deletion confirmation | Save the pending question and pause the dependent action. For a chat request, the Chat indicator leads to the waiting conversation on return. For an overlay request, indicate pending input on `Search Space` and reopen the question there with a cancel action. Keep it outside `Chats`. |
+| Agent needs an answer | Save the question and reject new actions for this attempt while it waits. Check queued batch items and delayed view calls again before dispatch. For a chat request, the Chat indicator leads to the waiting conversation on return. For an overlay request, indicate pending input on `Search Space` and reopen the question there with a cancel action. Keep it outside `Chats`. |
 | User presses Stop or the agent fails | Stop accepting further changes for that run. Preserve completed changes and their cards. `Retry` resumes the interrupted step after checking which operations already succeeded. |
 
-**Stop and retry.** Give each retry a fresh attempt ID under the original assignment. Check that ID for each queued action, including each item in a batch, delayed view calls and pending confirmations. Stop cancels subsequent items. Finish or recover a write already in progress, then report its actual result. Look up completed operations by their original IDs. A lost reply or a user's later undo never causes an automatic reapplication.
+**Stop and retry.** Give each retry a fresh attempt ID under the original assignment. Check that ID for each queued action, including each item in a batch, delayed view calls and replies to questions. Stop cancels subsequent items. Finish or recover a write already in progress, then report its actual result. Look up completed operations by their original IDs. A lost reply or a user's later undo never causes an automatic reapplication.
 
 Unattended work continues after the browser closes while the VM and service remain running. On a service restart, recover the effects of completed operations and flag interrupted work for review before retrying it.
 
 ## Evidence for the write path
 
-Space needs to identify who changed each part of a file, associate related edits with one action, confirm deletions before they occur and support selective undo after reopening a conversation. These checks guide the choice of write path and version storage.
+Space needs to identify who changed each part of a file, associate related edits with one action and support selective undo after reopening a conversation. These checks guide the choice of write path and version storage.
 
 | Comparable implementation | What it captures | Constraint for Space |
 | --- | --- | --- |
@@ -634,4 +636,4 @@ The [release suite](../operations/README.md#release-checks) exercises the [five 
 - Drop the connection after a task reschedule commits and before the browser receives the reply. Retry the request. Verify the date moved once and there is one change to undo.
 - Stop the service during a move that also updates links. Test interruption after the first file replacement and again immediately after the branch advances. Restart and check the files, links, Git index and change card. Repeat with an intervening external edit and verify Space preserves it and reports any conflict.
 - Disconnect while typing. Check that the open tab retains the draft and warns before closing. Reconnect after editing the same note externally. Verify the user can compare both versions before saving.
-- Close the browser while Codex organizes a folder. Reopen it after a required deletion confirmation is pending. Check the completed changes, the untouched source and the prompt in the original conversation. Stop the assignment and verify that a late confirmation cannot delete the file.
+- Close the browser while Codex organizes a folder. Check that a deletion completes before the next question. Reopen the conversation, stop the assignment and verify that a late answer cannot trigger another change. Recover a deleted folder from `Change history` after reloading.

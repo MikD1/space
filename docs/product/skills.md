@@ -47,4 +47,4 @@ The catalog lists each skill’s folder name and path. Space checks the first 4 
 
 Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. For view development, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md` and inspect example views.
 
-**Retry** uses current guidance with the original request, completed changes and their undo states. Personal rules cannot grant tool permissions or bypass history. Only you can approve a deletion.
+**Retry** uses current guidance with the original request, completed changes and their undo states. Personal rules cannot grant tool permissions or bypass history. You can [undo a deletion](workspace.md#deletion-and-recovery) even if Codex removed an instruction or skill.

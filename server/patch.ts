@@ -8,7 +8,7 @@ function conflict(text:string):never {
 }
 
 // Accept a single file per operation so each item in a batch can be
-// independently retried, confirmed or undone. Require unique exact context.
+// independently retried or undone. Require unique exact context.
 export function applyHunks(text:string,lines:string[]) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const source = text.split(/\r?\n/)

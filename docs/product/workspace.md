@@ -50,9 +50,13 @@ The `.space` folder starts hidden. [Showing it](#settings) reveals accessible fi
 
 ## Deletion and recovery
 
-Every deletion needs your confirmation, even for an empty folder or when using **Undo** or **Redo**. Check which links will break. For a folder, expand **Contents** to see the files behind the counts.
+Codex can delete notes, files and whole folders in [Chat or Search Space](codex.md) without a confirmation step, even while the browser is closed. To recover an item, open **Change history** → **All notes**, expand the Codex entry and choose **Undo** for that deletion.
 
-Choose **Undo** in the notification or [change history](history.md) to restore an item and its contents. If the name is taken, Space reports a conflict and preserves the existing files. Committed versions remain in Git history.
+Space blocks Codex from deleting files larger than 256 MiB or paths excluded by Git because **Undo** could fail. A single such file blocks deletion of the containing folder.
+
+When you delete something yourself, Space asks you to confirm and shows which links will break. For a folder, expand **Contents** to see the files behind the counts. You also confirm when clicking **Undo** or **Redo** would delete something.
+
+[Undo](history.md#undo-one-change-or-a-group) restores a folder with its contents. If the name is taken, Space reports a conflict and preserves the existing files. Committed versions remain in Git history.
 
 ## Tabs and navigation
 

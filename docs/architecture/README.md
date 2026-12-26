@@ -19,7 +19,7 @@ Suppose you ask, “Record our decision in the trip plan.”
 3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. Codex can look up public sources through the model service.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
-Only the user can approve deletion. **Stop** revokes the attempt's tools and pending approvals. **Retry** checks what already succeeded. Data work can continue without an open window. Window commands need the originating browser and its current state.
+Codex can delete files and folders without an open window or a separate confirmation. Space records each deletion for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
 
 ## Where the work happens
 

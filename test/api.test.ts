@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -110,7 +110,7 @@ test('a committed operation survives a lost reply and restart, with current undo
   assert.equal(app.store.read('A.md'),null)
 })
 
-test('deletion and redo require a fresh exact user decision, even for nested and empty folders', t => {
+test('manual deletion and redo require a fresh exact user decision, even for nested and empty folders', t => {
   const root = folder(t), actor = {window:'me'}
   const app = new Workspace(root)
   const execute = (action:string,args:object,op?:string) => app.execute(action,args,op,actor)
@@ -135,6 +135,74 @@ test('deletion and redo require a fresh exact user decision, even for nested and
   assert.throws(() => confirm(preview.token))
   confirm(pending.token)
   assert.ok(!existsSync(join(root,'folder')))
+})
+
+test('only an active agent can skip the browser preview, and the original file must be recoverable', async t => {
+  const root = folder(t), path = 'scan.bin', data = Buffer.from([255,0,254,1])
+  writeFileSync(join(root,path),data)
+  writeFileSync(join(root,'.gitignore'),'private.bin\n')
+  writeFileSync(join(root,'private.bin'),data)
+  const app = await start(root,0)
+  t.after(() => app.close())
+  const key = await binding(app.url)
+  const {store} = app.workspace
+  const args = {path,base:store.revision(path)}
+  const release = app.activateAttempt('job','run',key.window)
+  const request = {...key,action:'delete',args,op:'remove'}
+  assert.equal((await post(app.url,{...request,assignment:'job',attempt:'run'})).status,400)
+  await assert.rejects(app.execute(key.window,'delete',args,'remove','job'),/attempt/)
+  const remove = (target:typeof args) => app.execute(key.window,'delete',target,'remove','job','run')
+  await assert.rejects(remove({...args,base:'stale'}),/changed/)
+  await assert.rejects(remove({...args,path:'.space/settings.json'}),/Protected/)
+  await assert.rejects(remove({...args,path:'private.bin'}),/ignored/)
+  assert.deepEqual(store.read('private.bin'),data)
+  assert.deepEqual(store.read(path),data)
+  const {change} = await remove(args) as {change:Row}
+  assert.equal(change.origin,'Codex')
+  assert.equal(store.read(path),null)
+  release()
+  await app.execute(key.window,'undo',{id:change.id},'restore')
+  assert.deepEqual(store.read(path),data)
+  await assert.rejects(remove(args),/attempt/)
+})
+
+test('a later Git exclusion that would block Undo prevents the entire Codex folder deletion', t => {
+  const root = folder(t), actor = {window:'test',assignment:'cleanup',attempt:'run'}
+  mkdirSync(join(root,'Inbox'))
+  writeFileSync(join(root,'Inbox/Plan.md'),'Plan')
+  writeFileSync(join(root,'Inbox/Original.bin'),'Tracked')
+  const app = new Workspace(root)
+  writeFileSync(join(root,'.gitignore'),'*.bin\n')
+  assert.throws(() => app.execute('delete',{path:'Inbox',base:'dir'},'remove',actor),/ignored by Git/)
+  assert.equal(String(app.store.read('Inbox/Plan.md')),'Plan')
+  assert.equal(String(app.store.read('Inbox/Original.bin')),'Tracked')
+  assert.deepEqual(app.history.rows(),[])
+})
+
+test('undo of a Codex folder deletion restores the latest saved text, bytes and empty folders after restart', t => {
+  const root = folder(t)
+  mkdirSync(join(root,'Inbox/Empty'),{recursive:true})
+  const data = Buffer.from([0,127,255])
+  writeFileSync(join(root,'Inbox/Notes.md'),'Notes')
+  writeFileSync(join(root,'Inbox/image.png'),data)
+  writeFileSync(join(root,'Index.md'),'[[Inbox/Notes]]')
+  let app = new Workspace(root)
+  const user = {window:app.store.openWriter()}
+  const path = 'Inbox/Notes.md', op = 'draft:'+user.window+':1'
+  app.execute('writeDraft',{path,base:app.store.revision(path),text:'Recent edit'},op,user)
+  assert.deepEqual(app.history.rows(),[])
+  const {change} = app.execute('delete',{path:'Inbox',base:'dir'},'remove',
+    {...user,assignment:'cleanup',attempt:'first'}) as {change:Row}
+  assert.equal(app.store.read('Inbox'),null)
+  app = new Workspace(root)
+  assert.deepEqual(app.history.rows().map(row => row.op),['remove',op])
+  app.execute('undo',{id:change.id},'restore',user)
+  assert.equal(app.store.read('Inbox/Empty'),'dir')
+  assert.equal(String(app.store.read(path)),'Recent edit')
+  assert.deepEqual(app.store.read('Inbox/image.png'),data)
+  const preview = app.execute('redo',{id:change.id},'again',user) as {references:string[]}
+  assert.deepEqual(preview.references,['Index.md'])
+  assert.equal(app.store.read('Inbox'),'dir')
 })
 
 test('record paths, aliases and symlinks are inaccessible through text and binary actions', t => {

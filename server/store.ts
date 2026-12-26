@@ -13,6 +13,7 @@ import type { CompletedAssignment } from './completion.ts'
 
 const pending = '.space/pending/write.json'
 const writing = '.space/pending/draft.json'
+const gitOutputLimit = 256 * 1024 * 1024
 const interval = 5 * 60_000
 const absent = 'absent'
 const directory = 'dir'
@@ -143,7 +144,7 @@ export class Store {
       '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
       '-c', 'i18n.commitEncoding=UTF-8', '-c', 'i18n.logOutputEncoding=UTF-8',
       '-c', 'core.splitIndex=false', '-c', 'commit.gpgSign=false', ...args,
-    ], { cwd: this.root, env, input: input ?? '', maxBuffer: 256 * 1024 * 1024 })
+    ], { cwd: this.root, env, input: input ?? '', maxBuffer: gitOutputLimit })
     if (result.error) throw result.error
     check(result.status === 0 || (allowOne && result.status === 1), result.stderr.toString().trim() || 'Git ' + args[0] + ' failed')
     return result.stdout
@@ -664,11 +665,18 @@ export class Store {
     }
     const paths = [...items.keys()]
     this.safeIndex(paths, old)
-    const ignored = this.exclusions(paths.filter(path => !old.has(path)))
-    for (const reason of ignored.values()) throw new Error(reason)
+    // Undo must be able to read each deleted blob and recreate its now-untracked path.
+    const agentDeletion = (path:string) => change.origin === 'Codex' && !change.moves?.length && items.get(path)?.data === null
+    const ignored = this.exclusions(paths.filter(path => !old.has(path) || agentDeletion(path)))
+    for (const [path,reason] of ignored) {
+      if (agentDeletion(path)) throw Error('Cannot undo deletion of a path ignored by Git: ' + path)
+      throw new Error(reason)
+    }
     const rows: Row[] = []
     for (const { path, base, data } of items.values()) {
       const current = this.contents(path)
+      if (agentDeletion(path) && Buffer.isBuffer(current))
+        check(current.length <= gitOutputLimit, 'Cannot undo deletion of a file larger than 256 MiB: ' + path)
       const before = this.state(path, current)
       check(rev(current) === base, 'Stale revision for ' + path)
       check(!(before === directory && Buffer.isBuffer(data)) && !(blob(before) && data === directory), 'Cannot replace file type: ' + path)

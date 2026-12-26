@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { windowTest } from './browser.ts'
+import { openChangeHistory, windowTest } from './browser.ts'
 import type { Context, AgentRequest } from '../shared/agent.ts'
 import type { Turn } from '../server/driver.ts'
 import type { WindowState } from '../shared/api.ts'
@@ -189,7 +189,41 @@ test('Connect and ask, clarify across reload, stream above local results and und
   await file('Ticket').waitFor()
 })
 
-test('The original conversation shows a hidden assignment, confirmation and group undo across reload', async t => {
+test('Search Space deletes a folder immediately and Change history restores its contents after reload', async t => {
+  const image = Buffer.from([0,255,42])
+  const {page,button,file,read,root} = await windowTest(t,{
+    'Archive/Notes.md':'Saved text','Archive/Photos/scan.bin':image
+  },{},{
+    async connect() {},
+    async run({call,delta}) {
+      await call({action:'delete',op:'archive',requested:true,args:{path:'Archive',base:'dir'}})
+      delta('Removed the archive.')
+    }
+  })
+  await file('Archive').waitFor()
+  await button('Search Space').click()
+  const input = page.getByRole('combobox',{name:'Search Space'})
+  await input.fill('Delete the Archive folder')
+  await input.press('Enter')
+  await button('Connect and ask').click()
+  await page.getByRole('dialog',{name:'Search Space'}).getByText('Removed the archive.').waitFor()
+  await button('Close search').click()
+  await file('Archive').waitFor({state:'detached'})
+  assert.equal(existsSync(join(root,'Archive')),false)
+  await button('Dismiss changes').click()
+  await page.reload()
+  await openChangeHistory(page)
+  const history = page.locator('.history')
+  await history.getByRole('button',{name:/Codex · 1 change/}).click()
+  await history.getByRole('button',{name:/Archive.*delete · Codex/}).click()
+  await history.getByText('− Saved text').waitFor()
+  await history.getByRole('button',{name:'Undo',exact:true}).click()
+  await file('Archive').waitFor()
+  assert.equal(read('Archive/Notes.md'),'Saved text')
+  assert.deepEqual(readFileSync(join(root,'Archive/Photos/scan.bin')),image)
+})
+
+test('Hidden Chat deletes immediately and keeps activity and group undo across reload', async t => {
   const gate = Promise.withResolvers<void>()
   const {page,button,file,read} = await windowTest(t,{'Old.md':'Old'}, {},{
     async connect() {},
@@ -213,13 +247,12 @@ test('The original conversation shows a hidden assignment, confirmation and grou
   await button('Stop Codex').waitFor()
   await button('Hide Chat').click()
   gate.resolve()
-  await button('Chat').getByTitle('Needs your input').waitFor()
+  await page.locator('.receipt').getByText('4 changes').waitFor()
+  await file('Old').waitFor({state:'detached'})
   await button('Open in Chat').click()
-  await chat.getByText('Delete Old.md?').waitFor()
-  assert.equal(read('Old.md'),'Old')
-  await button('Delete').click()
   await chat.getByText('Removed the old copy.').waitFor()
-  await chat.getByText('Activity · 1 update',{exact:true}).nth(1).waitFor()
+  await chat.getByText('Activity · 2 updates',{exact:true}).waitFor()
+  assert.equal(await button('Delete').count(),0)
   await chat.getByText('4 changes').waitFor()
   const card = chat.getByRole('region',{name:'Codex changes'})
   await card.getByRole('button',{name:'Undo',exact:true}).last().click()
@@ -230,11 +263,12 @@ test('The original conversation shows a hidden assignment, confirmation and grou
     await button('Delete').click()
   }
   await button('Redo 3').waitFor()
+  assert.equal(read('Old.md'),'Old')
   await page.reload()
   await button('Chat').click()
   await button('Chat history').click()
   await button('Organize').click()
-  await chat.getByText('Activity · 1 update',{exact:true}).nth(1).waitFor()
+  await chat.getByText('Activity · 2 updates',{exact:true}).waitFor()
   await button('Redo 3').click()
   await button('Delete').click()
   await file('Old').waitFor({state:'detached'})

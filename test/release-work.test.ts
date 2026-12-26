@@ -21,6 +21,7 @@ async function send(page:Page,text:string) {
 
 const names = ['Pendant','Table','Rug']
 const question = 'Keep one shopping list or split by room?'
+const rugQuestion = 'Move the rug into Home too?'
 const request = 'Organize Inbox and update our plans'
 const answer = 'Keep one list'
 const update = 'See [[Home/Table]] and [[Home/Rug]].'
@@ -41,7 +42,8 @@ async function organize(t:TestContext,partial=false) {
     if (partial && name === 'Table') {
       const path = 'Inbox/Duplicate.md'
       notes[path] = 'Original measurements.'
-      steps.push({action:'delete',op:'cleanup',args:{path,base:revision(notes[path])}})
+      steps.push({action:'delete',op:'cleanup',requested:true,args:{path,base:revision(notes[path])},expect:path})
+      steps.push({action:'ask',args:{question:rugQuestion}})
     }
   }
   for (const [op,path,line] of [['plans','Home/Plans.md',update],['list','Shopping.md',shopping]]) {
@@ -77,26 +79,29 @@ async function organize(t:TestContext,partial=false) {
     const state = await service.execute('observer','agent',{action:'status'}) as AgentState
     const [job] = state.jobs
     assert.equal(job.status,partial?'waiting':'done',job.progress)
-    if (partial) assert.equal(job.deletion?.targets[0].path,'Inbox/Duplicate.md')
+    if (partial) assert.equal(job.question,rugQuestion)
     return job
   },{timeout:12000})
   const {messages} = readTranscript(read('.space/chats/'+job.conversation+'.md'))
-  assert.deepEqual(messages.map(m=>m.text),[request,question,answer,...(partial?[]:['Inbox sorted.'])])
+  assert.deepEqual(messages.map(m=>m.text),[request,question,answer,partial?rugQuestion:'Inbox sorted.'])
   assert.ok(messages.every(m=>m.assignment===job.id))
   const changes = () => app.service.workspace.history.rows().reverse()
   const rows = changes()
   assert.deepEqual(rows.map(row=>row.id),job.changes)
   assert.ok(rows.every(row=>row.assignment===job.id))
-  const paths = names.map(name=>['Home/'+name+'.md','Inbox/'+name+'.md'])
+  const completedMoves = partial ? names.slice(0,2) : names
+  const paths = completedMoves.map(name=>['Home/'+name+'.md','Inbox/'+name+'.md'])
   paths[0].push('Guide.md')
-  paths.push(['Home/Plans.md'],['Shopping.md'])
+  if (partial) paths.push(['Inbox/Duplicate.md'])
+  else paths.push(['Home/Plans.md'],['Shopping.md'])
   const git = (...args:string[]) => app.service.workspace.store.git(args).toString()
   assert.deepEqual(rows.map(row=>git('diff','--no-renames','--name-only',row.commit+'^',row.commit)
     .split('\n').filter(path=>path && !path.startsWith('.space/')).sort()),
-    paths.slice(0,partial?2:5).map(list=>list.sort()))
+    paths.map(list=>list.sort()))
 
   function check(moved:string[],edited:boolean) {
     const expected = {...notes}
+    if (partial) delete expected['Inbox/Duplicate.md']
     for (const name of moved) {
       const path = 'Inbox/'+name+'.md'
       expected['Home/'+name+'.md'] = notes[path]
@@ -111,7 +116,7 @@ async function organize(t:TestContext,partial=false) {
     assert.deepEqual(Object.fromEntries(paths.map(({path})=>[path,read(path)])),expected)
     assert.equal(git('status','--porcelain'),'')
   }
-  check(partial?names.slice(0,2):names,!partial)
+  check(completedMoves,!partial)
   return {app,check,changes,job,git}
 }
 
@@ -149,32 +154,35 @@ test('release · Inbox work finishes without a browser and group redo restores o
   assert.deepEqual(changes().map(row=>row.state),['Undone','Applied','Applied','Applied','Applied'])
 })
 
-test('release · Stop leaves only completed moves and rejects a late deletion approval',async t => {
+test('release · Stop preserves moves and deletion completed without a browser and rejects a late answer',async t => {
   const {app,check,changes,job,git} = await organize(t,true)
   const page = await app.open()
   await button(page,'Chat').getByTitle('Needs your input').waitFor()
   await button(page,'Chat').click()
-  await chat(page).getByText('Delete Inbox/Duplicate.md?').waitFor()
+  await chat(page).getByRole('article').getByText(rugQuestion,{exact:true}).waitFor()
   await chat(page).getByText(answer,{exact:true}).waitFor()
-  await card(page).getByText('2 changes').waitFor()
+  await card(page).getByText('3 changes').waitFor()
   await button(card(page),'View changes').click()
   for (const name of names.slice(0,2)) await card(page).getByText('Inbox/'+name+'.md → Home/'+name+'.md').waitFor()
-  assert.equal(await button(card(page),'Undo').count(),2)
+  await card(page).getByText('delete · Inbox/Duplicate.md').waitFor()
+  assert.equal(await button(card(page),'Undo').count(),3)
+  assert.equal(await button(chat(page),'Delete').count(),0)
   const other = await app.open()
   await button(other,'Chat').getByTitle('Needs your input').waitFor()
   await button(other,'Chat').click()
-  // Delay a genuine confirmation in transit until Stop has revoked its attempt.
+  // Hold a real answer in transit until Stop has revoked its attempt.
   let delayed:Route|undefined
   await other.route('**/api',route => {
     const request = route.request().postDataJSON()
-    if (request.action==='agent' && request.args.action==='approve') delayed = route
+    if (request.action==='agent' && request.args.action==='answer') delayed = route
     else return route.fallback()
   })
-  await button(chat(other),'Delete').click()
+  await chat(other).getByLabel('Your answer').fill('Yes')
+  await button(chat(other),'Answer').click()
   const route = await t.waitFor(()=>{ assert.ok(delayed); return delayed },{timeout:12000})
   await button(chat(page),'Stop Codex').click()
   await chat(page).getByText('Stopped',{exact:true}).waitFor()
-  assert.equal(await button(chat(page),'Delete').count(),0)
+  assert.equal(await button(chat(page),'Answer').count(),0)
   const index = git('ls-files','--stage','-z')
   const head = git('rev-parse','HEAD')
   const rejected = other.waitForResponse(response=>response.request()===route.request())
@@ -186,9 +194,9 @@ test('release · Stop leaves only completed moves and rejects a late deletion ap
   assert.equal(git('rev-parse','HEAD'),head)
   const fresh = await app.restart()
   await button(fresh,'Open in Chat').click()
-  await card(fresh).getByText('2 changes').waitFor()
+  await card(fresh).getByText('3 changes').waitFor()
   await button(chat(fresh),'Retry').waitFor()
-  assert.equal(await button(chat(fresh),'Delete').count(),0)
+  assert.equal(await button(chat(fresh),'Answer').count(),0)
   assert.deepEqual(changes().map(row=>row.id),job.changes)
   assert.equal(JSON.parse(app.read('.space/assignments/'+job.id+'.json')).status,'stopped')
   check(names.slice(0,2),false)

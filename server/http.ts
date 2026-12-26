@@ -84,27 +84,21 @@ async function dispatch(client: Client, request: WindowRequest, attempt?:string)
   }
 }
 
-function connect(client: Client, socket: WebSocket, revoke:(instance:string)=>void) {
-  function replace(state?:WindowState) {
-    const old = client.state?.custom as {instance?:string} | undefined
-    const next = state?.custom as {instance?:string} | undefined
-    if (old?.instance && old.instance !== next?.instance) revoke(old.instance)
-    client.state = state
-  }
+function connect(client: Client, socket: WebSocket) {
   client.socket = socket
   socket.on('error', () => socket.terminate())
   socket.on('close', () => {
     if (client.socket !== socket) return
     client.updated = Date.now()
     delete client.socket
-    replace()
+    delete client.state
     client.pending?.reject(Error('Window disconnected'))
   })
   socket.on('message', data => {
     try {
       const event = clientEvent.parse(JSON.parse(data.toString()))
       if (event.type === 'ack' && client.pending?.id !== event.id) return
-      if (!client.state || client.state.revision <= event.state.revision) replace(event.state)
+      if (!client.state || client.state.revision <= event.state.revision) client.state = event.state
       if (event.type === 'ack') {
         if (event.error) client.pending?.reject(new WindowChanged(event.error, client.state!))
         else client.pending?.resolve(client.state!)
@@ -125,21 +119,20 @@ export async function start(root: string, port = 4317, driver?:Driver) {
   const clients = new Map<string, Client>()
   workspace.hasUnsavedDraft = path => [...clients.values()].some(client => client.state?.unsaved?.includes(path))
   const attempts = new Map<string,{ attempt:string, window:string, used:Set<string> }>()
-  function revoke(assignment:string,attempt:string,window:string) {
+  function revoke(attempt:string,window:string) {
     const pending = clients.get(window)?.pending
     if (pending?.attempt === attempt) pending.reject(Error('Assignment attempt unavailable'))
-    workspace.revoke(assignment,attempt)
   }
   function activateAttempt(assignment:string,attempt:string,window:string) {
     if (!assignment || !attempt || !window) throw Error('Missing assignment authority')
     const previous = attempts.get(assignment)
-    if (previous) revoke(assignment,previous.attempt,previous.window)
+    if (previous) revoke(previous.attempt,previous.window)
     const active = {attempt,window,used:new Set<string>()}
     attempts.set(assignment,active)
     return () => {
       if (attempts.get(assignment) !== active) return
       attempts.delete(assignment)
-      revoke(assignment,attempt,window)
+      revoke(attempt,window)
     }
   }
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
@@ -194,7 +187,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
 
   async function execute(window: string, action: string, args: unknown, op?: string, assignment?: string, attempt?:string) {
     const authority = assignment && attempts.get(assignment)
-    if (attempt && (!authority || authority.attempt !== attempt || authority.window !== window))
+    if ((attempt || assignment && op) && (!authority || authority.attempt !== attempt || authority.window !== window))
       throw Error('Assignment attempt unavailable')
     if (action === 'agent') {
       if (assignment) throw Error('Only the user can manage Codex assignments.')
@@ -270,8 +263,7 @@ export async function start(root: string, port = 4317, driver?:Driver) {
     const params = new URLSearchParams(req.url.slice(8))
     const client = clients.get(params.get('window') ?? '')
     if (!client || client.socket || params.get('session') !== session) return socket.destroy()
-    sockets.handleUpgrade(req, socket, head, ws => connect(client, ws,
-      instance => workspace.revokeInstance(params.get('window')!,instance)))
+    sockets.handleUpgrade(req, socket, head, ws => connect(client, ws))
   })
   workspace.notify = () => {
     for (const ws of sockets.clients) if (ws.readyState === WebSocket.OPEN)

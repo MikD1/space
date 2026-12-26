@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { setImmediate } from 'node:timers/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -92,21 +91,20 @@ test('substitutions, versioned patches and protected paths',async t => {
   assert.equal(app.workspace.history.rows().length,5)
 })
 
-test('stopped batches, late approvals and lost replies never replay an undone change',async t => {
+test('Stop blocks a queued batch deletion and lost replies never replay an undone change',async t => {
   const {send,call,agent,app,control,job} = await local(t,{[path]:body})
   await send('beta','b')
   const {attempt} = await job('beta')
   const old = control.turn
   const first = add('Made.md','make')
-  const batch = call('batch',{items:[first,{action:'patch',op:'remove',args:{
-    base:version(body),patch:patch(path,'','Delete')
-  }},add('Late.md','late')]})
+  const remove = {action:'patch',op:'remove',args:{base:version(body),patch:patch(path,'','Delete')}}
+  const question = 'Which note is obsolete?'
+  const batch = call('batch',{items:[first,{action:'ask',args:{question}},remove,add('Late.md','late')]})
   const rejected = assert.rejects(batch,/stopped|attempt|expired|active|available/i)
-  for (let i=0;i<30 && !(await job('beta')).deletion;i++) await setImmediate()
-  const {token} = (await job('beta')).deletion!
+  await t.waitFor(async () => assert.equal((await job('beta')).question,question))
   await agent({action:'stop',id:'beta',attempt})
   await rejected
-  await assert.rejects(agent({action:'approve',id:'beta',attempt,token,allow:true}))
+  await assert.rejects(old.call(remove),/active/)
   const row = app.workspace.history.rows()[0]
   assert.equal(row.op,'beta:make')
   const next = await app.execute('local','undo',{id:row.id},'manual') as {token:string}
@@ -128,23 +126,51 @@ test('stopped batches, late approvals and lost replies never replay an undone ch
   assert.equal(app.workspace.history.rows().length,2)
 })
 
-test('approved patch deletion needs the exact pending token and changes once',async t => {
+test('a queued batch deletion is rejected while a concurrent question awaits an answer',async t => {
+  const {send,call,agent,app,job} = await local(t,{[path]:body})
+  await send('queue')
+  const remove = {action:'delete',args:{path,base:version(body)},op:'remove'}
+  const batch = call('batch',{items:[remove]})
+  const question = call('ask',{question:'Which note is obsolete?'})
+  const {id,attempt,questionId} = await job('queue')
+  const [result] = await batch as {error?:string}[]
+  await agent({action:'answer',id,attempt,questionId:questionId!,text:path})
+  assert.equal(await question,path)
+  assert.equal(String(app.workspace.store.read(path)),body)
+  assert.deepEqual(app.workspace.history.rows(),[])
+  assert.match(result.error!,/Waiting for input/)
+  await call(remove.action,remove.args,remove.op)
+  assert.equal(app.workspace.store.read(path),null)
+})
+
+test('a patch deletion and creation finish in one batch and support immediate group undo and redo',async t => {
   const {send,job,call,agent,app} = await local(t,{[path]:body})
   await send('erase')
-  const action = call('patch',{base:version(body),patch:patch(path,'','Delete')},'remove')
-  await setImmediate()
-  const {attempt,deletion} = await job('erase')
-  assert.equal(deletion?.targets[0].path,path)
-  const request = {action:'approve' as const,id:'erase',attempt,allow:true}
-  await assert.rejects(agent({...request,token:'wrong'}))
+  const args = {base:version(body),patch:patch(path,'','Delete')}
+  await assert.rejects(call('patch',{...args,base:version('Old')},'stale'),/Patch conflict/)
   assert.equal(String(app.workspace.store.read(path)),body)
-  t.mock.timers.enable({apis:['Date'],now:Date.now()})
-  t.mock.timers.tick(601000)
-  await agent({...request,token:deletion!.token})
-  await action
+  const items = [{action:'patch',op:'remove',args},add('New.md','create')]
+  const results = await call('batch',{items}) as {result:{change:Row}}[]
+  const [removed,created] = results.map(row => row.result.change)
+  const {attempt,status,changes} = await job('erase')
+  assert.equal(status,'running')
+  assert.deepEqual(changes,[removed.id,created.id])
   assert.equal(app.workspace.store.read(path),null)
-  await assert.rejects(agent({...request,token:deletion!.token}))
-  assert.equal(app.workspace.history.rows().length,1)
+  assert.equal(String(app.workspace.store.read('New.md')),'Hi')
+  await call('undoGroup',{assignment:'erase'},'back')
+  assert.equal(String(app.workspace.store.read(path)),body)
+  assert.equal(app.workspace.store.read('New.md'),null)
+  await call('redoGroup',{assignment:'erase'},'forward')
+  assert.equal(app.workspace.store.read(path),null)
+  assert.equal(String(app.workspace.store.read('New.md')),'Hi')
+  await agent({action:'stop',id:'erase',attempt})
+  await app.execute('local','undo',{id:removed.id},'manual')
+  await agent({action:'retry',id:'erase',attempt})
+  const replay = await call('patch',args,'again') as {change:Row}
+  assert.equal(replay.change.id,removed.id)
+  assert.equal(replay.change.state,'Undone')
+  assert.equal(String(app.workspace.store.read(path)),body)
+  assert.equal(app.workspace.history.rows().length,2)
 })
 
 test('input revisions, exported JSON, unreadable sources and original PDF pages remain independent of notes',async t => {

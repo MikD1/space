@@ -43,7 +43,7 @@ Even after deleting the last file and restarting Space, you can reopen the view 
 
 ## What runs when you open a view
 
-Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Only you can approve a deletion.
+Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
 
 Updating shared custom code or undoing an update affects every file that uses it. Moving a note or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 

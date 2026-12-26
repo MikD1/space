@@ -10,7 +10,7 @@ Space gives five private tools to the Codex sessions it starts from Chat or **Se
 | `write_stdin` | Send text, close the pipe or poll a running command. | Send a keyword and read matching rows. |
 | `prepare_image` | Make a temporary read-only copy of one image at its current revision. | Inspect a diagram with Codex's `view_image`. |
 
-Only `space` can apply an agent edit. You can review it in **Change history** and undo it. **Only you can confirm deletion**, including a deletion requested through a patch or undo. Codex cannot approve its own requests, save tab snapshots or start assignments.
+Only `space` can apply an agent edit. Codex deletions take effect without confirmation, including through `patch`, `invokeView`, undo or redo. You can [review and undo them](../product/workspace.md#deletion-and-recovery) in **Change history**. Codex cannot confirm a manual deletion, save tab snapshots or start assignments.
 
 [Codex capabilities](#codex-capabilities) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
 
@@ -147,7 +147,8 @@ Codex edits commit immediately. The editor’s temporary writes and their public
 
 - Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. If the reply to a direct edit such as `save` is lost, repeat the request with the same ID and arguments. Space rejects changed arguments for a committed ID.
 - Set `requested` to true only for explicit requests. Other edits initially show their diff.
-- [Background work](../product/codex.md#long-running-assignments) can continue without a browser. Questions and deletions wait for you. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
+- `delete` removes a file or a folder with all its contents as one change. Space rejects deletion if Git exclusions or the [file size limit](../product/workspace.md#deletion-and-recovery) would block undo.
+- [Background work](../product/codex.md#long-running-assignments) can continue without a browser. A call to `ask` waits for your answer. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
 
 ## Working through a folder
 

@@ -97,7 +97,7 @@ function action<A extends z.ZodType>(description: string, args: A, result: z.Zod
 }
 const mutation = <A extends z.ZodType>(description: string, args: A) => action(description, args, changed, true)
 
-// Only the connected browser has confirmation authority.
+// Only the requesting browser window can confirm a manual deletion.
 export const catalog = {
   actions: action('Discover available actions and schemas', empty, z.array(z.object({ name: key }))),
   snapshot: action('Read files, change history and recovery warnings', empty,
@@ -155,7 +155,7 @@ export const catalog = {
   restore: mutation('Restore Markdown as a new edit. Check detail for the recorded source and side, read for the current path and base',
     base.extend({id:key, source:path, side:z.enum(['before','after'])})),
   mkdir: mutation('Create an empty folder', target),
-  delete: mutation('Request deletion of a file or folder and its contents', base),
+  delete: mutation('Delete a file or a folder and its contents as one undoable change', base),
   undo: mutation('Reverse one applied change', reversal),
   redo: mutation('Reapply one undone change', reversal),
   undoGroup: mutation('Reverse remaining changes in an assignment', group),

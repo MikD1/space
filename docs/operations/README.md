@@ -27,6 +27,8 @@ Space runs with [one workspace per instance](../architecture/design.md#one-works
 
 ## Backups and restore
 
+Space reads at most 256 MiB per Git blob for **Undo**. Git ignore rules can also prevent recovery of a previously tracked path. Codex checks these limits before deleting. Before a manual deletion, check the file size and ignore rules and keep a backup.
+
 Include `.space/attachments/` in backups and allow Git to track new [note images](../product/notes.md#attachments-and-images). After restoring, open a note with a pasted image and check that it renders.
 
 The prototype stores no durable work. For a service workspace, switch each active editor to **Read note**, resolve any warnings and stop the service cleanly. Check that the last edits reached Git before cloning. A clone carries only committed versions. For a [complete backup](../architecture/design.md#portable-markdown-workspace), copy the whole folder including `.space` and `.git`. Reopen a copy at a different path. Check tabs, a note link, a saved view, a citation, a previous version and undo. A full clone includes `.space/settings.json` when configured and the commits that identify completed work. Preserve the complete branch and its commit messages for undo, change cards and duplicate request detection. Only a folder copy includes local tabs and pending output. The search index is disposable. A new VM needs its own Codex login for new requests.
@@ -67,13 +69,13 @@ The offline fixture needs bubblewrap at `/usr/bin/bwrap` with `--ro-bind-fd` and
 
 [Saved choices](../product/codex.md#choose-a-model) travel in Git with the workspace defaults in `.space/settings.json` and individual conversations in `.space/chats/`. After moving a workspace or changing accounts, refresh the model list in Settings. If a saved choice is unavailable, choose a supported pair or reset the preference. A catalog entry alone cannot verify account access to a model.
 
-Keep [`guidance/instructions.md`](../../guidance/instructions.md) and `sdk/` with the matching service in the installation. Each attempt receives the core, any `.space/instructions.md` preferences and a [catalog of workspace skills](../product/skills.md#what-codex-receives). Codex reads relevant skills and SDK material as needed. Space configures [private tools](../architecture/tools.md) for its own CLI process. Deletion requires confirmation in Space. No global Codex configuration is needed.
+Keep [`guidance/instructions.md`](../../guidance/instructions.md) and `sdk/` with the matching service in the installation. Each attempt receives the core, any `.space/instructions.md` preferences and a [catalog of workspace skills](../product/skills.md#what-codex-receives). Codex reads relevant skills and SDK material as needed. Space configures [private tools](../architecture/tools.md) for its own CLI process. No global Codex configuration is needed.
 
 For Code Mode, keep the executable `codex-code-mode-host` from the same package next to the native CLI. Without this file Space starts with direct tools. Live web search uses the model service. A command reporting no network is expected. Check the search status and the source link in the answer. Image generation availability depends on the account and model.
 
 The working directory of a script or terminal command is a read-only view of workspace materials. Per-attempt scratch lives outside the workspace. Each command has 30 seconds, 512 KiB per output stream and 256 MiB per file, including across polls. Up to four terminal sessions can be pending. PDF text extraction runs locally. No OCR is included.
 
-Closing the browser leaves accepted work in the service. Return to the original Chat or Search Space for questions and confirmations. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
+The service continues accepted work, including deletions, after the browser closes. Return to Chat or Search Space to answer questions. Use [Change history](../product/history.md) to undo a deletion. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
 
 ## Release checks
 

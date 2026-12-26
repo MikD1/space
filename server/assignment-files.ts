@@ -146,12 +146,12 @@ export class AssignmentFiles {
     return true
   }
 
-  // Never publish one-off exchanges, approval tokens, runtime errors or uncommitted deltas.
+  // Never publish one-off exchanges, runtime errors or uncommitted deltas.
   private checkpointData(entry:Assignment) {
     const {job,base,hash,overlay} = entry
-    const {attempt,changes,unsolicited,processed,progress,partial,question,deletion} = job
+    const {attempt,changes,unsolicited,processed,progress,partial,question} = job
     return bytes({
-      hash,base,attempt,changes,unsolicited,processed,progress,partial,stream:job.stream,question,deletion,
+      hash,base,attempt,changes,unsolicited,processed,progress,partial,stream:job.stream,question,
       overlay,context:overlay ? entry.context : undefined
     })
   }

@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 
-// Only these fields can enter a completion in the Git log. Request context,
-// partial responses and confirmation credentials belong to the running job.
+// Only these fields can enter a completion in the Git log. Request context
+// and partial responses belong to the running job.
 export const completedAssignment = z.strictObject({
   id: key,
   attempt: key,

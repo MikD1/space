@@ -20,7 +20,7 @@ model {
       tools = component 'Private tools' 'Serves action schemas on demand and binds calls to each attempt and window' {
         technology 'MCP, Unix socket'
       }
-      actions = component 'Workspace actions' 'Lists views, validates requests and confirms destructive actions' {
+      actions = component 'Workspace actions' 'Validates edits, previews manual deletions and applies Codex changes directly' {
         technology 'TypeScript, Zod'
       }
       documents = component 'Document operations' 'Reads installed and workspace view definitions, plans linked moves and validates edits' {

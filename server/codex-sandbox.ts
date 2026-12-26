@@ -92,7 +92,7 @@ export function appServer(root:string, socket:string, options:Options) {
       '-c','agents.max_threads=3','-c','agents.max_depth=1',
       '-c','forced_login_method="chatgpt"','-c','cli_auth_credentials_store="file"',
       '-c','web_search="live"','-c','projects."/space".trust_level="trusted"',
-      // Keep these direct so each call reaches the attempt and confirmation checks.
+      // Keep these direct so each call reaches the attempt checks.
       '-c','mcp_servers.space={command="/runtime/node",args=["/runtime/mcp.mjs"],tool_timeout_sec=3600,'+
         'required=true,omit_tools_from=["deferred","code_mode"],enabled_tools='+JSON.stringify(privateNames)+
         ',tools={'+privateNames.map(name=>name+'={approval_mode="approve"}').join(',')+'}}'

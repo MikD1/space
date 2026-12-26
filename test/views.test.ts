@@ -335,7 +335,7 @@ test('views can read shared images only through a matching reference in an ordin
   assert.throws(() => w.call('attachment',{path:cover,note:month+'/Private.md'}),/Expected an image referenced/)
 })
 
-test('active attempt invokes exactly one published operation. Revocation cancels stale deletion approval', async t => {
+test('only an active attempt can invoke a published view deletion, once and on the current instance', async t => {
   const root = folder(t)
   writeFileSync(join(root,path),body)
   const app = await start(root,0)
@@ -371,19 +371,24 @@ test('active attempt invokes exactly one published operation. Revocation cancels
   assert.equal(row.origin,'Codex')
   assert.equal(row.assignment,'job')
   const deletion = await publish('delete',{path,base:app.workspace.store.revision(path)},2)
-  const stale = await invoke(deletion) as {token:string}
   ws.send(JSON.stringify({type:'state',state:{revision:3}}))
   const pong = once(ws,'pong')
   ws.ping()
   await pong
-  await assert.rejects(app.execute(window,'confirm',{token:stale.token}),/unavailable/)
-  const fresh = await publish('delete',{path,base:app.workspace.store.revision(path)},4)
-  const {token} = await invoke(fresh) as {token:string}
-  release()
-  await assert.rejects(app.execute(window,'confirm',{token}),/unavailable/)
-  await assert.rejects(invoke(deletion),/attempt/)
+  await assert.rejects(invoke(deletion),/unavailable/)
   assert.equal(String(app.workspace.store.read(path)),'Changed')
-  assert.equal(app.workspace.history.rows().length,1)
+  const fresh = await publish('delete',{path,base:app.workspace.store.revision(path)},4)
+  const removed = await invoke(fresh) as Result
+  assert.ok('change' in removed)
+  assert.equal(removed.change.assignment,'job')
+  assert.equal(app.workspace.store.read(path),null)
+  await assert.rejects(invoke(fresh),/already invoked/)
+  await app.execute(window,'undo',{id:removed.change.id},randomUUID())
+  const late = await publish('delete',{path,base:app.workspace.store.revision(path)},5)
+  release()
+  await assert.rejects(invoke(late),/attempt/)
+  assert.equal(String(app.workspace.store.read(path)),'Changed')
+  assert.equal(app.workspace.history.rows().length,2)
   ws.close()
 })
 

@@ -1,5 +1,4 @@
 import test from 'node:test'
-import { setImmediate } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 import { controller, helpers, local } from './control.ts'
@@ -143,7 +142,7 @@ test('the private catalog controls every browser command with an acknowledgment 
   assert.deepEqual(service.workspace.history.rows().map(r => r.assignment),['commands','commands'])
 })
 
-test('all shared data actions can run in a current attempt and approvals stay with the user',async t => {
+test('all shared data actions run in a current attempt and only questions wait for input',async t => {
   const {call,app,job,agent,send} = await local(t,files)
   await send('data','c')
   const names = new Set((await call('actions') as {name:string}[]).map(row => row.name))
@@ -208,14 +207,15 @@ test('all shared data actions can run in a current attempt and approvals stay wi
   await use('updateSource',{implementation,base,source:{api,html,js,css:css+'\np {}'}},'layout')
   await use('patch',{base:revision('Book.md'),patch:'*** Begin Patch\n*** Update File: Book.md\n@@\n ![Cover](Images/Cover.png)\n+Read now\n*** End Patch'},'update')
   await use('batch',{items:[{action:'read',args:{path}}]})
-  const approval = use('delete',{path:'Book.md',base:revision('Book.md')},'delete')
-  await setImmediate()
-  const pending = await job('data')
-  assert.ok(pending.deletion)
-  await agent({action:'approve',id:'data',attempt:pending.attempt,token:pending.deletion.token,allow:true})
-  await approval
+  const removed = await use('delete',{path:'Book.md',base:revision('Book.md')},'delete') as Result
+  assert.ok('change' in removed)
+  assert.equal(removed.change.action,'delete')
+  assert.equal(revision('Book.md'),'absent')
+  assert.equal((await job('data')).status,'running')
   const clarify = use('ask',{question:'Where to file?'})
-  await agent({action:'answer',id:'data',attempt:pending.attempt,questionId:(await job('data')).questionId!,text:'On the desk'})
+  const {attempt,questionId,status} = await job('data')
+  assert.equal(status,'waiting')
+  await agent({action:'answer',id:'data',attempt,questionId:questionId!,text:'On the desk'})
   assert.equal(await clarify,'On the desk')
   const source = Buffer.from('Group')
   app.workspace.execute('save',{path:'Independent.md',base:'absent',text:source.toString()},'prior',{window:'other',assignment:'prior'})
