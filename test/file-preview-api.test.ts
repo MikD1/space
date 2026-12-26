@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { linkSync, symlinkSync, truncateSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { local } from './control.ts'
-import type { Snapshot } from '../shared/api.ts'
+import { catalog, validate, type Snapshot } from '../shared/api.ts'
 import { rev } from '../server/store.ts'
 
 const MiB = 1024 * 1024
@@ -49,6 +50,35 @@ test('preview returns only fixed raster MIME types and rejects oversized images'
   await assert.rejects(preview('Large.jpg','ignored'),/20 MiB/)
 })
 
+test('PDF preview returns the original bytes at the requested revision and rejects oversized files',async t => {
+  const path = '.space/attachments/2026-12/Ticket.PDF'
+  const pdf = Buffer.from('%PDF-1.7\n%\xff\0\xab\n%%EOF','latin1')
+  const {app,root,put} = await local(t,{[path]:pdf})
+  const preview = (base:string) => app.execute('local','preview',{path,base})
+  assert.deepEqual(await preview(rev(pdf)),{kind:'pdf',size:pdf.length,base64:pdf.toString('base64')})
+  assert.deepEqual(app.workspace.store.read(path),pdf)
+  assert.deepEqual(app.workspace.history.rows(),[])
+  put(path,'%PDF-1.4\n')
+  await assert.rejects(preview(rev(pdf)),/changed/)
+  truncateSync(join(root,path),32*MiB+1)
+  await assert.rejects(preview('ignored'),/32 MiB/)
+})
+
+test('open advertises an optional one-based PDF page and preserves literal # characters in names',() => {
+  const command = z.toJSONSchema(catalog.command.args)
+  const args = command.oneOf?.find(item => {
+    const action = item.properties?.action
+    return typeof action === 'object' && action.const === 'open'
+  })?.properties?.args
+  assert.ok(typeof args === 'object' && !args.required?.includes('page'))
+  const page = args.properties?.page
+  assert.ok(typeof page === 'object' && page.type === 'integer' && page.exclusiveMinimum === 0)
+  for (const path of ['A.pdf#notes/Plan.md','Ticket.pdf#copy.pdf']) {
+    const request = {revision:0,action:'open',args:{path}}
+    assert.deepEqual(validate('command',request).args,request)
+  }
+})
+
 test('preview remains browser-only and uses normal workspace path restrictions',async t => {
   const {app,root,send,call} = await local(t,{'Data.txt':'hello','Note.md':'hello','Print.PDF':'hello'})
   const base = rev(Buffer.from('hello'))
@@ -57,12 +87,12 @@ test('preview remains browser-only and uses normal workspace path restrictions',
   await assert.rejects(call('preview',args),/User action required/)
   assert.throws(()=>app.workspace.execute('preview',args,undefined,{window:'me',assignment:'reader'}),/browser/)
   await assert.rejects(app.execute('local','preview',{path:'Missing.txt',base}),{message:'File unavailable: Missing.txt'})
-  for (const path of ['Note.md','Print.PDF'])
-    await assert.rejects(app.execute('local','preview',{path,base}),/File preview unavailable/)
+  await assert.rejects(app.execute('local','preview',{path:'Note.md',base}),/File preview unavailable/)
+  await assert.rejects(app.execute('local','preview',{path:'Print.PDF',base}),/Invalid PDF header/)
   symlinkSync('Data.txt',join(root,'soft'))
   linkSync(join(root,'Data.txt'),join(root,'hard'))
   for (const path of ['.git/HEAD','.space/settings.json','.space/chats/c.md','.space/pending/job-reader.json',
-    '.space/tabs.json','.space/assignments/reader.json','../Data.txt','/Data.txt','soft','hard']) {
+    '.space/tabs.json','.space/assignments/reader.json','../Data.txt','/Data.txt','../Ticket.pdf','soft','hard']) {
     await assert.rejects(app.execute('local','preview',{path,base}),/Protected|Unsafe/)
   }
 })

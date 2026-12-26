@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
   Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, File, FileText,
-  FolderClosed, FolderPlus, PanelsTopLeft, PanelLeft, Plus, FileImage, LayoutGrid, Pencil, PenLine,
+  FolderClosed, FolderPlus, PanelsTopLeft, PanelLeft, Plus, FileImage, FileStack, LayoutGrid, Pencil, PenLine,
   Trash2, X, History, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
   Lightbulb, Mail, Map as MapIcon, Music, Notebook, Palette, Plane, Rocket, Star, TreePine, User, Wallet
 } from 'lucide-react'
+import { pdfPath } from '../shared/api.ts'
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
-import { SpaceWindow, notePath, previewPath, viewPath, join, parent, title } from './window.ts'
+import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
 import { ModelPicker } from './model-picker.tsx'
 import './files.css'
 
@@ -29,6 +30,7 @@ function folderIcon(app: SpaceWindow, path: string) {
 export function fileIcon(path: string) {
   if (notePath(path)) return FileText
   if (viewPath(path)) return PanelsTopLeft
+  if (pdfPath(path)) return FileStack
   return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
 }
 
@@ -214,7 +216,7 @@ function Actions({app, menu, entries, close, move}: {
       </div>
     </> : <>
       {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><PanelsTopLeft/>Open</button>}
-      {!dir && (note || saved || previewPath(path)) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
+      {!dir && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
       {note && indexedNote(path) && <button onClick={() => {
         close()
         app.run(() => app.openHistory(path))
@@ -324,7 +326,6 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         const open = app.expanded.has(path)
         const note = !dir && notePath(path)
         const saved = !dir && viewPath(path)
-        const openable = note || saved || !dir && previewPath(path)
         const Glyph = dir ? folderIcon(app, path) : fileIcon(path)
         return <div key={path}>
           {creating?.entry?.path === path ? <NameField app={app}/> :
@@ -342,7 +343,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 if (e.key === 'F2' && path !== '.space') { e.preventDefault(); start(app, 'rename', folder, entry) }
                 if (e.shiftKey && e.key === 'F10') { e.preventDefault(); show(entry, e.target as HTMLElement) }
               }}>
-              <button className="tree-item" title={path} aria-disabled={!dir && !openable}
+              <button className="tree-item" title={path}
                 aria-keyshortcuts={path === '.space' ? 'Shift+F10' : 'F2 Shift+F10'}
                 onClick={e => {
                   if (dir) {
@@ -350,7 +351,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                     if (open) app.expanded.delete(path)
                     else app.expanded.add(path)
                     app.changed()
-                  } else if (openable) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
+                  } else app.run(() => app.open(path, e.ctrlKey || e.metaKey))
                 }}
                 aria-current={app.folder ? app.folder === path || undefined : activeFile === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>

@@ -25,7 +25,7 @@ Codex can delete files and folders without an open window or a separate confirma
 
 | Part | Responsibility |
 | --- | --- |
-| Browser | React and CodeMirror hold drafts, tabs and navigation. The active [file preview](design.md#documents-and-images) reads bounded content at the current revision. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
+| Browser | React and CodeMirror hold drafts, tabs and navigation. The active [file preview](design.md#documents-and-images) reads bounded content at the current revision. PDF.js renders PDF pages locally. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links. Operation IDs prevent a lost reply from causing a duplicate write. |
 | Search worker | Rebuilds an in-memory SQLite index from notes and chat transcripts. Reports incomplete coverage while indexing. Links and tasks point to occurrences in a specific note revision. |
 | [Views](design.md#view-files) | The service lists one entry per implementation. Files can supply independent settings. Tasks, Knowledge Graph and custom views all run in isolated frames and the host checks each named action against the input or agent request. |

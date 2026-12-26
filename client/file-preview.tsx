@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { standardKeymap } from '@codemirror/commands'
@@ -8,6 +8,10 @@ import type { Page, SpaceWindow } from './window.ts'
 import './file-preview.css'
 
 type Props = {app:SpaceWindow, page:Page}
+
+const PdfReader = lazy(() => import('./pdf-reader.tsx').catch(() => ({
+  default: () => <div role="alert" className="file-info scroll">Could not load the PDF reader. Reload Space and try again.</div>
+})))
 
 // A snapshot anchors both axes to the visible lines without retaining the document.
 const positions = new WeakMap<Page,{base:string,position:ReturnType<EditorView['scrollSnapshot']>}>()
@@ -83,6 +87,9 @@ function Preview({app,page,base}:Props & {base:string}) {
   if (error) return <div role="alert" className="file-info scroll">{error}</div>
   if (!data) return <div role="status" className="file-info scroll">Opening file…</div>
   if (data.kind === 'image') return <Picture page={page} data={data}/>
+  if (data.kind === 'pdf') return <Suspense fallback={<div role="status" className="file-info scroll">Opening PDF…</div>}>
+    <PdfReader page={page} base={base} base64={data.base64}/>
+  </Suspense>
   if (data.kind === 'text') return <>
     {data.truncated && <div role="status" className="banner">Truncated preview. Showing the first 1 MiB.</div>}
     <PlainText page={page} text={data.text} base={base}/>
@@ -100,6 +107,7 @@ function Preview({app,page,base}:Props & {base:string}) {
 export function FilePreview({app,page}:Props) {
   const file = app.data.tree.find(item => !item.dir && item.path === page.path)
   if (!file) return <div role="alert" className="file-info scroll">File unavailable.</div>
+  if (page.pdfPage === 0) return <div role="alert" className="file-info scroll">Invalid PDF page. Page numbers start at 1.</div>
   // Never reuse rendered bytes after a move, revision change or reconnection.
   return <Preview key={JSON.stringify([file.path,file.rev,app.link.session?.window])}
     app={app} page={page} base={file.rev}/>

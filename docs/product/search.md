@@ -15,7 +15,7 @@ Outside **Views**, **Ask Codex** is selected first. Typing stays local. To open 
 
 Space matches text without regard to case and treats Cyrillic `ё` and `е` alike. Use up to 256 characters for local search. **Next** and **Previous** page through matches. Ask Codex explicitly to investigate different phrasings.
 
-Note results exclude `.space` and saved view settings. **Chats** searches messages in Space conversations, even with Codex disconnected. To check a PDF or a [ChatGPT export](knowledge.md#chatgpt-exports), ask Codex to read the original.
+Note results exclude `.space` and saved view settings. **Chats** searches messages in Space conversations, even with Codex disconnected. The contents of PDFs, images and raw exports stay outside the index. [Open a file](workspace.md#read-files) to inspect it directly or ask Codex to read the original.
 
 While the index builds, search and [task lists](tasks.md) can show incomplete results. They refresh automatically. If Space identifies unreadable files, correct the problem and choose **Retry**. If a selected result has changed on disk, search again.
 

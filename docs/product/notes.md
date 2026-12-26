@@ -63,6 +63,6 @@ Removing the link leaves the image on disk. To reuse or delete the file, turn on
 
 Use a regular link such as `[Map](../Maps/Route.png)` or `[Expenses](Costs.csv)` to [open the file](workspace.md#read-files) in the tab. An embedded image with a leading `!` stays in the note. Links to files in `.space/attachments/` work while the folder is hidden.
 
-PDF references show their local path on hover. Ask Codex to read text from a PDF and cite the filename and page. Scans may need separate text recognition. Undoing the note edit leaves the attachment intact for follow-up questions.
+Use `[Ticket](Ticket.pdf#page=2)` to open the second page of a PDF in the same folder. Count from the first page, even if the printed page numbers start later. Space preserves the page number when it repairs links after a move. A missing file or invalid page is marked as unavailable. Undoing a note edit leaves the attachment intact.
 
 [Space overview](README.md) · [Workspace and files](workspace.md)

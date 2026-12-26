@@ -18,11 +18,15 @@ import { toolServer } from './tools.ts'
 import type { downloadAttachment } from './download-attachment.ts'
 
 const dist = join(import.meta.dirname, '..', 'dist')
-const mime: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
+const mime: Record<string, string> = {
+  '.js':'text/javascript', '.css':'text/css', '.html':'text/html',
+  '.bcmap':'application/octet-stream', '.pfb':'application/octet-stream', '.ttf':'font/ttf'
+}
+const pdfAsset = /^pdfjs\/(?:cmaps\/[\w-]+\.bcmap|standard_fonts\/[\w-]+\.(?:pfb|ttf)|wasm\/(?:jbig2|openjpeg)_nowasm_fallback\.js)$/
 
 function asset(url: string) {
   const name = url === '/' || url === '/index.html' ? 'index.html' : url.slice(1)
-  if (name !== 'index.html' && name !== 'frame.html' && !/^assets\/[\w.-]+\.(js|css)$/.test(name)) return
+  if (name !== 'index.html' && name !== 'frame.html' && !/^assets\/[\w.-]+\.(js|css)$/.test(name) && !pdfAsset.test(name)) return
   const path = join(dist, name)
   if (!existsSync(path) || realpathSync(path) !== path) return
   return { type: mime[extname(path)], data: readFileSync(path) }

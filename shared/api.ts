@@ -16,9 +16,11 @@ const size = z.int().nonnegative()
 const filePreview = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('text'), size, text:z.string(), truncated:z.boolean()}),
   z.strictObject({kind:z.literal('image'), size, mime:key, base64:z.string()}),
+  z.strictObject({kind:z.literal('pdf'), size, base64:z.string()}),
   z.strictObject({kind:z.literal('binary'), size})
 ])
 export type FilePreviewData = z.infer<typeof filePreview>
+export const pdfPath = (path:string) => /\.pdf$/i.test(path)
 const fileChange = z.object({ path, before: z.string().nullable(), after: z.string().nullable(), restoreUnavailable: z.string().optional() })
 export type FileChange = z.infer<typeof fileChange>
 const pendingDraft = z.object({ path, rev: key, op: key })
@@ -46,11 +48,16 @@ const revision = z.int().nonnegative()
 export const openTarget = target.extend({
   base: key.optional(), selection: z.tuple([revision,revision]).optional()
 })
+const openArgs = openTarget.extend({
+  newTab: z.boolean().optional(), background: z.boolean().optional(),
+  page: z.int().positive().optional().describe('One-based PDF page. Use a plain PDF path without #page=, base or selection.')
+}).refine(({path,page,base,selection}) => {
+  if (/\.pdf#page=\d+$/i.test(path)) return false
+  return pdfPath(path) ? base === undefined && selection === undefined : page === undefined
+})
 const toggle = z.strictObject({ show: z.boolean() })
 const command = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('open'), args: openTarget.extend({
-    newTab: z.boolean().optional(), background: z.boolean().optional()
-  }), revision }),
+  z.strictObject({ action: z.literal('open'), args: openArgs, revision }),
   z.strictObject({ action: z.literal('search'), args: z.strictObject({
     query:z.string(), group:z.enum(['All','Commands','Notes','Chats','Views']).optional()
   }), revision }),

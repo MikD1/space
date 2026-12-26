@@ -1,0 +1,60 @@
+.pdf-reader { display: flex; flex-direction: column; min-height: 0; flex: 1 }
+.pdf-controls {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 4px; padding: 4px 8px; min-height: 40px; border-block: 1px solid var(--line);
+  font-size: 13px; font-variant-numeric: tabular-nums; color: var(--subtle);
+}
+.pdf-controls input {
+  width: 7ch; padding: 2px 4px; text-align: center;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 5px; color: var(--ink);
+}
+.pdf-controls input:focus-visible { outline-offset: 0 }
+.pdf-controls .banner { flex-basis: 100%; text-align: center }
+.pdf-controls span:first-of-type { margin: 0 9px 0 2px }
+.pdf-controls span:last-of-type { min-width: 5ch; text-align: center }
+.pdf-pages { flex: 1; position: relative; min-height: 0; container-type: size }
+.pdf-scroll { position: absolute; inset: 0; background: var(--hover) }
+.pdf-scroll:focus-visible { outline-offset: -2px }
+
+/* Only the page, canvas and selectable text layers of PDF.js are mounted.
+   Keep the viewer's geometry local instead of importing its global theme. */
+.pdf-reader .pdfViewer { padding-block: 10px }
+.pdf-reader .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative; margin-inline: auto; direction: ltr; background: white;
+  box-shadow: 0 1px 5px #23294226;
+}
+.pdf-reader .page + .page { margin-top: 12px }
+/* Give even a short final page enough scrolling room to align at the top. */
+.pdf-reader .page:last-child::after {
+  content: ""; position: absolute; top: 0; left: 0; width: 1px; height: 100cqh; pointer-events: none;
+}
+.pdf-reader .canvasWrapper { width: 100%; height: 100%; overflow: hidden }
+.pdf-reader .canvasWrapper canvas {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; contain: content;
+}
+.pdf-reader .textLayer {
+  --min-font-size: 1;
+  position: absolute; inset: 0; overflow: clip; transform-origin: 0 0;
+  line-height: 1; text-size-adjust: none; forced-color-adjust: none;
+}
+.pdf-reader .textLayer :is(span,br) {
+  position: absolute; white-space: pre; color: transparent; cursor: text; user-select: text;
+  transform-origin: 0 0;
+}
+.pdf-reader .textLayer span:not(.markedContent) {
+  z-index: 1;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+  transform: rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(calc(1 / var(--min-font-size)));
+}
+.pdf-reader .textLayer .markedContent { display: contents }
+.pdf-reader .textLayer ::selection { background: #527ffb55; color: transparent }
+.pdf-reader .textLayer br::selection { background: transparent }
+.pdf-reader .endOfContent { position: absolute; inset: 100% 0 0; user-select: none }
+.pdf-reader .selecting .endOfContent { top: 0 }
+.pdf-reader [data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%) }
+.pdf-reader [data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%) }
+.pdf-reader [data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%) }

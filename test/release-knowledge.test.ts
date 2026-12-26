@@ -38,6 +38,16 @@ function checkOriginal(app:App,pdf:Buffer) {
   assert.deepEqual(app.service.workspace.store.git(['show','HEAD:Rail.pdf']),pdf)
 }
 
+async function checkPage(page:Page, number:number, text:string) {
+  const layer = page.locator(`.pdfViewer .page[data-page-number="${number}"] .textLayer`)
+  await layer.getByText(text).first().waitFor()
+  assert.equal(await page.getByLabel('Page number',{exact:true}).inputValue(),String(number))
+  assert.ok(await layer.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    return rect.top < innerHeight && rect.bottom > 0
+  }))
+}
+
 test('release 1: review old notes and an export, stop, retry and remove only the reviewed inputs',async t => {
   const old = {'Old/Train.md':'# Train\n\nKyoto in October.\n','Old/Walk.md':'# Walk\n\nVisit the river.\n'}
   const archive = JSON.stringify([{title:'Autumn plans',mapping:{suggestion:{message:{
@@ -121,7 +131,9 @@ test('release 1: review old notes and an export, stop, retry and remove only the
   await button('View changes').click()
   await card.getByRole('button',{name:/Travel\/Trip.md/}).click()
   await card.getByRole('button',{name:'Open note'}).click()
-  await note.getByTitle('Attachment: Rail.pdf#page=1').waitFor()
+  await note.getByRole('link',{name:'Rail.pdf, p. 1'}).click()
+  await checkPage(page,1,'Kyoto Express at 09:40')
+  await button('Back').click()
   await note.getByRole('link',{name:'Kyoto'}).click()
   await note.getByText('Visit the river at sunrise.').waitFor()
   await note.getByRole('link',{name:'Trip'}).click()
@@ -198,20 +210,26 @@ test('release 2: consult the same PDF after restart, cite an omitted detail and 
   await initial.file('Ticket').click()
   await initial.button('Chat').click()
   await initial.send('Record just the train and departure from Rail.pdf in Ticket.')
-  await initial.chat.getByRole('article').getByTitle('Attachment: Rail.pdf#page=1').waitFor()
+  await initial.chat.getByRole('article').getByRole('link',{name:'Rail.pdf, p. 1'}).waitFor()
   await initial.note.getByText(/Kyoto Express at 09:40/).waitFor()
   assert.equal(app.read('Ticket.md'),extracted)
   checkOriginal(app,pdf)
 
-  const {file,button,send,chat,card,note} = controls(await app.restart())
-  assert.ok(await file('Rail.pdf').isDisabled())
+  const restarted = await app.restart()
+  const {file,button,send,chat,card,note} = controls(restarted)
+  await file('Rail.pdf').click()
+  await checkPage(restarted,1,'Kyoto Express at 09:40')
+  await button('Back').click()
+  await note.getByText(/Kyoto Express at 09:40/).waitFor()
   await button('Open in Chat').click()
   await chat.getByText('Rail.pdf, p. 1',{exact:true}).waitFor()
   await send('Which platform does the original specify?')
   const answer = chat.getByRole('article').filter({hasText:'Platform 17'})
   await answer.getByText('Rail.pdf, p. 2',{exact:true}).waitFor()
-  await answer.getByTitle('Attachment: Rail.pdf#page=2').waitFor()
-  assert.equal(await answer.getByRole('link').count(),0)
+  await answer.getByRole('link',{name:'Rail.pdf, p. 2'}).click()
+  await checkPage(restarted,2,'Platform 17')
+  await button('Back').click()
+  await note.getByText(/Kyoto Express at 09:40/).waitFor()
   assert.equal(prompts.length,2)
   assert.match(prompts[1],/Added the departure/)
   assert.doesNotMatch(prompts[1],/Platform 17/)
@@ -222,10 +240,12 @@ test('release 2: consult the same PDF after restart, cite an omitted detail and 
   assert.equal(app.read('Ticket.md'),original)
   checkOriginal(app,pdf)
 
-  const reopened = controls(await app.restart())
+  const again = await app.restart()
+  const reopened = controls(again)
   await reopened.button('Open in Chat').click()
   await reopened.card.getByRole('button',{name:'Redo'}).waitFor()
-  await reopened.chat.getByTitle('Attachment: Rail.pdf#page=2').waitFor()
+  await reopened.chat.getByRole('link',{name:'Rail.pdf, p. 2'}).click()
+  await checkPage(again,2,'Platform 17')
   await reopened.file('Ticket').click()
   await reopened.note.getByText('Paid in full.').waitFor()
   assert.equal(app.read('Ticket.md'),original)

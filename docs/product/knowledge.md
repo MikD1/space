@@ -23,6 +23,6 @@ Collect incoming files in any folder. Adding files alone never starts an assignm
 
 Ask “Why did we decide to take the train? Separate suggestions from decisions and link the messages.” Codex can search earlier Space conversations, read the surrounding messages and check them against the current notes.
 
-Follow a citation to a note, line or chat message. For a PDF, check the filename and page. You can ask Codex to read the [original](notes.md#attachments-and-images) again. Space extracts text from PDFs and UTF-8 files. Photos and scanned pages without a text layer need separate transcription.
+Follow a citation to a note, line, chat message or [PDF page](notes.md#attachments-and-images). Open the original in Space even while Codex is disconnected. You can also ask Codex to read it again. Its document tool extracts text from PDFs and UTF-8 files. Photos and scanned pages without a text layer need separate transcription.
 
 [Space overview](README.md) · [Search](search.md) · [How Codex reads a folder](../architecture/tools.md#working-through-a-folder)

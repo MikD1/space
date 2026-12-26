@@ -40,7 +40,6 @@
 .children .tree-item { padding-left: 24px }
 .tree-row .tree-item[aria-expanded] { font-weight: 560; gap: 6px; padding-left: 4px }
 .tree-row .tree-item[aria-expanded] svg:first-child { width: 14px; height: 14px }
-.tree-row .tree-item[aria-disabled=true] { cursor: default }
 .tree-row .tree-item:hover { background: transparent }
 .tree-row .square { width: var(--action-size,27px); height: 27px; min-height: 27px }
 .tree-row .square[aria-expanded] svg { width: 18px; height: 18px; fill: currentColor }

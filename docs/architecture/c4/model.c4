@@ -4,7 +4,7 @@ model {
   publicWeb = external 'Public web' 'Provides search sources and hosts public files'
   space = system 'Space' 'Personal Markdown workspace' {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
-      technology 'React, Vite, CodeMirror 6, Mermaid'
+      technology 'React, Vite, CodeMirror 6, Mermaid, PDF.js'
     }
     frame = webapp 'View runtime' 'Runs built-in and workspace views through the same isolated SDK' {
       technology 'HTML, CSS, JavaScript'

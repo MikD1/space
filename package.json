@@ -11,7 +11,7 @@
     "start": "node server/main.ts",
     "pretest": "npm run bundle",
     "test": "node --test --test-concurrency=2 test/*.test.ts",
-    "bundle": "vite build && node scripts/build-frame.ts",
+    "bundle": "vite build && node scripts/build-frame.ts && node scripts/build-pdf.ts",
     "test:release": "npm run bundle && node --test --test-concurrency=1 test/release-*.test.ts",
     "test:live": "node test/live.ts"
   },

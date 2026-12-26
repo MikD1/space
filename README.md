@@ -1,6 +1,6 @@
 # Space
 
-Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Your folder holds the files and their Git history. Notes, search, tasks, [Knowledge Graph](docs/product/views.md#knowledge-graph), other views and undo work offline while the local service is running.
+Space is a personal Markdown workspace for writing notes, finding past decisions and managing daily tasks. Read [PDFs, images and text files](docs/product/workspace.md#read-files) alongside your notes. Your folder holds the files and their Git history. Reading, writing, search, tasks, [Knowledge Graph](docs/product/views.md#knowledge-graph), other views and undo work offline while the local service is running.
 
 The [release report](backlog/vwht-release.md#outcome) records the five user journeys, recovery tests and a signed-in Codex check on one Linux VM. A separate host browser and a fresh VM remain unverified.
 

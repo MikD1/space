@@ -56,6 +56,22 @@ test('host, origin, session and window are mandatory and confined to this worksp
   assert.equal(next.workspace.store.read('A.md'), null)
 })
 
+test('the offline PDF worker can load bundled character maps, fonts and decoders only',async t => {
+  const root = folder(t)
+  writeFileSync(join(root,'Trip.pdf'),'%PDF-1.7')
+  const app = await start(root,0)
+  t.after(() => app.close())
+  for (const file of ['cmaps/Adobe-Japan1-0.bcmap','standard_fonts/LiberationSans-Regular.ttf',
+    'standard_fonts/FoxitSerif.pfb','wasm/openjpeg_nowasm_fallback.js','wasm/jbig2_nowasm_fallback.js']) {
+    const response = await fetch(app.url+'/pdfjs/'+file)
+    assert.ok(response.ok,file)
+    if (file.endsWith('.js')) assert.equal(response.headers.get('Content-Type'),'text/javascript')
+    assert.ok((await response.arrayBuffer()).byteLength>0)
+  }
+  for (const file of ['Trip.pdf','pdfjs/Trip.pdf','pdfjs/wasm/quickjs-eval.js','pdfjs/cmaps/Adobe-Japan1-0.bcmap?x'])
+    assert.equal((await fetch(app.url+'/'+file)).status,404)
+})
+
 test('only the addressed window can acknowledge a command, without replay after reconnect', async t => {
   const app = await start(folder(t), 0)
   t.after(() => app.close())

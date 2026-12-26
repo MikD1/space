@@ -16,6 +16,14 @@ Run only one service per workspace. Use a trusted folder dedicated to your notes
 
 For an offline check, open an empty disposable workspace and another with existing notes. Verify that **New note** and **Open note** appear on the start page, existing material stays intact and Space creates no personal instructions or skills. After building, run `node --test test/setup.test.ts` to check [a user request in Chat](../product/skills.md#plan-a-workflow-in-chat), consent and undo with a substitute driver.
 
+### Offline PDF reader
+
+Deploy the complete `dist/` directory after a build. The reader and worker in `dist/assets/` use the matching character maps, standard fonts and JavaScript image decoders [packaged locally](../../scripts/build-pdf.ts) in `dist/pdfjs/`. No CDN or browser PDF extension is needed. Keep the workspace outside `dist/`.
+
+To verify a deployment, open a local two-page PDF without internet access. Check text selection, zoom and a [page link](../product/notes.md#attachments-and-images). If documents fail after an update, rebuild with the locked dependencies, replace the whole bundle and reload. Check the [file limits](../product/workspace.md#read-files) and try an unencrypted PDF.
+
+When upgrading PDF.js, rebuild and run `node --test test/pdf-reader.test.ts test/api.test.ts`. Check the packaged filenames and the worker messages that [the reader](../../client/pdf-reader.tsx) uses to detect missing or oversized scans. A page can finish rendering after an image fails to decode.
+
 ## Configuration and secrets
 
 Space runs with [one workspace per instance](../architecture/design.md#one-workspace-per-instance).

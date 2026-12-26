@@ -10,12 +10,13 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
 import { personalGuidance } from '../shared/agent.ts'
+import { pdfPath } from '../shared/api.ts'
 import type { Entry } from '../shared/model.ts'
 import {
   addDays, destination, firstHeading, localDate, parseMarkdown, patch,
   type Task, type TaskEdit
 } from '../shared/markdown.ts'
-import { join, notePath, previewPath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
+import { join, notePath, viewPath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
 import './editor.css'
 
 type Props = {app: SpaceWindow, page: Page, draft: Draft}
@@ -490,6 +491,13 @@ async function passage(app:SpaceWindow,path:string,suffix:string):Promise<[numbe
   throw Error('This passage is no longer available in ' + path + '.')
 }
 
+function pdfPage(suffix:string) {
+  if (!suffix) return
+  const match = /^#page=([1-9]\d*)$/.exec(suffix)
+  const page = match ? Number(match[1]) : 0
+  return Number.isSafeInteger(page) ? page : 0
+}
+
 const fileMaps = new WeakMap<Entry[],Map<string,Entry>>()
 export function Markdown({app,text,path='',rev,change,hit,showImages}:{
   app:SpaceWindow,text:string,path?:string,rev?:string,change?:(task:Task,edit:TaskEdit)=>void,hit?:{from:number,to:number},showImages?:boolean
@@ -569,12 +577,17 @@ export function Markdown({app,text,path='',rev,change,hit,showImages}:{
           e.preventDefault()
           app.agent.show(chat[1],{message:chat[2]})
         }}>{label}</a>
-        if (file && (notePath(file.path) || previewPath(file.path))) {
-          return <a href="#" title={file.path} onClick={e => {
+        if (file && !viewPath(file.path)) {
+          const suffix = target?.suffix ?? ''
+          const pdf = pdfPath(file.path)
+          return <a href="#" title={pdf ? file.path + suffix : file.path} onClick={e => {
             e.preventDefault()
             app.overlay = undefined
-            app.run(async () => app.open(file.path, e.ctrlKey || e.metaKey,
-              notePath(file.path) ? await passage(app,file.path,target?.suffix ?? '') : undefined))
+            app.run(async () => app.navigate({
+              path:file.path, newTab:e.ctrlKey || e.metaKey,
+              page:pdf ? pdfPage(suffix) : undefined,
+              selection:notePath(file.path) ? await passage(app,file.path,suffix) : undefined
+            }))
           }}>{label}</a>
         }
         if (!node.data?.wiki && /^(?:https?:\/\/|mailto:)/i.test(url)) {

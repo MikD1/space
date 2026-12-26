@@ -12,7 +12,6 @@ import { pendingHeading } from './editor.tsx'
 export const filesOverlay = matchMedia('(max-width: 989px)')
 export const chatOverlay = matchMedia('(max-width: 770px)')
 export const notePath = (path: string) => markdownPath(path) && !viewPath(path)
-export const previewPath = (path: string) => !markdownPath(path) && !/\.pdf$/i.test(path)
 export { viewPath }
 const viewPrefix = ':view:'
 export const catalogID = (page:Page) => page.kind === 'view' ? page.path.slice(viewPrefix.length) : undefined
@@ -38,6 +37,7 @@ export type Page = {
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
   scrollLeft?: number
   actualSize?: boolean
+  pdfPage?: number // Initial page. Zero marks a malformed citation.
   settings?: Record<string, unknown>
   custom?: CustomView
   live?: ViewState
@@ -592,12 +592,11 @@ export class SpaceWindow {
     if (id) return this.resolveView(page,id)
     if (viewPath(path)) return this.loadView(page)
     if (page.kind === 'history') return
-    if (previewPath(path)) {
+    if (!markdownPath(path)) {
       if (page.selection || page.edit) throw Error('Choose a Markdown note.')
       if (!this.data.tree.some(e => !e.dir && e.path === path)) throw Error('File unavailable: ' + path)
       return
     }
-    if (!notePath(path)) throw Error('Choose a Markdown note.')
     if (base !== undefined || !this.drafts.has(path)) {
       const note = await this.link.call<Note>('read',{path})
       const draft = this.drafts.get(path)
@@ -634,10 +633,11 @@ export class SpaceWindow {
     await this.navigate({kind:'history',path:':history',scope:path},guard)
   }
 
-  async navigate({kind='file',path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
+  async navigate({kind='file',path,newTab=false,selection,page:pdfPage,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
     guard?:()=>void) {
     if (!background) await this.finish()
     const page = location(path, kind, edit, selection)
+    if (pdfPage !== undefined) page.pdfPage = pdfPage
     if (kind === 'history') page.settings = {scope}
     if (selection) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)

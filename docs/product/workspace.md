@@ -29,9 +29,14 @@ Opening a note or file preview, following a link or switching tabs expands the f
 
 Select a file in **Files** or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
 
+- **PDFs** open at page one. Scroll or enter a page number, zoom in to read small print and use **Fit to width** to return to the width of the tab. Select text to copy it. Scanned pages are visible even when there is no text to copy. [Page links](notes.md#attachments-and-images) jump straight to the cited page.
 - **Text** shows the original lines of CSV, JSON and other UTF-8 files, including files without extensions. Select text to copy it. HTML and scripts stay plain text. Space labels a partial preview when a file exceeds 1 MiB.
 - **Images** fit in the tab. Click to see the original size and click again to fit. Space supports PNG, JPEG, GIF, WebP, AVIF and BMP up to 20 MiB each.
 - **Other binary files** show the filename, type and size.
+
+Switching tabs or using **Back** preserves your reading position during the session. Reloading opens the document at the beginning.
+
+Space accepts PDFs up to 32 MiB and 10,000 pages. An individual scan or other image inside a PDF can contain up to 33,554,432 pixels. Space shows an error when it encounters a larger image or a document that requires a password. Damaged PDFs and exceptionally tall documents that exceed the browser’s scrolling limit may also fail to open.
 
 Previews are read-only and refresh when Space detects a change on disk. Opening a file leaves the original and change history untouched. The file stays outside note search and task lists. Reading needs only the local workspace service.
 
