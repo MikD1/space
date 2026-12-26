@@ -77,7 +77,7 @@ async function run(steps) {
       const {expect,reply,script,args,...request} = step
       const name = script === undefined ? 'space' : 'run_script'
       const input = script === undefined ? {...request,argsJson:JSON.stringify(args)} : {script}
-      notify('item/started',{item:{type:'mcpToolCall',tool:name}})
+      notify('item/started',{item:{type:'mcpToolCall',tool:name,arguments:input}})
       const {result} = await rpc('tools/call',{name,arguments:input,_meta:{threadId}})
       const content = result.content[0].text
       if (expect !== undefined) assert.ok(content.includes(expect))
@@ -127,6 +127,7 @@ for await (const line of createInterface({input:process.stdin})) {
       assert.match(params.developerInstructions,/`enumerate`.*`processed`.*revision/)
       assert.match(params.developerInstructions,/live web search.*HTTPS Markdown link/)
       assert.match(params.developerInstructions,/network restriction applies to commands/)
+      assert.match(params.developerInstructions,/requested web images.*downloadImage.*direct public HTTPS URL/)
       assert.match(params.developerInstructions,/fork_turns:"none"/)
       reply({thread:{id:threadId,ephemeral:true},model:catalog==='mismatch' ? quick.model : params.model,
         modelProvider:'openai',approvalPolicy:'never',

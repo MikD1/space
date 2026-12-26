@@ -11,7 +11,7 @@ export const imageArgs = z.strictObject({
 })
 
 // Reject incomplete containers without running an image decoder in the service.
-function imageType(data:Buffer) {
+export function imageType(data:Buffer) {
   if (data.length < 24) throw Error()
   const header = data.toString('latin1',0,16)
   if (header === '\x89PNG\r\n\x1a\n\0\0\0\rIHDR' &&

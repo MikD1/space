@@ -70,12 +70,37 @@ export class Workspace {
     return result
   }
 
+  private priorOperation(op:string, hash:string) {
+    const prior = this.history.findOp(op)
+    if (prior && prior.hash !== hash) throw Error('Operation ID reused with different arguments')
+    return prior
+  }
+
+  private priorEffect(actor:Actor, effect:string) {
+    return this.history.rows(true).find(row =>
+      row.assignment === actor.assignment && row.effect === effect && row.attempt !== actor.attempt)
+  }
+
+  // Identify this upload by the request, even if a later GET would return
+  // different bytes. Check before going online and again at publication.
+  prepareImageDownload(op:string, actor:Required<Pick<Actor,'window'|'assignment'|'attempt'>>, url:string, name:string) {
+    const hash = digest(['downloadImage',url,name,actor.assignment])
+    const prior = this.priorOperation(op,hash) ?? this.priorEffect(actor,hash)
+    if (prior) return {change:prior}
+    return {save:(path:string,data:Buffer) => {
+      const request = validate('upload',{path,base64:data.toString('base64'),onConflict:'rename'})
+      const result = this.run(request,op,actor,undefined,hash)
+      catalog.upload.result.parse(result)
+      return result
+    }}
+  }
+
   private update(paths: string[]) {
     try { this.indexUpdate(paths) }
     catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
   }
 
-  private run(request: Request, op: string | undefined, actor: Actor, approval?: string): unknown {
+  private run(request: Request, op: string | undefined, actor: Actor, approval?: string, downloadHash?:string): unknown {
     const { action, args } = request
     if ('path' in args) checkPath(args.path)
     if ((action === 'writeDraft' || action === 'finishDraft') &&
@@ -148,10 +173,9 @@ export class Workspace {
       case 'inspect': throw Error('Window unavailable')
     }
     if (!op || op.length > 160) throw Error('An operation ID is required')
-    const hash = digest(actor.invocation
+    const hash = downloadHash ?? digest(actor.invocation
       ? [action,args,actor.assignment,actor.invocation] : [action,args,actor.assignment])
-    const prior = this.history.findOp(op)
-    if (prior && prior.hash !== hash) throw Error('Operation ID reused with different arguments')
+    const prior = this.priorOperation(op,hash)
     if (prior && !prior.members) return action === 'writeDraft'
       ? draftReceipt(this.history,prior,args.path,args.text) : { change: prior }
     const pending = this.store.replayDraft(op,hash)
@@ -159,10 +183,9 @@ export class Workspace {
     if (action !== 'writeDraft' && /^draft:[a-f0-9-]{36}:\d+$/.test(op)) throw Error('Operation ID reused outside the editor')
     // A fresh temporary thread may choose a new operation ID after losing
     // a reply. Match the exact logical request across attempts as well.
-    const effect = actor.attempt ? digest([action,args,actor.assignment]) : undefined
+    const effect = actor.attempt ? downloadHash ?? digest([action,args,actor.assignment]) : undefined
     if (effect && !prior && !['undoGroup','redoGroup'].includes(action)) {
-      const completed = this.history.rows(true).find(row =>
-        row.assignment === actor.assignment && row.effect === effect && row.attempt !== actor.attempt)
+      const completed = this.priorEffect(actor,effect)
       if (completed) return {change:completed}
     }
     const group = action === 'undoGroup' || action === 'redoGroup'

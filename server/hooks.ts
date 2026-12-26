@@ -3,7 +3,7 @@ import type { Workspace } from './workspace.ts'
 import type { Job, Chat } from '../shared/agent.ts'
 import type { ModelChoice } from '../shared/models.ts'
 export type Invocation = {
-  job:Job, window:string,
+  job:Job, window:string, signal:AbortSignal, timezone:string,
   ask:(question:string)=>Promise<string>,
   chat:(id:string)=>Chat,
   chatModel:(previous:ModelChoice|null,choice:ModelChoice|null)=>void,

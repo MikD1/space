@@ -94,9 +94,10 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
   }
   const action = {action:'actions',args:{}}
   const move = {action:'move',args:{path:'Plan.md'},op:'stable',requested:true}
+  const image = {action:'downloadImage',args:{url:'https://example.invalid/art',name:'Poster'},op:'poster',requested:true}
   const group = {action:'undoGroup',args:{assignment:'past'},op:'undo'}
   const driver = fixture([
-    {delta:'one'}, {...action,expect:'hello'}, {...move,expect:'hello'},
+    {delta:'one'}, {...action,expect:'hello'}, {...move,expect:'hello'}, {...image,expect:'hello'},
     {...action,args:{attempt:'other'},expect:'rejected'},
     {...action,args:{confirmed:true},expect:'rejected'},
     {...action,...{assignment:'other'},expect:'rejected'},
@@ -106,8 +107,10 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
   await driver.connect(root)
   await driver.run(turn)
   assert.deepEqual(deltas,['one','two'])
-  assert.deepEqual(calls,[action,move,group])
+  assert.deepEqual(calls,[action,move,image,group])
   assert.ok(progress.includes('Working in Space'))
+  assert.ok(progress.includes('Downloading image'))
+  assert.ok(!progress.join(' ').includes(image.args.url))
 })
 
 test('script descendants read permitted materials, keep private scratch and cannot write originals', async t => {
@@ -206,7 +209,7 @@ test('only CLI metadata for the active main thread authorizes Space edits or use
     return JSON.parse((await replies.next()).value!).result
   }
   for (const thread of ['child',undefined]) {
-    for (const action of ['save','upload','delete','batch','ask','pin','chatModel','setModel','command','invokeView','processed']) {
+    for (const action of ['save','upload','downloadImage','delete','batch','ask','pin','chatModel','setModel','command','invokeView','processed']) {
       const reply = await invoke(thread,action)
       assert.equal(reply.isError,true)
       assert.match(reply.content[0].text,/main thread/)

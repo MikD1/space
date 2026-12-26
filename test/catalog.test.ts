@@ -150,7 +150,8 @@ test('the private catalog controls every browser command with an acknowledgment 
 })
 
 test('all shared data actions run in a current attempt and only questions wait for input',async t => {
-  const {call,app,job,agent,send} = await local(t,files)
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')
+  const {call,app,job,agent,send} = await local(t,files,async () => gif)
   await send('data','c')
   const names = new Set((await call('actions') as {name:string}[]).map(row => row.name))
   const covered = new Set(['actions','command','inspect','invokeView'])
@@ -188,6 +189,8 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('icon',{path:'Images',icon:'Book'},'icon')
   const image = 'Images/Cover.png'
   await use('upload',{path:image,base64:'AQID'},'cover')
+  const poster = await use('downloadImage',{url:'https://example.invalid/art',name:'Poster'},'poster') as {change:Row}
+  assert.match(poster.change.paths[0],/\/Poster\.gif$/)
   await use('resource',{path:image,base:revision(image)})
   const note = 'Story.md'
   await use('save',{path:note,text:'![Cover]('+image+')',base:'absent'},'story')

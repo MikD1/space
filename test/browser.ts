@@ -14,14 +14,15 @@ export async function openChangeHistory(page:Page) {
   await search.getByRole('option',{name:'Change history',exact:true}).click()
 }
 
-export async function windowTest(t:TestContext, files:Record<string,string|Buffer>, options:BrowserContextOptions = {}, driver?:Driver) {
+export async function windowTest(t:TestContext, files:Record<string,string|Buffer>, options:BrowserContextOptions = {},
+  driver?:Driver, download?:Parameters<typeof start>[3]) {
   const root = mkdtempSync(join(tmpdir(),'space-window-'))
   const put = (path:string, value:string|Buffer) => {
     mkdirSync(dirname(join(root,path)),{recursive:true})
     writeFileSync(join(root,path),value)
   }
   for (const [path, value] of Object.entries(files)) put(path,value)
-  const service = await start(root,0,driver)
+  const service = await start(root,0,driver,download)
   const browser = await chromium.launch()
   const services = [service]
   t.after(async () => {
@@ -31,7 +32,7 @@ export async function windowTest(t:TestContext, files:Record<string,string|Buffe
   })
   const restart = async (next = driver) => {
     await services.at(-1)!.close()
-    const app = await start(root,0,next)
+    const app = await start(root,0,next,download)
     services.push(app)
     return app
   }

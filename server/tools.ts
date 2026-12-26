@@ -4,6 +4,9 @@ import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { catalog, validate, type WindowState } from '../shared/api.ts'
 import { modelChoice } from '../shared/models.ts'
+import { todayIn } from '../shared/tasks.ts'
+import { imageType } from './agent-images.ts'
+import { downloadImage } from './download-image.ts'
 import type { Invocation } from './hooks.ts'
 import type { AgentCall } from './driver.ts'
 import { allowed, checkPath, within } from './files.ts'
@@ -20,6 +23,12 @@ const path = z.string().min(1).max(4096)
 const offset = z.int().nonnegative().optional()
 const privateActions = {
   actions:['List actions or pass names for argument schemas',z.strictObject({names:z.array(key).min(1).optional()})],
+  downloadImage:['Save a requested public image as a local attachment. Embed the saved change.paths[0] relative to the note and cite the source.',
+    z.strictObject({
+      url:z.string().min(1).max(4096).describe('Direct public HTTPS image URL without secrets or private data. PNG, JPEG, GIF or WebP up to 20 MiB. No redirects.'),
+      name:z.string().trim().min(1).max(120).regex(/^[\p{L}\p{N}_-][\p{L}\p{N}\p{M} _-]*$/u)
+        .describe('Filename without folder or extension, e.g. Dune-2021. Letters, digits, spaces, underscores and hyphens.')
+    })],
   ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
   transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
   pin:['Pin a note in the original chat or pass null to unpin',z.strictObject({path:path.nullable()})],
@@ -43,6 +52,7 @@ function completedOperation(id:string,op:string) {
 
 function report(error:unknown) {
   const message = error instanceof Error ? error.message : ''
+  if (message.startsWith('Image download ')) return message
   // Raw process, Git and filesystem diagnostics can include host paths.
   if (/^(Patch conflict|Cannot extract text|Cannot undo deletion of |Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |Waiting for input\.$|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused|Resolve the open draft|The note changed|The note moved)/.test(message))
     return message.slice(0,1200)
@@ -53,7 +63,7 @@ const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDr
 const agentActions = new Map<string,{description:string,mutation:boolean,args:z.ZodType}>(
   Object.entries(catalog).filter(([name]) => !browserOnly.has(name)))
 for (const [name,[description,args]] of Object.entries(privateActions))
-  agentActions.set(name,{description,args,mutation:false})
+  agentActions.set(name,{description,args,mutation:name === 'downloadImage'})
 
 function discover(args:unknown) {
   const parsed = privateActions.actions[1].safeParse(args)
@@ -96,7 +106,8 @@ async function document(workspace:Workspace,args:unknown) {
 // The capability is a closure over the transport, not a model argument.
 // Capture the attempt once, including across awaits and queued batch items.
 export function toolServer(workspace:Workspace, execute:Execute,
-  active:(id:string,attempt:string,window:string)=>boolean) {
+  active:(id:string,attempt:string,window:string)=>boolean, download = downloadImage) {
+  const downloads = new Set<string>()
   return async (request:AgentCall,invocation:Invocation) => {
     const {job,window} = invocation
     const {id,attempt,conversation} = job
@@ -123,6 +134,28 @@ export function toolServer(workspace:Workspace, execute:Execute,
       if (browserOnly.has(action)) throw Error('User action required')
       switch (action) {
         case 'actions': return discover(args)
+        case 'downloadImage': {
+          if (!op) throw Error('Provide a stable op for this change.')
+          const parsed = privateActions.downloadImage[1].safeParse(args)
+          if (!parsed.success || Buffer.byteLength(parsed.data.name) > 250)
+            throw Error('Invalid arguments for downloadImage. Use a URL and a short filename without folder or extension.')
+          const {url,name} = parsed.data
+          const operation = completedOperation(id,op)
+          const upload = workspace.prepareImageDownload(operation,{window,assignment:id,attempt},url,name)
+          if (upload.change) return {change:upload.change}
+          const month = todayIn(invocation.timezone).slice(0,7)
+          if (downloads.has(operation) || downloads.size >= 4)
+            throw Error('Image download busy. Wait for pending downloads and retry with the same op.')
+          downloads.add(operation)
+          try {
+            const data = await download(url,invocation.signal)
+            ready()
+            let ext:string
+            try { ext = imageType(data) }
+            catch { throw Error('Image download was not a supported image.') }
+            return upload.save('.space/attachments/'+month+'/'+name+'.'+ext,data)
+          } finally { downloads.delete(operation) }
+        }
         case 'ask': return invocation.ask(privateActions.ask[1].parse(args).question)
         case 'transcript': return invocation.chat(privateActions.transcript[1].parse(args).conversation)
         case 'chatModel': {

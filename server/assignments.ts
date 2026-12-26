@@ -322,7 +322,7 @@ export class Assignments {
     if (run.pending) throw Error('Waiting for input.')
     const prior = new Set(job.changes)
     const result = await this.hooks.invoke(request,{
-      job, window:run.window,
+      job, window:run.window, signal:run.controller.signal, timezone:run.entry.context!.timezone,
       ask:question => this.wait(run,question),
       chat:id => {
         if (!this.live(run)) throw Error(stale)

@@ -31,7 +31,7 @@ export function helpers(app:Awaited<ReturnType<typeof start>>,window:()=>string)
   return {agent,chat,send,job}
 }
 
-export async function local(t:TestContext,files:Record<string,string|Buffer> = {}) {
+export async function local(t:TestContext,files:Record<string,string|Buffer> = {},download?:Parameters<typeof start>[3]) {
   const root = mkdtempSync(join(tmpdir(),'space-tools-'))
   const put = (path:string,body:string|Buffer) => {
     mkdirSync(dirname(join(root,path)),{recursive:true})
@@ -39,7 +39,7 @@ export async function local(t:TestContext,files:Record<string,string|Buffer> = {
   }
   for (const [path,body] of Object.entries(files)) put(path,body)
   const control = controller()
-  const app = await start(root,0,control.driver)
+  const app = await start(root,0,control.driver,download)
   t.after(async () => {await app.close(); rmSync(root,{recursive:true,force:true})})
   const call = (action:string,args:Record<string,unknown>={},op?:string) => control.turn.call({action,args,op})
   return {root,put,app,control,call,...helpers(app,()=>'local')}
