@@ -4,6 +4,7 @@ import { Duplex } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 import tls, { type ConnectionOptions } from 'node:tls'
 import { downloadAttachment } from '../server/download-attachment.ts'
+import { checkAttachment } from '../server/attachments.ts'
 import { local } from './control.ts'
 import type { Row } from '../shared/model.ts'
 
@@ -98,6 +99,25 @@ test('only bytes and the normalized media type reach the attachment validator',a
   }
 })
 
+test('BMP and AVIF require complete containers with pixel data',() => {
+  // Two black 2-by-2 samples encoded with FFmpeg.
+  const bmp = Buffer.from('Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==','base64')
+  const avif = Buffer.from(
+    'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1'+
+    'cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAbAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAA'+
+    'AQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAACAAAAAgAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAT'+
+    'Y29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAjbWRhdAoJAAAAAAZ//MAgMg4QAMAAAAKAAAAAsBNLKA==','base64')
+  for (const [type,data] of [['bmp',bmp],['avif',avif]] as const) {
+    const verify = (bytes:Buffer) => checkAttachment('image.'+type,bytes,'image/'+type)
+    verify(data)
+    for (const end of [12,26,data.length-1]) assert.throws(() => verify(data.subarray(0,end)),/image format/)
+  }
+  bmp.writeUInt32LE(0,18)
+  assert.throws(() => checkAttachment('image.bmp',bmp,'image/bmp'),/image format/)
+  avif.write('free',avif.indexOf('mdat'))
+  assert.throws(() => checkAttachment('image.avif',avif,'image/avif'),/image format/)
+})
+
 test('only a safe local filename and matching file can reach history from a public response',async t => {
   const {app,send,call} = await local(t)
   await send('download')
@@ -141,6 +161,7 @@ test('redirects, error status, compression, empty files and excess length all fa
     ['HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example.org/\r\n\r\n',/Redirects/],
     [headers.replace('200 OK','403 Forbidden')+'\r\n',/another public source/],
     [headers+'Content-Encoding: gzip\r\n\r\n',/without HTTP compression/],
+    [headers+'Transfer-Encoding: gzip, chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n',/without HTTP compression/],
     [headers+'Content-Length: 0\r\n\r\n',/empty/],
     [headers+'Content-Length: 20971521\r\n\r\n',/20 MiB/]
   ]

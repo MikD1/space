@@ -40,7 +40,8 @@ async function readAttachment(response:IncomingMessage) {
     if (statusCode !== 200)
       throw new DownloadError('Attachment download failed. Try another public source.')
     const mediaType = headers['content-type']?.split(';')[0].trim().toLowerCase() ?? ''
-    if ((headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity')
+    if ((headers['content-encoding'] ?? 'identity').toLowerCase() !== 'identity' ||
+        (headers['transfer-encoding'] ?? 'chunked').toLowerCase() !== 'chunked')
       throw new DownloadError('Attachment download requires a response without HTTP compression.')
     const tooLarge = 'Attachment download exceeds 20 MiB.'
     if (Number(headers['content-length']) > maxBytes) throw new DownloadError(tooLarge)
