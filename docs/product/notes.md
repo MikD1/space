@@ -45,7 +45,7 @@ flowchart LR
 ```
 ````
 
-Space draws the diagram offline. Select a wide diagram to see it at full size and scroll sideways. Select it again to fit the note. Links and actions inside the diagram are inactive. External icon packs are unavailable.
+Space draws the diagram offline. Select a wide diagram to see it at full size and scroll sideways. Select it again to fit the note. The automatic theme follows the light reader. Explicit dark themes get a dark background. Links and actions inside the diagram are inactive. External icon packs are unavailable.
 
 Use **Edit Markdown** to change the source. The note stores only the Markdown. Search matches and links to lines inside a diagram open the text in the editor.
 

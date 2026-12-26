@@ -21,7 +21,9 @@ function hint(error: unknown) {
 self.onmessage = async ({data}: MessageEvent<string>) => {
   try {
     const {config} = await prepare(data)
-    const {svg, width, height} = renderSync(data)
+    // The reader is light even when the OS asks an embedded SVG for dark colors.
+    const options = config.theme === 'auto' ? {config: {secure: ['theme']}} : undefined
+    const {svg, width, height} = renderSync(data, options)
     const dark = darkThemes.has(config.theme ?? '')
     self.postMessage({svg, width, height, dark})
   } catch (error) {

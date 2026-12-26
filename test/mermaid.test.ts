@@ -15,7 +15,7 @@ async function diagram(image:Locator) {
 test('the reader displays independent, inert Mermaid images and keeps failed blocks as code', async t => {
   const source = [
     '```mermaid',
-    '---', 'config:', '  themeVariables:', '    darkMode: true', '---',
+    '---', 'config:', '  theme: auto', '  themeVariables:', '    darkMode: true', '---',
     'flowchart LR',
     '  A[Checkpoint] --> B["<img src=\'https://example.invalid/icon.png\'>"]',
     '  click A "https://example.invalid"',
@@ -30,7 +30,9 @@ test('the reader displays independent, inert Mermaid images and keeps failed blo
   const note = page.getByRole('article',{name:'Reading mode'})
   const images = note.getByRole('img',{name:'Mermaid diagram'})
   await images.nth(1).waitFor()
-  assert.match(await diagram(images.first()),/Checkpoint/)
+  const flow = await diagram(images.first())
+  assert.match(flow,/Checkpoint/)
+  assert.doesNotMatch(flow,/prefers-color-scheme/)
   assert.match(await diagram(images.nth(1)),/Hello!/)
   assert.equal(await images.first().evaluate(el => getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)')
   assert.equal(await images.nth(1).evaluate(el => getComputedStyle(el).backgroundColor),'rgb(19, 20, 31)')
