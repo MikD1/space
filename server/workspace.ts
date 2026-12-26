@@ -1,5 +1,6 @@
 import { isUtf8 } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
+import { extname } from 'node:path'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { requireChoice, type AgentModel } from '../shared/models.ts'
@@ -19,7 +20,10 @@ export type Actor = {
   invocation?: { instance:string, name:string, revision:number }
 }
 type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
-type Pending = { request: Request, window: string, op: string, fingerprint: string, expires: number }
+// Only the private download action creates this request. The browser's
+// upload schema and its image-only destination rules stay unchanged.
+type Download = {action:'downloadAttachment', args:{path:string,data:Buffer}, hash:string}
+type Pending = { request: Request | Download, window: string, op: string, fingerprint: string, expires: number }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function historicalPath(path: string) {
@@ -81,17 +85,15 @@ export class Workspace {
       row.assignment === actor.assignment && row.effect === effect && row.attempt !== actor.attempt)
   }
 
-  // Identify this upload by the request, even if a later GET would return
+  // Identify this download by the request, even if a later GET would return
   // different bytes. Check before going online and again at publication.
-  prepareImageDownload(op:string, actor:Required<Pick<Actor,'window'|'assignment'|'attempt'>>, url:string, name:string) {
-    const hash = digest(['downloadImage',url,name,actor.assignment])
+  prepareAttachmentDownload(op:string, actor:Required<Pick<Actor,'window'|'assignment'|'attempt'>>, url:string, name:string) {
+    const hash = digest(['downloadAttachment',url,name,actor.assignment])
     const prior = this.priorOperation(op,hash) ?? this.priorEffect(actor,hash)
     if (prior) return {change:prior}
-    return {save:(path:string,data:Buffer) => {
-      const request = validate('upload',{path,base64:data.toString('base64'),onConflict:'rename'})
-      const result = this.run(request,op,actor,undefined,hash)
-      catalog.upload.result.parse(result)
-      return result
+    return {save:(month:string,data:Buffer) => {
+      const path = '.space/attachments/'+month+'/'+name
+      return this.run({action:'downloadAttachment',args:{path,data},hash},op,actor)
     }}
   }
 
@@ -100,7 +102,7 @@ export class Workspace {
     catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
   }
 
-  private run(request: Request, op: string | undefined, actor: Actor, approval?: string, downloadHash?:string): unknown {
+  private run(request: Request | Download, op: string | undefined, actor: Actor, approval?: string): unknown {
     const { action, args } = request
     if ('path' in args) checkPath(args.path)
     if ((action === 'writeDraft' || action === 'finishDraft') &&
@@ -173,8 +175,8 @@ export class Workspace {
       case 'inspect': throw Error('Window unavailable')
     }
     if (!op || op.length > 160) throw Error('An operation ID is required')
-    const hash = downloadHash ?? digest(actor.invocation
-      ? [action,args,actor.assignment,actor.invocation] : [action,args,actor.assignment])
+    const identity = request.action === 'downloadAttachment' ? request.hash : digest([action,args,actor.assignment])
+    const hash = actor.invocation ? digest([action,args,actor.assignment,actor.invocation]) : identity
     const prior = this.priorOperation(op,hash)
     if (prior && !prior.members) return action === 'writeDraft'
       ? draftReceipt(this.history,prior,args.path,args.text) : { change: prior }
@@ -183,7 +185,7 @@ export class Workspace {
     if (action !== 'writeDraft' && /^draft:[a-f0-9-]{36}:\d+$/.test(op)) throw Error('Operation ID reused outside the editor')
     // A fresh temporary thread may choose a new operation ID after losing
     // a reply. Match the exact logical request across attempts as well.
-    const effect = actor.attempt ? downloadHash ?? digest([action,args,actor.assignment]) : undefined
+    const effect = actor.attempt ? identity : undefined
     if (effect && !prior && !['undoGroup','redoGroup'].includes(action)) {
       const completed = this.priorEffect(actor,effect)
       if (completed) return {change:completed}
@@ -249,13 +251,17 @@ export class Workspace {
           if (args.choice) requireChoice(this.models,args.choice)
           plan = { edits:[modelEdit(this.store,args.base,args.scope,args.choice)] }
           break
+        case 'downloadAttachment':
         case 'upload': {
-          const extension = args.path.match(/\.(png|jpe?g|gif|webp|bmp|avif)$/i)?.[0]
-          if (!extension || !args.base64) throw Error('Expected an image')
+          const extension = extname(args.path)
+          if (action === 'upload' && (!/^\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(extension) || !args.base64))
+            throw Error('Expected an image')
           const tree = this.store.tree()
-          const path = args.onConflict === 'rename' ? availableUploadPath(tree,args.path,extension) : args.path
+          const rename = action === 'downloadAttachment' || args.onConflict === 'rename'
+          const path = rename ? availableUploadPath(tree,args.path,extension) : args.path
           checkName(tree,path)
-          plan = { edits: [{path,base:'absent',data:Buffer.from(args.base64,'base64')}] }
+          const data = action === 'downloadAttachment' ? args.data : Buffer.from(args.base64,'base64')
+          plan = { edits: [{path,base:'absent',data}] }
           break
         }
         case 'mkdir':

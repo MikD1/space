@@ -190,7 +190,7 @@ export class Codex implements Driver {
                 case 'collabAgentToolCall': case 'subAgentActivity': turn.progress('Working with subagents'); break
                 case 'mcpToolCall':
                   turn.progress(params.item.tool === 'run_script' ? 'Reading files' :
-                    params.item.tool === 'space' && params.item.arguments?.action === 'downloadImage' ? 'Downloading image' :
+                    params.item.tool === 'space' && params.item.arguments?.action === 'downloadAttachment' ? 'Downloading attachment' :
                     ['exec_command','write_stdin'].includes(params.item.tool) ? 'Running a command' : 'Working in Space')
                   break
               }

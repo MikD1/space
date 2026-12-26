@@ -3,7 +3,9 @@ import { Resolver } from 'node:dns/promises'
 import { Duplex } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 import tls, { type ConnectionOptions } from 'node:tls'
-import { downloadImage } from '../server/download-image.ts'
+import { downloadAttachment } from '../server/download-attachment.ts'
+import { local } from './control.ts'
+import type { Row } from '../shared/model.ts'
 
 const url = 'https://covers.example.org:443/Film%202026.png?width=900'
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
@@ -33,7 +35,7 @@ test('download pins the checked address, verifies the original DNS name and send
     socket.push(headers+'Content-Length: '+png.length+'\r\n\r\n')
     socket.push(png)
   })
-  assert.deepEqual(await downloadImage(url,t.signal),png)
+  assert.deepEqual(await downloadAttachment(url,t.signal),{data:png,mediaType:'image/png'})
   assert.equal(dns.mock.callCount(),1)
   assert.deepEqual(dns.mock.calls[0].arguments,['covers.example.org'])
   assert.equal(connect.mock.callCount(),1)
@@ -44,7 +46,7 @@ test('download pins the checked address, verifies the original DNS name and send
   const [method,...fields] = requests[0].trim().split('\r\n')
   assert.equal(method,'GET /Film%202026.png?width=900 HTTP/1.1')
   assert.deepEqual(fields.sort(),[
-    'Accept-Encoding: identity','Accept: image/png, image/jpeg, image/gif, image/webp',
+    'Accept-Encoding: identity','Accept: */*',
     'Connection: close','Host: covers.example.org'
   ])
 })
@@ -57,7 +59,7 @@ test('invalid schemes, ports, credentials, local names and IP literals fail befo
     'https://localhost','https://example.localhost','https://metadata.google.internal',
     'https://127.0.0.1','https://0x7f000001','https://127.1','https://[::1]',
     'https://[::ffff:7f00:1]','https://8.8.8.8','https://example.org/\r\nX-Test: secret'
-  ]) await assert.rejects(downloadImage(value,t.signal),/direct public HTTPS URL/)
+  ]) await assert.rejects(downloadAttachment(value,t.signal),/direct public HTTPS URL/)
   assert.equal(dns.mock.callCount(),0)
   assert.equal(connect.mock.callCount(),0)
 })
@@ -70,29 +72,83 @@ test('any non-public answer blocks the connection, including mixed DNS replies',
     '203.0.113.1','224.0.0.1','255.255.255.255','::ffff:127.0.0.1','::1','bad'
   ]) {
     dns.mock.mockImplementation(async () => [address,ip])
-    await assert.rejects(downloadImage(url,t.signal),/public IPv4/)
+    await assert.rejects(downloadAttachment(url,t.signal),/public IPv4/)
   }
   assert.equal(connect.mock.callCount(),0)
 })
 
-test('a redirect, error page, compressed or invalid image, and excess length all fail closed',async t => {
-  const data = (head:string) => Buffer.concat([Buffer.from(head+'Content-Length: '+png.length+'\r\n\r\n'),png])
-  const replies:[Buffer|string,RegExp][] = [
+test('only bytes and the normalized media type reach the attachment validator',async t => {
+  const binary = Buffer.from([0,254,255,1])
+  const cases:[string,Buffer,string][] = [
+    ['Application/PDF ; version=1.5',Buffer.from('%PDF-1.5'),'application/pdf'],
+    ['application/octet-stream',binary,'application/octet-stream'],
+    ['',binary,''],
+    ['text/html; charset=utf-8',Buffer.from('<html>'),'text/html'],
+    ['image/svg+xml',Buffer.from('<svg/>'),'image/svg+xml'],
+    ['image/jpeg',png,'image/jpeg'],
+    ['image/png',Buffer.from('HTML'),'image/png']
+  ]
+  let response:Buffer
+  fixture(t,socket => socket.push(response))
+  for (const [type,data,mediaType] of cases) {
+    const header = 'HTTP/1.1 200 OK\r\nContent-Disposition: attachment; filename="../../evil"\r\n'+
+      (type ? 'Content-Type: '+type+'\r\n' : '')+'Content-Length: '+data.length+'\r\n\r\n'
+    response = Buffer.concat([Buffer.from(header),data])
+    assert.deepEqual(await downloadAttachment(url,t.signal),{data,mediaType})
+  }
+})
+
+test('only a safe local filename and matching file can reach history from a public response',async t => {
+  const {app,send,call} = await local(t)
+  await send('download')
+  let response:Buffer
+  const {dns} = fixture(t,socket => socket.push(response))
+  const save = (name:string,op='download') => call('downloadAttachment',{name,url},op) as Promise<{change:Row}>
+  for (const name of ['../film.pdf','/tmp/film.pdf','a\\file.bin','A/.gitignore','.gitattributes','Bad.VIEW.md',
+    'x\n.pdf','file\u202Ecod.exe','文'.repeat(100)+'.pdf'])
+    await assert.rejects(save(name),/Invalid arguments/)
+  assert.equal(dns.mock.callCount(),0)
+
+  function serve(type:string,data:Buffer) {
+    response = Buffer.concat([Buffer.from('HTTP/1.1 200 OK\r\nContent-Type: '+type+'\r\n'+
+      'Content-Disposition: attachment; filename="../../site-supplied.js"\r\nContent-Length: '+data.length+'\r\n\r\n'),data])
+  }
+  for (const [name,type,data] of [
+    ['poster.png','image/svg+xml',Buffer.from('<svg/>')],
+    ['poster.png','image/jpeg',png],['poster.jpg','image/jpeg',png],
+    ['poster.png','image/png',Buffer.from('not an image')],
+    ['poster.png','text/html',png],['file.csv','text/html',Buffer.from('Login required')],
+    ['file.zip','application/octet-stream',Buffer.from('  <!DOCTYPE html><title>Error</title>')],
+    ['file.md','application/octet-stream',Buffer.from([0,255])],
+    ['guide.pdf','application/pdf',Buffer.from('Not a PDF')]
+  ] as const) {
+    serve(type,data)
+    await assert.rejects(save(name),/Attachment download/)
+  }
+  assert.deepEqual(app.workspace.history.rows(),[])
+  const bytes = Buffer.from([0,1,2,255,254,0])
+  serve('application/octet-stream',bytes)
+  const {change} = await save('Материалы (2026).custom')
+  const [path] = change.paths
+  assert.match(path,/^\.space\/attachments\/\d{4}-\d{2}\/Материалы \(2026\)\.custom$/)
+  assert.deepEqual(app.workspace.store.read(path),bytes)
+  assert.match(app.workspace.store.git(['ls-tree','HEAD','--',path]).toString(),/^100644 blob/)
+  await assert.rejects(call('upload',{path:'outside.custom',base64:bytes.toString('base64')},'raw'),/Expected an image/)
+})
+
+test('redirects, error status, compression, empty files and excess length all fail closed',async t => {
+  const replies:[string,RegExp][] = [
     ['HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example.org/\r\n\r\n',/Redirects/],
     [headers.replace('200 OK','403 Forbidden')+'\r\n',/another public source/],
-    [headers.replace('image/png','text/html')+'\r\n',/requires PNG/],
-    [headers.replace('image/png','image/svg+xml')+'\r\n',/requires PNG/],
     [headers+'Content-Encoding: gzip\r\n\r\n',/without HTTP compression/],
     [headers+'Content-Length: 0\r\n\r\n',/empty/],
-    [headers+'Content-Length: 20971521\r\n\r\n',/20 MiB/],
-    [data(headers.replace('image/png','image/jpeg')),/format/],
-    [headers+'Content-Length: 4\r\n\r\nHTML',/format/]
+    [headers+'Content-Length: 20971521\r\n\r\n',/20 MiB/]
   ]
-  let response:Buffer|string
+  let response:string
   const {connect} = fixture(t,socket => socket.push(response))
   for (const [value,message] of replies) {
     response = value
-    await assert.rejects(downloadImage(url,t.signal),message)
+    await assert.rejects(downloadAttachment(url,t.signal),message)
   }
   assert.equal(connect.mock.callCount(),replies.length)
 })
@@ -102,10 +158,10 @@ test('a stream error never discloses socket diagnostics or returns partial bytes
     socket.push(headers+'Content-Length: 100\r\n\r\npartial')
     socket.destroy(Error('PRIVATE_TLS'))
   })
-  await assert.rejects(downloadImage(url,t.signal),/^Error: Image download failed\. Check the URL and network or try another public source\.$/)
+  await assert.rejects(downloadAttachment(url,t.signal),/^Error: Attachment download failed\. Check the URL and network or try another public source\.$/)
 })
 
-test('the byte limit also applies to chunked images without a declared length',async t => {
+test('the byte limit also applies to chunked attachments without a declared length',async t => {
   const block = Buffer.alloc(1024*1024)
   fixture(t,socket => {
     socket.push(headers+'Transfer-Encoding: chunked\r\n\r\n')
@@ -115,7 +171,7 @@ test('the byte limit also applies to chunked images without a declared length',a
       socket.push('\r\n')
     }
   })
-  await assert.rejects(downloadImage(url,t.signal),/20 MiB/)
+  await assert.rejects(downloadAttachment(url,t.signal),/20 MiB/)
 })
 
 test('stop cancels the outstanding DNS lookup and keeps resolver details private',async t => {
@@ -124,11 +180,11 @@ test('stop cancels the outstanding DNS lookup and keeps resolver details private
   dns.mock.mockImplementation(() => pending.promise)
   t.mock.method(Resolver.prototype,'cancel',() => pending.reject(Error('PRIVATE_DNS')))
   const stop = new AbortController()
-  const download = downloadImage(url,stop.signal)
+  const download = downloadAttachment(url,stop.signal)
   stop.abort()
-  await assert.rejects(download,/^Error: Image download stopped\.$/)
+  await assert.rejects(download,/^Error: Attachment download stopped\.$/)
   dns.mock.mockImplementation(async () => { throw Error('PRIVATE_DNS') })
-  await assert.rejects(downloadImage(url,t.signal),/^Error: Image download failed\. Check the URL and network or try another public source\.$/)
+  await assert.rejects(downloadAttachment(url,t.signal),/^Error: Attachment download failed\. Check the URL and network or try another public source\.$/)
   assert.equal(connect.mock.callCount(),0)
 })
 
@@ -140,7 +196,7 @@ for (const reason of ['stop','timeout']) test(reason+' closes a stalled response
     socket.push(headers+'Content-Length: 100\r\n\r\npartial')
     ready.resolve(socket)
   })
-  const download = downloadImage(url,stop.signal)
+  const download = downloadAttachment(url,stop.signal)
   const socket = await ready.promise
   assert.deepEqual(clock.mock.calls[0].arguments,[15_000])
   if (reason === 'stop') stop.abort()

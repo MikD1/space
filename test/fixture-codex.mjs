@@ -127,7 +127,7 @@ for await (const line of createInterface({input:process.stdin})) {
       assert.match(params.developerInstructions,/`enumerate`.*`processed`.*revision/)
       assert.match(params.developerInstructions,/live web search.*HTTPS Markdown link/)
       assert.match(params.developerInstructions,/network restriction applies to commands/)
-      assert.match(params.developerInstructions,/requested web images.*downloadImage.*direct public HTTPS URL/)
+      assert.match(params.developerInstructions,/requested web attachments.*downloadAttachment.*direct public HTTPS URL/)
       assert.match(params.developerInstructions,/fork_turns:"none"/)
       reply({thread:{id:threadId,ephemeral:true},model:catalog==='mismatch' ? quick.model : params.model,
         modelProvider:'openai',approvalPolicy:'never',

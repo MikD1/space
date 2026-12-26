@@ -1,7 +1,7 @@
 model {
   user = person 'Workspace owner' 'Edits files in one local workspace'
   modelService = external 'OpenAI' 'Processes prompts, web queries and images with the signed-in ChatGPT account'
-  publicWeb = external 'Public web' 'Provides search sources and hosts public images'
+  publicWeb = external 'Public web' 'Provides search sources and hosts public files'
   space = system 'Space' 'Personal Markdown workspace' {
     web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6'
@@ -80,7 +80,7 @@ model {
     store -> git 'commits files and operation metadata' { technology 'Git CLI' }
   }
   space.codex -> modelService 'sends prompts, tool results and images' { technology 'HTTPS' }
-  space.api.tools -> publicWeb 'downloads requested images' { technology 'HTTPS GET' }
+  space.api.tools -> publicWeb 'downloads requested attachments' { technology 'HTTPS GET' }
   modelService -> publicWeb 'looks up public sources'
   user -> web 'uses Space'
   user -> files 'edits files externally'

@@ -36,12 +36,12 @@ views {
     space.scripts -> space.installation 'Reads sdk/README.md at /sdk/README.md'
     space.api.tools -> space.codex 'Returns the requested results'
   }
-  dynamic view downloadImage {
+  dynamic view downloadAttachment {
     title 'How a film poster reaches a note'
-    description 'The main agent selects a direct public image URL. The VM service checks the destination and image, then saves a local attachment. The browser reads the saved copy even if the image host goes offline.'
+    description 'For a poster or other attachment, the main agent supplies a direct public URL and a filename. The VM service checks the destination and saves a local copy. The browser reads the saved file even if the source goes offline.'
     autoLayout TopBottom
-    space.codex -> space.api 'Calls downloadImage with a URL'
-    space.api -> publicWeb 'Requests the image over HTTPS'
+    space.codex -> space.api 'Calls downloadAttachment'
+    space.api -> publicWeb 'Requests the file over HTTPS'
     space.api -> space.files 'Saves in .space/attachments/'
     space.api -> space.git 'Records the upload for undo'
     space.api -> space.codex 'Returns the saved path'

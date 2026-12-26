@@ -19,7 +19,7 @@ graph TB
   ModelService -. "`looks up public sources`" .-> PublicWeb
   Space -. "`sends prompts, tool
 results and images`" .-> ModelService
-  Space -. "`downloads requested images`" .-> PublicWeb
+  Space -. "`downloads requested attachments`" .-> PublicWeb
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class Space primary
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
@@ -65,7 +65,7 @@ operation metadata`" .-> Space.Git
   Space.Codex -. "`requests private tools`" .-> Space.Api
   Space.Scripts -. "`reads the mounted view SDK`" .-> Space.Installation
   Space.Scripts -. "`reads user materials`" .-> Space.Files
-  Space.Api -. "`downloads requested images`" .-> PublicWeb
+  Space.Api -. "`downloads requested attachments`" .-> PublicWeb
   Space.Codex -. "`sends prompts, tool
 results and images`" .-> ModelService
   ModelService -. "`looks up public sources`" .-> PublicWeb
@@ -129,7 +129,7 @@ and commit metadata`" .-> SpaceApi.Store
   SpaceApi.Jobs -. "`lists models and sends the core
 and request in separate steps`" .-> SpaceCodex
   SpaceApi.Jobs -. "`reads the core instructions`" .-> SpaceInstallation
-  SpaceApi.Tools -. "`downloads requested images`" .-> PublicWeb
+  SpaceApi.Tools -. "`downloads requested attachments`" .-> PublicWeb
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
   SpaceApi.Documents -. "`loads built-in view
 definitions and examples`" .-> SpaceInstallation
@@ -206,7 +206,7 @@ graph TB
 
 ### How a film poster reaches a note
 
-The main agent selects a direct public image URL. The VM service checks the destination and image, then saves a local attachment. The browser reads the saved copy even if the image host goes offline.
+For a poster or other attachment, the main agent supplies a direct public URL and a filename. The VM service checks the destination and saves a local copy. The browser reads the saved file even if the source goes offline.
 
 ```mermaid
 ---
@@ -219,8 +219,8 @@ graph TB
   PublicWeb@{ shape: rectangle, label: "Public web" }
   SpaceFiles@{ shape: disk, label: "Workspace" }
   SpaceGit@{ shape: disk, label: "Repository" }
-  SpaceCodex -. "`Calls downloadImage with a URL`" .-> SpaceApi
-  SpaceApi -. "`Requests the image over HTTPS`" .-> PublicWeb
+  SpaceCodex -. "`Calls downloadAttachment`" .-> SpaceApi
+  SpaceApi -. "`Requests the file over HTTPS`" .-> PublicWeb
   SpaceApi -. "`Saves in .space/attachments/`" .-> SpaceFiles
   SpaceApi -. "`Records the upload for undo`" .-> SpaceGit
   SpaceApi -. "`Returns the saved path`" .-> SpaceCodex

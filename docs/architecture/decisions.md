@@ -2,9 +2,9 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
-## 2026-12-26: Fetch requested public images in the VM service
+## 2026-12-26: Fetch requested public files in the VM service
 
-The main agent can [request a local attachment](tools.md#saving-a-web-image) from a direct public HTTPS image URL. The VM service makes a limited GET and records a normal upload. This keeps scripts offline and lets the browser display the image without contacting the source. The remote host sees the request and the service's IP address. Sites that require redirects, credentials or IPv6 alone need a different source or manual insertion.
+The main agent can [request a local attachment](tools.md#saving-a-web-attachment) from a direct public HTTPS URL. The VM service makes a limited GET and records an undoable download. This keeps scripts offline and lets notes use the saved file without contacting the source. The remote host sees the request and the service's IP address. Sites that require redirects, credentials or IPv6 alone need a different source or manual insertion.
 
 ## 2026-12-26: Apply Codex deletions without a prompt
 

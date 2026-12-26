@@ -7,6 +7,7 @@ const actions = {
   save: 'Save note', restore: 'Restore note version', task: 'Update task', icon: 'Set folder icon',
   setModel: 'Set Codex default',
   mkdir: 'Create folder', move: 'Move item', delete: 'Delete item', upload: 'Add image',
+  downloadAttachment: 'Download attachment',
   saveView: 'Save view', saveCustom: 'Save custom view', updateSource: 'Update view code',
   patch: 'Apply patch',
   undo: 'Undo change', redo: 'Redo change', conversation: 'Save conversation state'

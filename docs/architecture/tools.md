@@ -36,7 +36,7 @@ Run `node --test test/guidance.test.ts` for an [offline example](../../test/guid
 ## Codex capabilities
 
 - **Web search** uses [live mode](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode). The CLI can send queries outside Space. A search updates progress. The answer can include direct source links. Space does not add raw search events to the transcript.
-- **Image downloads** use [`downloadImage`](#saving-a-web-image) inside the existing `space` tool. The main agent can save a public web image in the workspace without sending its bytes through the model.
+- **Attachment downloads** use [`downloadAttachment`](#saving-a-web-attachment) inside the existing `space` tool. The main agent can save a public file in the workspace without sending its bytes through the model.
 - **Code Mode** runs JavaScript in the CLI's optional host. The five Space tools stay directly callable through MCP. The native shell stays off in the process with the login.
 - **Image viewing** starts with `prepare_image` and the file's `path` and `base` revision. Pass the returned path to `view_image`. The CLI sees only selected copies under `/space/images`. Space accepts PNG, JPEG, GIF and WebP up to 20 MiB each and 64 MiB total per attempt.
 - **Image generation** depends on the model and account. Space takes inline bytes from a completed generation in the main turn and uses `upload` to create a `Generated-<hash>` image at the workspace root. The reply embeds that file. Space ignores private CLI paths. An unsupported or missing result produces a warning.
@@ -52,7 +52,7 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Text, file bytes and embedded images | `read`, `resource`, `attachment` |
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
 | Markdown, targeted edits, checkboxes, dates and earlier note text | `save`, `patch`, `task`, `restore` |
-| Folders, moves with link repair, deletion, icons and images | `mkdir`, `move`, `delete`, `icon`, `upload`, `downloadImage` |
+| Folders, moves with link repair, deletion, icons and attachments | `mkdir`, `move`, `delete`, `icon`, `upload`, `downloadAttachment` |
 | Read model choices, set a workspace default or change the original chat | `modelSettings`, `setModel`, `chatModel` |
 | List views, read defaults, inspect a saved file and save a variant of any view | `views`, `resolveView`, `readView`, `saveView` |
 | Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
@@ -67,19 +67,19 @@ By default, `upload` requires an unused path. With `onConflict: "rename"` the se
 
 For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
 
-### Saving a web image
+### Saving a web attachment
 
-For a [film note with a poster](c4/README.md#how-a-film-poster-reaches-a-note), the main agent finds a direct public image URL and calls `space` with `action` set to `downloadImage`, a stable `op` and the following arguments encoded in `argsJson`.
+For a [film note with a poster](c4/README.md#how-a-film-poster-reaches-a-note), the main agent finds a direct public image URL and calls `space` with `action` set to `downloadAttachment`, a stable `op` and the following arguments encoded in `argsJson`.
 
 ```json
-{"url":"https://images.example.org/film.jpg","name":"Film-2021"}
+{"url":"https://images.example.org/film.jpg","name":"Film-2021.jpg"}
 ```
 
-The example URL is illustrative. Supply a short filename stem using letters, digits, spaces, underscores or hyphens. The service checks the [destination and file](../operations/README.md#public-image-downloads) and derives the extension from the bytes. It saves an `upload` under `.space/attachments/YYYY-MM/` using the request's browser time zone. A collision adds a number. The response contains the change record.
+The example URL is illustrative. Supply a local filename with the right extension, such as `Report.pdf` or `Data.csv`. The [filename check](../../server/attachments.ts) rejects paths, hidden names and the reserved `.view.md` suffix. The service checks the [destination and file](../operations/README.md#public-attachment-downloads) and saves in `.space/attachments/YYYY-MM/` using the request's browser time zone. A collision adds a number. The response contains the change record.
 
-For an applied upload, use the returned path in `change.paths[0]`. For example, a note in `Films/` can embed `![Poster](../.space/attachments/2026-12/Film-2021%202.jpg)`. Cite the source page separately. A failed download returns an error. The core asks Codex to report the gap and keep the source link.
+For an applied download, use the returned path in `change.paths[0]`. For example, a note in `Films/` can embed `![Poster](../.space/attachments/2026-12/Film-2021%202.jpg)` or reference `[Programme](../.space/attachments/2026-12/Programme.pdf)`. Cite the source page separately. A failed download returns an error. The core asks Codex to report the gap and keep the source link.
 
-The URL and name identify the request for [retries](#edits-and-retries). The service checks for a completed upload before contacting the host. Check the current undo state and any moved paths before linking a replayed result. The note edit is a separate operation.
+The URL and name identify the request for [retries](#edits-and-retries). The service checks for a completed download before contacting the host. Check the current undo state and any moved paths before linking a replayed result. The note edit is a separate operation.
 
 ### Model preferences
 
