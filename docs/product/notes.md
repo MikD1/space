@@ -2,7 +2,7 @@
 
 Create a note in [Files](workspace.md#file-browser) to start with a blank Markdown editor. Existing notes open in reading mode. Use **Edit Markdown** and **Read note** to switch modes. Tabs showing the same note share its text and keep their own positions.
 
-In reading mode, follow links, select a passage for [Codex](codex.md) or change [tasks](tasks.md) and due dates directly. Code examples and raw HTML stay inert.
+In reading mode, follow links, view [diagrams](#mermaid-diagrams), select a passage for [Codex](codex.md) or change [tasks](tasks.md) and due dates directly. Code examples and raw HTML stay inert.
 
 ## Save and resolve conflicts
 
@@ -31,6 +31,23 @@ For example, `[[Projects/Apartment]]` appears as “Apartment” and opens `Proj
 Use [Knowledge Graph](views.md#knowledge-graph) to see which notes link here. Open **Links** and select a note to read each mention. Ordinary Markdown links resolve relative to the source file. Each use of a reference link counts separately. Plain text, image destinations and code examples create no backlinks.
 
 When you move or rename a file or folder in Space, verified links, image paths, saved view sources, tabs and chat citations follow the move. Unresolved links and original quotations stay as written. One **Undo** reverses the move, any synchronized heading change and the link repairs together.
+
+## Mermaid diagrams
+
+Put a [Mermaid](https://mermaid.js.org/intro/syntax-reference.html) diagram in a fenced code block labeled `mermaid`. For example, paste this into **Edit Markdown** and choose **Read note**.
+
+````markdown
+```mermaid
+flowchart LR
+  Draft --> Review
+  Review -->|Approved| Publish
+  Review -->|Revise| Draft
+```
+````
+
+Space draws the diagram offline. Select a wide diagram to see it at full size and scroll sideways. Select it again to fit the note. Links and actions inside the diagram are inactive.
+
+Use **Edit Markdown** to change the source. If a diagram cannot render, its block shows the source with an error message. The note stores only the Markdown. A search match inside a diagram opens the text in the editor.
 
 ## Attachments and images
 

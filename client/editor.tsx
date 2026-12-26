@@ -4,6 +4,7 @@ import { EditorState, Prec, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
+import { Diagram } from './diagram.tsx'
 import { fillPreview } from './preview.ts'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -497,7 +498,13 @@ export function Markdown({app,text,path='',rev,change,hit,showImages}:{
       case 'delete': return <del>{children()}</del>
       case 'blockquote': return <blockquote>{children()}</blockquote>
       case 'inlineCode': return <code>{span(node.value, from + /^`+/.exec(text.slice(from))![0].length)}</code>
-      case 'code': return <pre><code>{span(node.value, text.indexOf(node.value, from) < 0 ? from : text.indexOf(node.value, from))}</code></pre>
+      case 'code': {
+        const offset = text.indexOf(node.value, from)
+        const code = <pre><code>{span(node.value, offset < 0 ? from : offset)}</code></pre>
+        return change && node.lang?.toLowerCase() === 'mermaid'
+          ? <Diagram key={node.value} source={node.value}>{code}</Diagram>
+          : code
+      }
       case 'html': return span(node.value)
       case 'break': return <br/>
       case 'thematicBreak': return <hr/>

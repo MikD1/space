@@ -11,7 +11,9 @@ Show fenced Mermaid diagrams in Markdown notes so people can read flowcharts and
 
 ## Decisions
 
-<!-- After brainstorming: 3–7 bullets, what was chosen and why. Plain language, no code. -->
+- Use the existing reading and source modes. Keep Mermaid text in the Markdown file.
+- Render locally and display a static picture. Links and actions inside diagrams are inactive.
+- Leave Chat, history and ordinary code examples as text.
 
 ## Outcome
 
@@ -25,12 +27,21 @@ Show fenced Mermaid diagrams in Markdown notes so people can read flowcharts and
 
 ## Spec
 
-<!-- Design, acceptance criteria, edge cases, docs impact, out of scope, links to mockups. -->
+Render fenced code tagged `mermaid` in the note reader using bundled Mermaid, offline. Use the existing Markdown parser. Show independent, readable diagrams including flowcharts and sequences. Keep large diagrams accessible in a narrow pane. If rendering fails, show a clear message and the original source for that block. Avoid executing diagram content, fetching external resources or placing generated markup in the application DOM.
+
+Switching to Edit Markdown must expose the original source. Show the new diagram after changes and prevent stale previews. Preserve navigation to search hits inside a diagram, file bytes on open and normal handling of tasks, links, code, HTML and Chat. No new editor mode, storage format, service API or view plugin. Update the notes guide and technical design.
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Bundle a local Mermaid renderer and integrate it with reading mode.
+- [x] Cover rendering, fallback, isolation, source editing and search in browser tests.
+- [x] Verify real note examples at desktop and narrow widths and update the guides.
+- [ ] Run the project checks, complete independent review and record the results.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+Use the reader because Space edits literal Markdown in CodeMirror. This keeps the file portable and avoids trying to render partly typed diagrams. The author switches modes to preview changes. Restrict rendering to notes so that streamed Chat snippets, quotes and search highlights keep their existing behavior.
+
+Load Mermaid 13 and each diagram type on demand in a single browser worker. The 50,000-character limit and five-second timeout keep individual blocks from stalling other diagrams. Display each result as an SVG image to keep generated styles and actions out of the reader. A wide image fits the note by default and can expand to its full width for legible labels.
+
+Both browser tests reproduced the missing diagrams before the change. Local Chromium and WebKit 2388 checks at 1280 and 375 px covered the guide example, Cyrillic labels, large diagrams, errors, size limits and reader zoom. All twelve diagrams from the architecture docs loaded without external requests. Two C4 diagrams omit the optional `fa:user` icon. Keep the standard Mermaid package without extra icon packs. The LikeC4 model validated and the export was unchanged.
