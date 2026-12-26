@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, DraftWrite, Note, Result, Snapshot } from '../shared/api.ts'
@@ -54,7 +55,23 @@ const tab = (page: Page): Tab => ({id: crypto.randomUUID(), stack: [page], index
 const current = (t: Tab) => t.stack[t.index]
 const changed = (draft: Draft) => draft.text !== draft.saved
 const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
-type Panel = 'files' | 'chat'
+const panel = z.enum(['files','chat'])
+type Panel = z.infer<typeof panel>
+const panelSettings = z.object({
+  files: z.boolean(), chat: z.boolean(),
+  filesWidth: z.number().nonnegative(), chatWidth: z.number().nonnegative(),
+  overlay: panel.nullable(), priority: panel.nullable()
+}).partial()
+type Panels = z.infer<typeof panelSettings>
+
+function readPanels(key: string): Panels {
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved) return panelSettings.parse(JSON.parse(saved))
+  } catch { /* Corrupt or unavailable browser storage. */ }
+  return {}
+}
+
 type Destination = Extract<Command,{action:'open'}>['args'] & {
   edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings'], scope?: string
 }
@@ -68,6 +85,7 @@ export class SpaceWindow {
   filesWidth = 0
   chat = false
   chatWidth = 0
+  panelPriority: Panel | null = null
   space = false
   overlay?: Overlay
   folder?: string
@@ -93,10 +111,13 @@ export class SpaceWindow {
   private sequence = 0
   private storage = Promise.resolve()
   private persisted = ''
+  private panelKey?: string
+  private resizing = new Set<Panel>()
 
   constructor() {
     let connected = false
     this.link.changed = () => {
+      if (!this.panelKey && this.link.session) this.restorePanels(this.link.session.root)
       const reconnect = !connected && this.link.connected
       connected = this.link.connected
       const draft = this.draft
@@ -268,6 +289,15 @@ export class SpaceWindow {
     this.changed()
   }
 
+  private foreground() {
+    this.revealNote()
+    const overlay = this.floatingPanel
+    if (overlay) {
+      this[overlay] = false
+      this.savePanels({overlay:null})
+    }
+  }
+
   private revealNote() {
     const path = this.document?.path
     if (path && !notePath(path)) return
@@ -277,23 +307,69 @@ export class SpaceWindow {
     this.treeReveal++
   }
 
+  get floatingPanel() {
+    if (this.files && filesOverlay.matches) return 'files'
+    if (this.chat && chatOverlay.matches) return 'chat'
+    return null
+  }
+
   panel(name: Panel, show: boolean) {
+    const previous = this.floatingPanel
+    const changes: Panels = {}
+    if (this[name] !== show && !(name === 'files' ? filesOverlay : chatOverlay).matches)
+      changes[name] = show
     if (show && name === 'chat' && !this.chat && !this.agent.browsing && !this.agent.draft.quote)
       this.agent.quote(this.agent.draft)
     this[name] = show
     if (show && name === 'chat' && filesOverlay.matches) this.files = false
     if (show && name === 'files' && chatOverlay.matches) this.chat = false
+    if (this.floatingPanel !== previous) changes.overlay = this.floatingPanel
+    this.savePanels(changes)
     this.changed()
   }
 
-  resize(panel: Panel, width: number) {
+  resize(panel: Panel, width: number, dragging = false) {
     const other = panel === 'files' ? 'chat' : 'files'
-    const otherWidth = other === 'chat' ? this.chatWidth || Math.min(440, Math.max(320, Math.round(innerWidth / 3))) :
-      this.filesWidth || Math.min(252, Math.max(215, Math.round(innerWidth * .18)))
-    const limit = innerWidth - 320 - (this[other] && !filesOverlay.matches ? otherWidth : 0)
+    const sizes = {
+      files: this.filesWidth || Math.min(252, Math.max(215, Math.round(innerWidth * .18))),
+      chat: this.chatWidth || Math.min(440, Math.max(320, Math.round(innerWidth / 3)))
+    }
+    // When both panels already have to shrink, the preferred width of the
+    // other side can exceed the remaining space. Let it shrink to its minimum.
+    const minimum = {files:180, chat:280}
+    const available = innerWidth - 320
+    const reserve = sizes.files + sizes.chat > available ? minimum[other] : sizes[other]
+    const limit = available - (this[other] && !filesOverlay.matches ? reserve : 0)
     const key = panel === 'files' ? 'filesWidth' : 'chatWidth'
-    this[key] = width === 0 ? 0 : Math.max(panel === 'files' ? 180 : 280, Math.min(limit, width))
+    this[key] = width === 0 ? 0 : Math.max(minimum[panel], Math.min(limit, width))
+    this.panelPriority = width === 0 ? null : panel
+    this.resizing.add(panel)
+    if (!dragging) this.finishResize(panel)
     this.changed()
+  }
+
+  finishResize(panel: Panel) {
+    if (!this.resizing.delete(panel)) return
+    const key = panel === 'files' ? 'filesWidth' : 'chatWidth'
+    this.savePanels({[key]: this[key], priority:this.panelPriority})
+  }
+
+  // Merge changed fields so another window can still resize the opposite side.
+  private savePanels(changes: Panels) {
+    if (!this.panelKey || !Object.keys(changes).length) return
+    const panels = {...readPanels(this.panelKey), ...changes}
+    try { localStorage.setItem(this.panelKey, JSON.stringify(panels)) }
+    catch { /* The controls still work with browser storage disabled. */ }
+  }
+
+  private restorePanels(root: string) {
+    this.panelKey = 'space:panels:' + root
+    const panels = readPanels(this.panelKey)
+    this.files = filesOverlay.matches ? panels.overlay === 'files' : panels.files ?? true
+    this.chat = chatOverlay.matches ? panels.overlay === 'chat' : panels.chat ?? false
+    this.filesWidth = panels.filesWidth ?? 0
+    this.chatWidth = panels.chatWidth ?? 0
+    this.panelPriority = panels.priority ?? null
   }
 
   private async reconcile(data: Snapshot) {
@@ -574,10 +650,8 @@ export class SpaceWindow {
     } else {
       this.tab.stack.splice(++this.tab.index, Infinity, page)
     }
-    if (!background) this.revealNote()
+    if (!background) this.foreground()
     this.dialog = undefined
-    if (!background && filesOverlay.matches) this.files = false
-    if (!background && chatOverlay.matches) this.chat = false
     this.changed()
     await this.persist()
   }
@@ -587,7 +661,7 @@ export class SpaceWindow {
     guard?.()
     if (!this.tab?.stack[this.tab.index + delta]) throw Error('No more pages.')
     this.tab.index += delta
-    this.revealNote()
+    this.foreground()
     this.changed()
     await this.persist()
   }
@@ -606,7 +680,7 @@ export class SpaceWindow {
     const index = this.tabs.findIndex(t => t.id === id)
     if (index < 0) throw Error('Tab unavailable.')
     this.active = index
-    this.revealNote()
+    this.foreground()
     this.changed()
     await this.persist()
   }
@@ -619,7 +693,7 @@ export class SpaceWindow {
     guard?.()
     this.tabs.splice(index, 1)
     if (index < this.active || this.active === this.tabs.length) this.active--
-    if (active) this.revealNote()
+    if (active) this.foreground()
     this.changed()
     await this.persist()
   }

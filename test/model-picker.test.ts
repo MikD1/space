@@ -69,7 +69,7 @@ test('Settings separates mode defaults, Chat saves a draft choice and reset foll
   await input.press('Enter')
   await page.getByText('Reply 2').waitFor()
   await page.reload()
-  await button('Chat').click()
+  await button('Hide Chat').waitFor()
   await button('Chat history').click()
   await button('My draft').click()
   await button('Model and reasoning · First model · Medium').waitFor()

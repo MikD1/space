@@ -42,6 +42,7 @@ export class Link {
         return
       }
       this.session = session
+      this.changed()
       const params = new URLSearchParams({session: session.session, window: session.window})
       const socket = new WebSocket('/events?' + params)
       this.socket = socket

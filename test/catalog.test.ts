@@ -97,6 +97,13 @@ test('the private catalog controls every browser command with an acknowledgment 
   await command('conversation',{conversation:'c',message:'m'})
   await command('pin',{path})
   await command('chat',{show:false})
+  const panels = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => name.startsWith('space:panels:'))!
+    return JSON.parse(localStorage.getItem(key)!)
+  })
+  assert.equal(panels.files,true)
+  assert.equal(panels.filesWidth,225)
+  assert.equal(panels.chat,false)
   const frame = page.frameLocator('iframe')
   const date = frame.getByRole('combobox',{name:'Due date',exact:true})
   await command('view',{implementation:'tasks',settings:{...filters,folder:'Projects'}})

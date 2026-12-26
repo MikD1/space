@@ -263,7 +263,11 @@ export function ChatPanel({app,covered}:Props & {covered:boolean}) {
     <header className="toolbar">
       <button className={browsing ? 'square' : 'chat-switch'} aria-label={browsing ? 'Back to chat' : 'Chat history'}
         title={browsing ? 'Back to chat' : name} onClick={() => { agent.browsing = !browsing; app.changed() }}>
-        {browsing ? <ArrowLeft/> : <><MessageSquareText/><span className="ellipsis">{name}</span><ChevronDown/></>}
+        {browsing ? <ArrowLeft/> : <>
+          <MessageSquareText/><span className="ellipsis">{name}</span>
+          <Indicator job={attention(agent.chats.filter(job => job.conversation !== id))}/>
+          <ChevronDown/>
+        </>}
       </button>
       {browsing && <strong>Chats</strong>}
       {!browsing && state.connected && app.link.connected && <span className="agent-label" title="Codex connected">Codex</span>}

@@ -163,6 +163,10 @@ dialog summary { cursor: pointer }
   .toolbar .tools button:not(.square) > span:not(.indicator) { display: none }
 }
 @media (width > 989px) {
+  /* Keep the last adjusted width when possible, leaving 320px for the
+     document and the minimum width of the opposite panel. */
+  .window[data-priority=files] > .files { flex-shrink: 0; max-width: calc(100% - 320px - 280px) }
+  .window[data-priority=chat] > .chat { flex-shrink: 0; max-width: calc(100% - 320px - 180px) }
   .files .toolbar { box-shadow: inset -1px 0 #dee2ea, inset 0 -1px var(--line) }
   .files ~ main > .toolbar:has(.tab) { padding-inline-start: 0 }
   .files ~ main .tab:first-child { border-inline-start-width: 0; border-start-start-radius: 0 }

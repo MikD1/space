@@ -34,8 +34,8 @@ Use browser storage keyed by the workspace identity. Leave the service API and t
 ## Plan
 
 - [x] Keep panel preferences in browser storage and leave the tab snapshot unchanged.
-- [ ] Restore and save panel choices in the browser, including resizing and narrow windows.
-- [ ] Exercise reloads in Chromium and adapt journeys that expect Chat to start closed.
+- [x] Restore and save panel choices in the browser, including resizing and narrow windows.
+- [x] Exercise reloads in Chromium and adapt journeys that expect Chat to start closed.
 - [x] Align product, data model, technical design and operations guides.
 - [ ] Run project checks, review independently and resolve findings.
 

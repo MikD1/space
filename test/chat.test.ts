@@ -265,7 +265,7 @@ test('Hidden Chat deletes immediately and keeps activity and group undo across r
   await button('Redo 3').waitFor()
   assert.equal(read('Old.md'),'Old')
   await page.reload()
-  await button('Chat').click()
+  await chat.waitFor()
   await button('Chat history').click()
   await button('Organize').click()
   await chat.getByText('Activity · 2 updates',{exact:true}).waitFor()

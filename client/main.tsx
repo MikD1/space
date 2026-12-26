@@ -102,12 +102,13 @@ function Divider({panel}: {panel: 'files' | 'chat'}) {
   const label = panel === 'files' ? 'Resize Files' : 'Resize Chat'
   const width = (x: number) => panel === 'files' ? x : innerWidth - x
   return <div role="separator" aria-label={label} title={label} aria-orientation="vertical" tabIndex={0}
-    className={'divider resize-' + panel} inert={!!floatingPanel()}
+    className={'divider resize-' + panel} inert={!!app.floatingPanel}
     onDoubleClick={() => app.resize(panel, 0)}
     onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
     onPointerMove={e => {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) app.resize(panel, Math.max(1,width(e.clientX)))
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) app.resize(panel, Math.max(1,width(e.clientX)), true)
     }}
+    onLostPointerCapture={() => app.finishResize(panel)}
     onKeyDown={e => {
       if (e.key === 'Enter' || e.key === 'Home') app.resize(panel, 0)
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -210,7 +211,7 @@ function Workspace() {
   const notes = files.filter(e => !e.dir && notePath(e.path))
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)
-  const overlay = floatingPanel()
+  const overlay = app.floatingPanel
   const previousPanel = useRef(overlay)
 
   useLayoutEffect(() => {
@@ -230,7 +231,8 @@ function Workspace() {
     return () => clearTimeout(id)
   }, [toast])
 
-  return <div className="window">
+  if (!link.session) return link.error ? <div role="alert">{link.error}</div> : null
+  return <div className="window" data-priority={app.files && app.chat ? app.panelPriority : null}>
     {app.files && <><Files app={app} entries={files}/><Divider panel="files"/></>}
     {overlay && <div className="backdrop" onClick={() => closePanel(app, overlay)}/>}
     <main inert={!!overlay}>
@@ -275,11 +277,6 @@ function Workspace() {
   </div>
 }
 
-function floatingPanel() {
-  if (app.files && filesOverlay.matches) return 'files'
-  if (app.chat && chatOverlay.matches) return 'chat'
-}
-
 filesOverlay.addEventListener('change', () => {
   if (filesOverlay.matches && !app.creating) app.files = false
   app.changed()
@@ -304,7 +301,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault()
     app.run(() => app.save())
   }
-  const panel = floatingPanel()
+  const panel = app.floatingPanel
   if (!panel && e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault()
     const delta = e.key === 'ArrowLeft' ? -1 : 1
