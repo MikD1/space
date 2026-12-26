@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
-import { SpaceWindow, blankTarget, notePath, viewPath, join, parent, title } from './window.ts'
+import { SpaceWindow, notePath, previewPath, viewPath, join, parent, title } from './window.ts'
 import { ModelPicker } from './model-picker.tsx'
 import './files.css'
 
@@ -26,7 +26,7 @@ function folderIcon(app: SpaceWindow, path: string) {
   return Object.hasOwn(icons, name) ? icons[name] : FolderClosed
 }
 
-function fileIcon(path: string) {
+export function fileIcon(path: string) {
   if (notePath(path)) return FileText
   if (viewPath(path)) return PanelsTopLeft
   return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
@@ -43,7 +43,7 @@ export function Icon({label, icon: Glyph, click, disabled, expanded, keepFocus}:
 }
 
 export function start(app: SpaceWindow, kind: 'folder' | 'note' | 'rename', dir = '', entry?: Entry) {
-  const blankTab = kind === 'note' && app.page?.path === blankTarget ? app.tab : undefined
+  const blankTab = kind === 'note' && app.page?.kind === 'blank' ? app.tab : undefined
   app.creating = {kind, dir, entry, blankTab}
   app.error = ''
   if (dir) app.expanded.add(dir)
@@ -93,7 +93,7 @@ function NameField({app}: {app: SpaceWindow}) {
       if (path !== entry.path) await app.mutate('move', {path: entry.path, base: entry.rev, to: path})
     } else if (note) {
       // The user can switch tabs or close the start page while choosing a name.
-      const reuse = blankTab && app.tabs.includes(blankTab) && blankTab.stack[blankTab.index].path === blankTarget
+      const reuse = blankTab && app.tabs.includes(blankTab) && blankTab.stack[blankTab.index].kind === 'blank'
       if (reuse && blankTab !== app.tab) await app.activate(blankTab.id)
       await app.mutate('save', {path, text: '', base: 'absent'})
       await app.open(path, !!blankTab && !reuse, undefined, true)
@@ -214,7 +214,7 @@ function Actions({app, menu, entries, close, move}: {
       </div>
     </> : <>
       {saved && <button onClick={() => { close(); app.run(() => app.open(path)) }}><PanelsTopLeft/>Open</button>}
-      {(note || saved) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
+      {!dir && (note || saved || previewPath(path)) && <button onClick={() => { close(); app.run(() => app.open(path, true)) }}><Plus/>Open in new tab</button>}
       {note && indexedNote(path) && <button onClick={() => {
         close()
         app.run(() => app.openHistory(path))
@@ -252,10 +252,10 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   const treeRef = useRef<HTMLDivElement>(null)
   const folders = new Map<string, Entry[]>()
   // A newly created note can open before its row arrives in the next snapshot.
-  const note = app.draft?.path
+  const activeFile = app.page?.kind === 'file' ? app.page.path : undefined
   let listed = false
   for (const item of entries) {
-    if (item.path === note) listed = true
+    if (item.path === activeFile) listed = true
     const dir = parent(item.path)
     if (!folders.has(dir)) folders.set(dir, [])
     folders.get(dir)!.push(item)
@@ -324,6 +324,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         const open = app.expanded.has(path)
         const note = !dir && notePath(path)
         const saved = !dir && viewPath(path)
+        const openable = note || saved || !dir && previewPath(path)
         const Glyph = dir ? folderIcon(app, path) : fileIcon(path)
         return <div key={path}>
           {creating?.entry?.path === path ? <NameField app={app}/> :
@@ -341,7 +342,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 if (e.key === 'F2' && path !== '.space') { e.preventDefault(); start(app, 'rename', folder, entry) }
                 if (e.shiftKey && e.key === 'F10') { e.preventDefault(); show(entry, e.target as HTMLElement) }
               }}>
-              <button className="tree-item" title={path} aria-disabled={!dir && !note && !saved}
+              <button className="tree-item" title={path} aria-disabled={!dir && !openable}
                 aria-keyshortcuts={path === '.space' ? 'Shift+F10' : 'F2 Shift+F10'}
                 onClick={e => {
                   if (dir) {
@@ -349,9 +350,9 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                     if (open) app.expanded.delete(path)
                     else app.expanded.add(path)
                     app.changed()
-                  } else if (note || saved) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
+                  } else if (openable) app.run(() => app.open(path, e.ctrlKey || e.metaKey))
                 }}
-                aria-current={app.folder ? app.folder === path || undefined : app.document?.path === path ? 'page' : undefined}
+                aria-current={app.folder ? app.folder === path || undefined : activeFile === path ? 'page' : undefined}
                 aria-expanded={dir ? open : undefined}>
                 {dir && (open ? <ChevronDown/> : <ChevronRight/>)}
                 <Glyph/>

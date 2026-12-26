@@ -54,7 +54,7 @@ function report(error:unknown) {
   return 'Action rejected. Check permissions, arguments and current state.'
 }
 
-const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDraft'])
+const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDraft','preview'])
 const agentActions = new Map<string,{description:string,mutation:boolean,args:z.ZodType}>(
   Object.entries(catalog).filter(([name]) => !browserOnly.has(name)))
 for (const [name,[description,args]] of Object.entries(privateActions))

@@ -115,6 +115,33 @@ test('tab state restores surviving duplicates and next or previous position, wit
   assert.equal(w.snapshot().history.length,0)
 })
 
+test('file previews retain distinct targets through moves, undo and recovery of older tab snapshots', t => {
+  const w = setup(t, {
+    'blank':'a', 'history':'b', ':blank':'c', ':history':'d', 'view:tasks':'e', ':view:tasks':'f',
+    'file:Note.md':'text', 'view:Note.md':'text', 'Inbox/Expenses.csv':'1,2', 'Map.png':Buffer.from([1,2,3])
+  })
+  const targets = ['blank','file:blank','file::blank','history','file:history','file::history',
+    'view:tasks','file:view:tasks','file::view:tasks','file:Note.md','view:Note.md',
+    'file:Inbox/Expenses.csv','file:Map.png']
+  const original = w.tabs(targets,11)
+  for (const invalid of ['Expenses.csv','file:','file:.git/config','file:.space/settings.json','file:../escape'])
+    assert.throws(() => w.tabs([invalid],0),/Invalid tab/)
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,original)
+  assert.equal(w.snapshot().history.length,0)
+  const {id} = w.move('Inbox','Archive')
+  const moved = {targets:targets.with(11,'file:Archive/Expenses.csv'),active:11}
+  assert.deepEqual(w.snapshot().tabs,moved)
+  writeFileSync(join(w.root,'.space','tabs.json'),JSON.stringify({...original,lastMove:null}))
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,moved)
+  w.commit('undo',{id})
+  assert.deepEqual(w.snapshot().tabs,original)
+  rmSync(join(w.root,'Inbox/Expenses.csv'))
+  w.restart()
+  assert.deepEqual(w.snapshot().tabs,{targets:targets.toSpliced(11,1),active:11})
+})
+
 test('numbered uploads keep long names within the byte limit without splitting Unicode characters', t => {
   const folder = '.space/attachments/2026-12/'
   const stem = 'x'.repeat(247)

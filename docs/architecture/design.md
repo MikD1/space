@@ -8,7 +8,7 @@ This design describes how [Space](../product/README.md) works. Start with the [a
 
 Each running instance of Space serves one workspace. The user selects an ordinary folder accessible to the Linux VM at startup. The folder can be empty or already contain materials. The user can read and edit Markdown, follow links, manage attachments and tasks, save views and search without an account, internet access or an agent. The host browser needs a working connection to the VM over the forwarded local port. The interface uses English. User content keeps its original language.
 
-The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for history. Notes, saved views, transcripts and agent guidance use Markdown. Workspace settings, local navigation and recovery state use JSON. Git commits describe operations and completed assignments. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes and views open in a [single row of tabs](#tabs-and-navigation).
+The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for history. Notes, saved views, transcripts and agent guidance use Markdown. Workspace settings, local navigation and recovery state use JSON. Git commits describe operations and completed assignments. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes, file previews and views open in a [single row of tabs](#tabs-and-navigation).
 
 ### Scenarios that drive the design
 
@@ -158,6 +158,10 @@ The [overlay](../product/search.md) searches actual Space messages separately un
 For example, Codex can use two travel notes and a ChatGPT export to write `Projects/Trip to Kyoto.md` and `Places/Kyoto.md`. The first links to the second with `[[Places/Kyoto]]`. The old folder layout and links impose no constraints on the new notes. A later [inbox assignment](#organizing-the-inbox) can move incoming files and update existing notes according to the user's instructions.
 
 ### Documents and images
+
+**[File previews](../product/workspace.md#read-files).** Files and local Markdown links use the same tab navigation. Resolve links from the note folder or from the workspace root in Chat. Keep embedded images inline. Open preview files without creating a Markdown buffer. Only the active preview requests content, keyed by path and tree revision. Invalidate stale results when the file changes or the reader leaves. Previews add no task, search or history records.
+
+The browser-only `preview` action requires the workspace session and standard path checks. Bound reads on the service. Check the content revision for a complete read and the tree's file identity for a truncated read. Limit UTF-8 text to a 1 MiB prefix ending on a complete character. Display code literally. Limit supported raster images to 20 MiB and show metadata for other binary files. The [view SDK](../../sdk/README.md#reads) retains its separate reference checks.
 
 The user can keep `Health/Lab Results.pdf` beside `Health/Lab Results.md`. These are independent files. When asked, Codex reads the original in the VM and writes the requested details into the note. It can cite the filename and, when available, the page. A later request can refer to the same original. If the file cannot be read, report the limitation and keep it untouched. Removing the note or undoing the extraction leaves the PDF intact.
 
@@ -323,18 +327,18 @@ Process group undo in reverse order. Each successful reversal commit records the
 
 ## Tabs and navigation
 
-The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently and resize the panels beside the document.
+The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, file previews, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently and resize the panels beside the document.
 
 - After finishing any active edit, the tab plus adds and selects a blank tab. The start page offers `New note` at the root and a picker under `Open note`. Disable the picker if there are no notes. Canceling keeps the blank tab. It carries no document context for Codex.
 - A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. The first destination replaces a blank tab’s placeholder without adding a Back entry. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
-- On successful foreground navigation or restoration, reveal the active note by full path in `Files`. Expand its ancestors, clear any folder selection and scroll the tree as needed without taking focus or showing hidden panels or paths. Save, refresh and background opens preserve manual collapses. Expand and collapse all apply recursively within the current window.
+- On successful foreground navigation or restoration, reveal the active note or preview by full path in `Files`. Expand its ancestors, clear any folder selection and scroll the tree as needed without taking focus or showing hidden panels or paths. Save, refresh and background opens preserve manual collapses. Expand and collapse all apply recursively within the current window.
 - Switching tabs preserves the editor mode, cursor, scroll position and filters for each open tab. [Back and Forward](../product/workspace.md#tabs-and-navigation) navigate within the current tab. Following a task to its Markdown line and going back restores the filtered list at its previous position.
 - `Save view` on the right of the navigation row creates a new file from the current settings. Closing a tab leaves the view and any files intact.
 - When a request calls for an additional document, Codex opens it in a new tab. If the user is editing a note and asks Codex to gather related notes, preserve the editor's focus unless the user asks to switch. A background assignment leaves the active tab alone.
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative Markdown paths for notes and saved views, `file:<path>` for previews, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
 
 The browser restores Files and Chat even with no tabs. Use the [workspace identifier](data-model.md#browser-preferences) from the session to load preferences once. Save changes on a toggle, keyboard resize, reset or completed drag. Existing windows keep their current state until reload. If storage is unavailable or invalid, use the normal defaults and keep the controls usable.
 

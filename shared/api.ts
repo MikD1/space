@@ -12,6 +12,13 @@ const empty = z.strictObject({})
 const target = z.strictObject({ path })
 const base = z.strictObject({ path, base: key })
 const entry = z.object({ path, dir: z.boolean(), rev: key })
+const size = z.int().nonnegative()
+const filePreview = z.discriminatedUnion('kind', [
+  z.strictObject({kind:z.literal('text'), size, text:z.string(), truncated:z.boolean()}),
+  z.strictObject({kind:z.literal('image'), size, mime:key, base64:z.string()}),
+  z.strictObject({kind:z.literal('binary'), size})
+])
+export type FilePreviewData = z.infer<typeof filePreview>
 const fileChange = z.object({ path, before: z.string().nullable(), after: z.string().nullable(), restoreUnavailable: z.string().optional() })
 export type FileChange = z.infer<typeof fileChange>
 const pendingDraft = z.object({ path, rev: key, op: key })
@@ -144,6 +151,7 @@ export const catalog = {
     onConflict: z.literal('rename').optional().describe('Append a number if the name is taken. Use the saved path in change.paths[0].')
   })),
   read: action('Read current UTF-8 text with its revision', target, z.object({ path, rev: key, text: z.string() })),
+  preview: action('Preview a file at its current tree revision in the browser', base, filePreview),
   resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,
     z.array(fileChange)),

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  accessSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync,
+  accessSync, closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, type BigIntStats,
   readFileSync, readSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync,
   writeFileSync, chmodSync,
 } from 'node:fs'
@@ -51,6 +51,7 @@ function checkDraft(path: string, text: string) {
 }
 
 const stat = (p: string) => lstatSync(p, { throwIfNoEntry: false })
+const fileKey = (s:BigIntStats) => [s.ino, s.ctimeNs, s.mtimeNs, s.size].join('/')
 const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 const blob = (s: State) => s.startsWith('100')
 const oid = (s: State) => s.split(' ')[1] ?? s
@@ -64,6 +65,17 @@ export function rev(data: Edit['data']) {
 
 function check(condition: unknown, why: string): asserts condition {
   if (!condition) throw new Error(why)
+}
+
+function prefix(fd:number, length:number) {
+  const buffer = Buffer.alloc(length)
+  let offset = 0
+  while (offset < length) {
+    const count = readSync(fd,buffer,offset,length-offset,null)
+    if (!count) break
+    offset += count
+  }
+  return buffer.subarray(0,offset)
 }
 
 function ordinary(path: string) {
@@ -198,21 +210,40 @@ export class Store {
     if (entry.isDirectory()) return directory
     const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
-      if (limit === undefined) return readFileSync(fd)
-      const buffer = Buffer.alloc(Math.min(limit,entry.size))
-      let offset = 0
-      while (offset < buffer.length) {
-        const count = readSync(fd,buffer,offset,buffer.length-offset,null)
-        if (!count) break
-        offset += count
-      }
-      return buffer.subarray(0,offset)
+      return limit === undefined ? readFileSync(fd) : prefix(fd,Math.min(limit,entry.size))
     } finally { closeSync(fd) }
   }
 
   read(path: string, limit?: number): Edit['data'] {
     ordinary(path)
     return this.contents(path,limit)
+  }
+
+  // A prefix cannot reproduce the full content revision. Use the same file
+  // identity as the tree that supplied it, and reject changes during the read.
+  readPreview(path:string, base:string, limit:number, oversizeError?:string) {
+    ordinary(path)
+    let fd:number|undefined
+    try {
+      fd = openSync(this.file(path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      const entry = fstatSync(fd,{bigint:true})
+      check(entry.isFile() && entry.nlink === 1n && base !== 'unreadable', 'File unavailable: ' + path)
+      const size = Number(entry.size), key = fileKey(entry)
+      if (size > limit) {
+        if (oversizeError) throw Error(oversizeError)
+        const cached = this.cache.get(path)
+        check(cached?.key === key && cached.rev === base, 'Resource changed')
+      }
+      const length = Math.min(size,limit)
+      const data = prefix(fd,length)
+      check(data.length === length && fileKey(lstatSync(this.file(path),{bigint:true})) === key &&
+        (size > limit || rev(data) === base), 'Resource changed')
+      return {data,size}
+    } catch (error) {
+      // Filesystem errors can include the absolute VM path.
+      if (error instanceof Error && 'code' in error) throw Error('File unavailable: ' + path)
+      throw error
+    } finally { if (fd !== undefined) closeSync(fd) }
   }
 
   // Check real children, including entries intentionally absent from the UI.
@@ -306,7 +337,7 @@ export class Store {
             listing.set(path, directory)
             walk(path)
           } else if (s.isFile() && s.nlink === 1n) {
-            listing.set(path, [s.ino, s.ctimeNs, s.mtimeNs, s.size].join('/'))
+            listing.set(path, fileKey(s))
           }
         } catch (error) {
           if (strict) throw error

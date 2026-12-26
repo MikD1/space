@@ -7,8 +7,10 @@ import {
   Pencil, Plus, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, blankTarget, chatOverlay, filesOverlay, fileTarget, notePath, regular, pageTitle, parent, viewPath, catalogID } from './window.ts'
-import { Files, Icon, start, closePanel } from './files.tsx'
+import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath } from './window.ts'
+import { markdownPath } from '../shared/tabs.ts'
+import { Files, Icon, start, closePanel, fileIcon } from './files.tsx'
+import { FilePreview } from './file-preview.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
 import { CustomPane } from './custom.tsx'
@@ -141,14 +143,14 @@ function Tabs() {
         }}>
         {app.tabs.map((item, index) => {
           const currentPage = item.stack[item.index]
-          const path = currentPage.path
+          const {kind,path} = currentPage
           const name = pageTitle(currentPage)
-          const Glyph = path === blankTarget ? File : path === ':history' ? History :
-            catalogID(path) || viewPath(path) ? viewIcon(currentPage.custom?.icon) : FileText
+          const Glyph = kind === 'blank' ? File : kind === 'history' ? History :
+            kind === 'view' || viewPath(path) ? viewIcon(currentPage.custom?.icon) : fileIcon(path)
           const selected = item === tab
           return <div className="tab" key={item.id} data-tab={item.id} aria-current={selected || undefined}
             draggable onDragStart={e => e.dataTransfer.setData(key, item.id)}>
-            <button role="tab" title={fileTarget(path) ? path : name} aria-selected={selected}
+            <button role="tab" title={kind === 'file' ? path : name} aria-selected={selected}
               onClick={() => app.run(() => app.activate(item.id))}
               onKeyDown={e => {
                 if (e.key === 'Delete') app.run(() => app.close(item.id))
@@ -184,7 +186,7 @@ function Tabs() {
         <Icon label="Back" icon={ArrowLeft} disabled={!tab.index} click={() => app.run(() => app.go(-1))}/>
         <Icon label="Forward" icon={ArrowRight} disabled={!tab.stack[tab.index+1]} click={() => app.run(() => app.go(1))}/>
       </div>
-      <span className="path" title={fileTarget(page.path) ? page.path : pageTitle(page)}>
+      <span className="path" title={page.kind === 'file' ? page.path : pageTitle(page)}>
         {folder && <><span className="ellipsis">{folder}</span><span className="separator">/</span></>}
         <span className="ellipsis current">{pageTitle(page)}
           <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>
@@ -251,7 +253,8 @@ function Workspace() {
         <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
       </div>}
       {!app.restored ? <section className="welcome" role="status">Opening workspace…</section> :
-        page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
+        page?.kind === 'history' ? <HistoryView app={app} key={page.id}/> :
+        page?.kind === 'file' && !markdownPath(page.path) ? <FilePreview app={app} page={page} key={page.id}/> :
         page && (page.custom || page.viewError) ? <CustomPane app={app} key={page.id} page={page}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
         <section className="welcome scroll">
@@ -259,7 +262,7 @@ function Workspace() {
           <button onClick={() => start(app, 'note')} disabled={!link.connected}><Plus/>New note</button>
           <button disabled={!notes.length} onClick={() => { app.dialog = 'open'; app.changed() }}><FileText/>Open note</button>
         </section>}
-      {notice && page?.path !== ':history' && <div role="status" className="toast">
+      {notice && page?.kind !== 'history' && <div role="status" className="toast">
         <span className="ellipsis" title={notice.paths.join(', ')}>{toast?.description ?? notice.paths.join(', ')}</span>
         <Reversal row={notice}/>
         <Icon label="Dismiss" icon={X} click={() => {app.toast = undefined; app.changed()}}/>

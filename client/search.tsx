@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History,
   MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
-import { viewTarget, type SpaceWindow } from './window.ts'
+import type { SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
 import type { WindowState } from '../shared/api.ts'
 import { viewIcon } from './view-icons.ts'
@@ -140,7 +140,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
       const meta = counts.get(fold(name))! > 1 ? implementation : undefined
       choices.push({title:name,meta,icon:viewIcon(icon),group:'Views',run:newTab => {
         close()
-        app.run(() => app.open(viewTarget(implementation),newTab))
+        app.run(() => app.openView(implementation,newTab))
       }})
     }
   }

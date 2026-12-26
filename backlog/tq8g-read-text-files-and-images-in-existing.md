@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-26
 ---
@@ -18,7 +18,9 @@ Open a map, a CSV export or a JSON file in Space to check it alongside a note. C
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Open images and plain UTF-8 files from Files or local links in notes and Chat. [Read files](../docs/product/workspace.md#read-files) covers resizing, copying and limits. Space shows up to 1 MiB of text and accepts images up to 20 MiB. Other binary files show details. [PDF support](w6iq-read-pdfs-and-follow-page-links-in-space.md) follows separately.
+
+Independent review passed after fixes. The full offline check passed 339 tests and the build. After review, the build and 16 focused tests passed, including two new regressions. No live model calls or new follow-up tasks.
 
 ---
 
@@ -51,8 +53,15 @@ Use disposable browser and service fixtures. Update the [workspace](../docs/prod
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Integrate ordinary files with existing navigation, links and tab restoration.
+- [x] Read bounded data at a checked revision and display text, images and file details.
+- [x] Cover the service and browser flows with disposable fixtures.
+- [x] Update the guides and architecture and run the project checks.
+- [x] Resolve independent review findings and record the result.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Separate the tab kind from the real path. Prefix stored non-Markdown paths with `file:` so files named `blank`, `history` or `view:tasks` can coexist with the corresponding tabs. Existing Markdown paths remain literal.
+- Use a read-only CodeMirror instance for selectable, numbered text with virtual scrolling. Limit previews to 1 MiB of text or 20 MiB per image to bound transfer and browser memory. Text beyond the prefix requires another reader. The original stays intact.
+- A disposable Chromium check reproduced the missing menu action before integration. Tests cover local note and Chat links, copying, all six image formats, moves, stale responses, protected paths and tab restoration. CSV and PNG also opened in WebKit 2388.
+- Review found that renaming to an unavailable format could display the start page, a missing file was called a note and a wide line far down a file lost its horizontal position. Show errors inside the preview and use a revision-specific CodeMirror scroll snapshot for both axes. Both position tests passed twice more. LikeC4 validation and regeneration left diagrams unchanged.

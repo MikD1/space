@@ -18,12 +18,22 @@ To switch workspaces, restart the service with a different path and reload the b
 
 The paired chevrons collapse all folders, including nested ones. When every visible folder is closed, the same button expands the entire tree. It is disabled while you name an item or if there are no folders.
 
-Opening a note, following a link or switching tabs expands the note’s parent folders, highlights the row and scrolls it into view. Other branches stay as you left them. You can collapse the branch while reading or editing. It stays closed until you expand it or navigate into it again. If **Files** is hidden, the new location appears when you reopen the panel.
+Opening a note or file preview, following a link or switching tabs expands the file’s parent folders, highlights the row and scrolls it into view. Other branches stay as you left them. You can collapse the branch while reading or editing. It stays closed until you expand it or navigate into it again. If **Files** is hidden, the new location appears when you reopen the panel.
 
 - Open a row’s menu with **…**, right-click or `Shift+F10`. Choose **Note history** on a note to [compare or restore its text](history.md#recover-note-text). **New folder** on a folder creates a subfolder.
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
 - Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
+
+## Read files
+
+Select a file in **Files** or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
+
+- **Text** shows the original lines of CSV, JSON and other UTF-8 files, including files without extensions. Select text to copy it. HTML and scripts stay plain text. Space labels a partial preview when a file exceeds 1 MiB.
+- **Images** fit in the tab. Click to see the original size and click again to fit. Space supports PNG, JPEG, GIF, WebP, AVIF and BMP up to 20 MiB each.
+- **Other binary files** show the filename, type and size.
+
+Previews are read-only and refresh when Space detects a change on disk. Opening a file leaves the original and change history untouched. The file stays outside note search and task lists. Reading needs only the local workspace service.
 
 ## Settings
 
@@ -66,11 +76,11 @@ Each click on **+** opens a blank **New tab** with the workspace name. **New not
 
 When you start a note in a blank tab, you can switch tabs while naming it. Space opens the note in the original tab. If you have closed that tab or filled it with another document, the new note gets its own tab.
 
-Notes, views, note links and task sources open in the active tab. The first document replaces the start page, so **Back** begins with that document. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a separate tab.
+Notes, file previews, views, local links and task sources open in the active tab. The first document replaces the start page, so **Back** begins with that document. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a separate tab.
 
 Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab shows the start page with no tabs open. All files stay in place.
 
-Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores blank tabs and opens notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history and temporary filters last only for the session.
+Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores blank tabs and opens notes, file previews, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history and temporary filters last only for the session.
 
 ## Interface guidelines
 

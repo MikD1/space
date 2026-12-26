@@ -61,6 +61,8 @@ For example, a note in `Projects/` can contain `![Whiteboard](../.space/attachme
 
 Removing the link leaves the image on disk. To reuse or delete the file, turn on [Show .space folder](workspace.md#settings) and expand `attachments` and the month. When copying the workspace, include `.space` so the images travel with your notes.
 
-For PDFs, archives and other formats without a preview, Space keeps the original bytes. Hover over the attachment reference in a note to see its local path. To find the file in **Files**, enable **Show .space folder**. Ask Codex to read text from a PDF and cite the filename and page. Scans may need separate text recognition. Undoing the note edit leaves the attachment intact for follow-up questions.
+Use a regular link such as `[Map](../Maps/Route.png)` or `[Expenses](Costs.csv)` to [open the file](workspace.md#read-files) in the tab. An embedded image with a leading `!` stays in the note. Links to files in `.space/attachments/` work while the folder is hidden.
+
+PDF references show their local path on hover. Ask Codex to read text from a PDF and cite the filename and page. Scans may need separate text recognition. Undoing the note edit leaves the attachment intact for follow-up questions.
 
 [Space overview](README.md) · [Workspace and files](workspace.md)

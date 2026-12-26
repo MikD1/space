@@ -15,7 +15,7 @@ import {
   addDays, destination, firstHeading, localDate, parseMarkdown, patch,
   type Task, type TaskEdit
 } from '../shared/markdown.ts'
-import { join, notePath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
+import { join, notePath, previewPath, parent, title, type Draft, type Page, type SpaceWindow } from './window.ts'
 import './editor.css'
 
 type Props = {app: SpaceWindow, page: Page, draft: Draft}
@@ -569,17 +569,19 @@ export function Markdown({app,text,path='',rev,change,hit,showImages}:{
           e.preventDefault()
           app.agent.show(chat[1],{message:chat[2]})
         }}>{label}</a>
-        if (file && notePath(file.path)) {
+        if (file && (notePath(file.path) || previewPath(file.path))) {
           return <a href="#" title={file.path} onClick={e => {
             e.preventDefault()
             app.overlay = undefined
-            app.run(async () => app.open(file.path, e.ctrlKey || e.metaKey, await passage(app,file.path,target?.suffix ?? '')))
+            app.run(async () => app.open(file.path, e.ctrlKey || e.metaKey,
+              notePath(file.path) ? await passage(app,file.path,target?.suffix ?? '') : undefined))
           }}>{label}</a>
         }
         if (!node.data?.wiki && /^(?:https?:\/\/|mailto:)/i.test(url)) {
           return <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
         }
-        return <span className="unresolved" title={(file ? 'Attachment: ' : 'Missing note: ') + (target?.path ?? url) + (target?.suffix ?? '')}>{label}</span>
+        const reason = file ? 'Attachment: ' : target && !notePath(target.path) ? 'Missing file: ' : 'Missing note: '
+        return <span className="unresolved" title={reason + (target?.path ?? url) + (target?.suffix ?? '')}>{label}</span>
       }
       case 'table': return <table><tbody>{children()}</tbody></table>
       case 'tableRow': return <tr>{children()}</tr>

@@ -3,6 +3,7 @@ import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, DraftWrite, Note, Result, Snapshot } from '../shared/api.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
+import { markdownPath, tabFilePath, tabFileTarget } from '../shared/tabs.ts'
 import { viewPath, type CustomView } from '../shared/views.ts'
 import { ordinaryNote, type ViewState } from '../shared/bridge.ts'
 import type { TaskEdit } from '../shared/markdown.ts'
@@ -10,20 +11,18 @@ import { pendingHeading } from './editor.tsx'
 
 export const filesOverlay = matchMedia('(max-width: 989px)')
 export const chatOverlay = matchMedia('(max-width: 770px)')
-export const blankTarget = ':blank'
-export const fileTarget = (path: string) => /\.md$/i.test(path)
-export const notePath = (path: string) => fileTarget(path) && !viewPath(path)
+export const notePath = (path: string) => markdownPath(path) && !viewPath(path)
+export const previewPath = (path: string) => !markdownPath(path) && !/\.pdf$/i.test(path)
 export { viewPath }
 const viewPrefix = ':view:'
-export const catalogID = (path:string) => path.startsWith(viewPrefix) && !fileTarget(path) ? path.slice(viewPrefix.length) : undefined
-export const viewTarget = (id:string) => viewPrefix + id
+export const catalogID = (page:Page) => page.kind === 'view' ? page.path.slice(viewPrefix.length) : undefined
 export function pageTitle(page:Page) {
-  if (page.path === blankTarget) return 'New tab'
-  const id = catalogID(page.path)
+  if (page.kind === 'blank') return 'New tab'
+  if (page.kind === 'history') return 'Change history'
+  const id = catalogID(page)
   return id ? page.custom?.name ?? id : title(page.path)
 }
-export const title = (path: string) => path === ':history' ? 'Change history' :
-  path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
+export const title = (path: string) => path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
 export const regular = (entry: Entry) => entry.path.split('/')[0] !== '.space'
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name
@@ -35,7 +34,10 @@ export type Draft = Note & {
 }
 class DraftError extends Error {}
 export type Page = {
+  kind: 'file' | 'blank' | 'view' | 'history'
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
+  scrollLeft?: number
+  actualSize?: boolean
   settings?: Record<string, unknown>
   custom?: CustomView
   live?: ViewState
@@ -49,8 +51,8 @@ export type Page = {
   opened?: {path:string, selection?:[number,number]}
 }
 export type Tab = {id: string, stack: Page[], index: number}
-const location = (path: string, edit = false, selection?: [number, number]): Page =>
-  ({id: crypto.randomUUID(), path, edit, selection, scroll: 0})
+const location = (path: string, kind: Page['kind'], edit = false, selection?: [number, number]): Page =>
+  ({id: crypto.randomUUID(), path, kind, edit, selection, scroll: 0})
 const tab = (page: Page): Tab => ({id: crypto.randomUUID(), stack: [page], index: 0})
 const current = (t: Tab) => t.stack[t.index]
 const changed = (draft: Draft) => draft.text !== draft.saved
@@ -75,6 +77,7 @@ function readPanels(key: string): Panels {
 }
 
 type Destination = Extract<Command,{action:'open'}>['args'] & {
+  kind?: 'file' | 'view' | 'history'
   edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings'], scope?: string
 }
 type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean) => void}
@@ -136,7 +139,7 @@ export class SpaceWindow {
 
   get tab() { return this.tabs[this.active] }
   get page() { return this.tab ? current(this.tab) : undefined }
-  get document() { return this.page?.path === blankTarget ? undefined : this.page }
+  get document() { return this.page?.kind === 'blank' ? undefined : this.page }
   get draft() { return this.page && this.drafts.get(this.page.path) }
   get pendingSave() { return this.draft?.pending && this.work }
   get dirty() { return Array.from(this.drafts.values()).some(draft => changed(draft) || draft.pending) }
@@ -170,7 +173,7 @@ export class SpaceWindow {
           view = bytes > budget ? {...label,truncated:true} : detail
           if (bytes <= budget) budget -= bytes
         }
-        return {id: t.id, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
+        return {id: t.id, kind:page.kind, path, edit, selection, settings, view, rev: this.drafts.get(path)?.rev}
       }),
       active: this.active, files: this.files, chat: this.chat, space: this.space,
       folder:this.folder, expandedFolders:this.expanded.size, conversation:this.agent.browsing ? undefined : this.agent.id,
@@ -266,7 +269,7 @@ export class SpaceWindow {
         return
       case 'open': return this.navigate(args,guard)
       case 'search': return this.showSearch(args.query ?? '',args.group)
-      case 'view': return this.navigate({path:viewTarget(args.implementation),newTab:args.newTab,settings:args.settings},guard)
+      case 'view': return this.openView(args.implementation,args.newTab,guard,args.settings)
       case 'viewSettings': return this.setViewSettings(args.settings)
       case 'resetViewSettings': return this.resetViewSettings(guard)
       case 'chat': case 'files': return this.panel(action, args.show)
@@ -292,7 +295,7 @@ export class SpaceWindow {
   }
 
   private foreground() {
-    this.revealNote()
+    this.revealFile()
     const overlay = this.floatingPanel
     if (overlay) {
       this[overlay] = false
@@ -300,9 +303,10 @@ export class SpaceWindow {
     }
   }
 
-  private revealNote() {
-    const path = this.document?.path
-    if (path && !notePath(path)) return
+  private revealFile() {
+    const page = this.document
+    if (page && (page.kind !== 'file' || viewPath(page.path))) return
+    const path = page?.path
     this.folder = undefined
     if (!path || !this.space && path.startsWith('.space/')) return
     for (let dir = parent(path); dir; dir = parent(dir)) this.expanded.add(dir)
@@ -382,15 +386,15 @@ export class SpaceWindow {
       const {targets, active} = data.tabs
       for (let i = 0; i < targets.length; i++) {
         const target = targets[i]
-        const path = fileTarget(target) ? target : ':' + target
-        if (fileTarget(target) && !data.tree.some(e => !e.dir && e.path === path)) continue
-        const page = location(path)
-        try { if (path !== blankTarget) await this.load(page) } catch { continue }
+        const path = tabFilePath(target)
+        const page = path !== undefined ? location(path, 'file') :
+          location(':' + target, target === 'blank' || target === 'history' ? target : 'view')
+        try { if (page.kind !== 'blank') await this.load(page) } catch { continue }
         if (i >= active && this.active < 0) this.active = this.tabs.length
         this.tabs.push(tab(page))
       }
       if (this.active < 0) this.active = this.tabs.length - 1
-      this.revealNote()
+      this.revealFile()
       this.restored = true
       this.persisted = JSON.stringify(this.targets())
       return
@@ -400,7 +404,7 @@ export class SpaceWindow {
     for (const event of data.moveEvents) this.follow(event.id, event.moves)
     const files = new Map(data.tree.map(e => [e.path, e]))
     for (const t of this.tabs) for (const page of t.stack) {
-      const id = catalogID(page.path)
+      const id = catalogID(page)
       if (id) {
         if (page.catalogRevision !== this.definitionRevision(id)) await this.resolveView(page,id)
         continue
@@ -411,7 +415,8 @@ export class SpaceWindow {
         // Keep the running instance and its settings but restore the catalog
         // entry, with its own defaults, on the next launch.
         if (page.custom) {
-          page.path = viewTarget(page.custom.implementation)
+          page.kind = 'view'
+          page.path = viewPrefix + page.custom.implementation
           // A background tab restored from disk may not have mounted a frame yet.
           page.live ??= {settings:page.custom.settings,filters:null,selection:null,actions:[]}
           await this.resolveView(page,page.custom.implementation)
@@ -479,8 +484,8 @@ export class SpaceWindow {
       return match ? match.to + path.slice(match.from.length) : path
     }
     for (const t of this.tabs) for (const page of t.stack) {
-      if (fileTarget(page.path)) page.path = moved(page.path)
-      if (page.path === ':history' && typeof page.settings?.scope === 'string') page.settings.scope = moved(page.settings.scope)
+      if (page.kind === 'file') page.path = moved(page.path)
+      if (page.kind === 'history' && typeof page.settings?.scope === 'string') page.settings.scope = moved(page.settings.scope)
       if (page.custom) {
         const remap = (value:unknown) => {
           if (typeof value !== 'string') return value
@@ -523,13 +528,13 @@ export class SpaceWindow {
     }
     this.tabs = this.tabs.filter(t => t.stack.length)
     this.active = this.tabs.includes(active) ? this.tabs.indexOf(active) : Math.min(this.active, this.tabs.length - 1)
-    if (previous !== this.page) this.revealNote()
+    if (previous !== this.page) this.revealFile()
   }
 
   private targets() {
     const targets = this.tabs.map(t => {
-      const {path} = current(t)
-      return fileTarget(path) ? path : path.slice(1)
+      const {kind,path} = current(t)
+      return kind === 'file' ? tabFileTarget(path) : path.slice(1)
     })
     return {targets,active:this.active}
   }
@@ -567,11 +572,11 @@ export class SpaceWindow {
     page.catalogRevision = this.definitionRevision(implementation)
     try {
       const view = await this.link.call<CustomView>('resolveView',{implementation})
-      if (catalogID(page.path) !== implementation) return
+      if (catalogID(page) !== implementation) return
       page.custom = view
       page.viewError = undefined
     } catch (e) {
-      if (catalogID(page.path) !== implementation) return
+      if (catalogID(page) !== implementation) return
       page.instance = undefined
       page.viewError = e instanceof Error ? e.message : String(e)
     }
@@ -579,14 +584,19 @@ export class SpaceWindow {
 
   private async load(page: Page, base?: string) {
     const {path} = page
-    const id = catalogID(path)
+    const id = catalogID(page)
     if (base !== undefined) {
       if (id) throw Error('Choose a Markdown note.')
       ordinaryNote(path)
     }
     if (id) return this.resolveView(page,id)
     if (viewPath(path)) return this.loadView(page)
-    if (path === ':history') return
+    if (page.kind === 'history') return
+    if (previewPath(path)) {
+      if (page.selection || page.edit) throw Error('Choose a Markdown note.')
+      if (!this.data.tree.some(e => !e.dir && e.path === path)) throw Error('File unavailable: ' + path)
+      return
+    }
     if (!notePath(path)) throw Error('Choose a Markdown note.')
     if (base !== undefined || !this.drafts.has(path)) {
       const note = await this.link.call<Note>('read',{path})
@@ -611,20 +621,24 @@ export class SpaceWindow {
   async newTab(guard?:()=>void) {
     await this.finish()
     guard?.()
-    await this.place(location(blankTarget),true,false)
+    await this.place(location(':blank','blank'),true,false)
+  }
+
+  openView(id: string, newTab = false, guard?:()=>void, settings?: CustomView['settings']) {
+    return this.navigate({kind:'view',path:viewPrefix + id,newTab,settings},guard)
   }
 
   async openHistory(path?: string, guard?:()=>void) {
     if (path !== undefined && (!notePath(path) || !this.data.tree.some(e => !e.dir && e.path === path)))
       throw Error('Choose a Markdown note.')
-    await this.navigate({path:':history',scope:path},guard)
+    await this.navigate({kind:'history',path:':history',scope:path},guard)
   }
 
-  async navigate({path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
+  async navigate({kind='file',path,newTab=false,selection,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
     guard?:()=>void) {
     if (!background) await this.finish()
-    const page = location(path, edit, selection)
-    if (path === ':history') page.settings = {scope}
+    const page = location(path, kind, edit, selection)
+    if (kind === 'history') page.settings = {scope}
     if (selection) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)
     // The old editor remains live while loading a different note or view.
@@ -647,7 +661,7 @@ export class SpaceWindow {
     if (!this.tab || newTab || background) {
       this.tabs.push(tab(page))
       if (!background || this.active < 0) this.active = this.tabs.length - 1
-    } else if (this.page?.path === blankTarget) {
+    } else if (this.page?.kind === 'blank') {
       this.tab.stack[this.tab.index] = page
     } else {
       this.tab.stack.splice(++this.tab.index, Infinity, page)

@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer'
 import { readFileSync, readdirSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
+import { imageMime } from './file-preview.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { indexedNote } from '../shared/search.ts'
 import { defaultIcon, implementation, parseMetadata, parseView, serializeCustom, serializeMetadata,
@@ -26,11 +27,7 @@ export function sources(store:Store) {
 }
 
 export function attachment(store:Store,path:string,note:string) {
-  const images: Record<string,string> = {
-    '.png':'image/png','.jpeg':'image/jpeg','.jpg':'image/jpeg','.gif':'image/gif',
-    '.avif':'image/avif','.bmp':'image/bmp','.webp':'image/webp'
-  }
-  const mime = images[extname(path).toLowerCase()]
+  const mime = imageMime(path)
   const readable = path.startsWith('.space/attachments/') ? allowed(path) : ordinary(path)
   if (!readable || !mime || !indexedNote(note) ||
       !parseMarkdown(readText(store,note),note).links.some(link => link.path === path && link.kind !== 'wiki'))

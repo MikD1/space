@@ -11,6 +11,7 @@ import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
+import { preview } from './file-preview.ts'
 import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
   references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
@@ -151,6 +152,9 @@ export class Workspace {
         return detail.map(file => file.path === settings
           ? {...file,before:settingsPreview(file.before),after:settingsPreview(file.after)} : file)
       }
+      case 'preview':
+        if (actor.assignment || actor.invocation || !actor.window) throw Error('Only the browser can preview files.')
+        return preview(this.store,args.path,args.base)
       case 'read':
       case 'resource': {
         const data = this.store.read(args.path)

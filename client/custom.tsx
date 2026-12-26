@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { connectFrame } from './bridge.ts'
-import { type Page, type SpaceWindow, catalogID, notePath, pageTitle, viewPath, viewTarget } from './window.ts'
+import { type Page, type SpaceWindow, catalogID, notePath, pageTitle, viewPath } from './window.ts'
 import type { Source } from '../shared/views.ts'
 import './custom.css'
 
@@ -8,7 +8,7 @@ type Props = {app:SpaceWindow,page:Page}
 
 function Recovery({page,app,message}:Props & {message:string}) {
   const [text,update] = useState('')
-  const id = catalogID(page.path)
+  const id = catalogID(page)
   const path = id ? '.space/views/' + id + '/view.md' : page.path
   useEffect(() => {
     update('')
@@ -97,7 +97,7 @@ function Instance({app,page,version}:Props & {version:string}) {
                   return resolve(true)
                 }
                 if (action === 'openDefault') {
-                  await app.navigate({path:viewTarget(view.implementation)},guard)
+                  await app.openView(view.implementation,false,guard)
                   return resolve(true)
                 }
                 if (action === 'restoreSettings') {

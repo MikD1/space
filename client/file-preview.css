@@ -1,0 +1,28 @@
+.file-text { flex: 1; min-height: 0 }
+.file-text .cm-editor { height: 100%; font-size: 14px }
+.file-text .cm-editor.cm-focused { outline: none; box-shadow: inset 0 0 0 2px #dce3fd }
+.file-text .cm-editor .cm-scroller {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1.65;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.file-text .cm-editor .cm-content { padding: 12px 0; cursor: text }
+.file-text .cm-editor .cm-line { padding-inline: 14px }
+.file-text .cm-editor .cm-gutters { background: var(--paper); color: var(--dim); border-color: var(--line) }
+.file-text .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding-inline: 12px }
+
+.file-image { container-type: size; display: flex; padding: 16px; background: var(--hover) }
+.file-image button {
+  flex: none; padding: 0; min-height: 0; margin: auto; border-radius: 0; cursor: zoom-in;
+}
+.file-image button:focus-visible { outline-offset: -2px }
+.file-image button[aria-expanded=false] img { max-width: 100cqw; max-height: 100cqh }
+.file-image button[aria-expanded=true] { cursor: zoom-out }
+
+.file-info {
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  padding: 24px; gap: 5px; text-align: center; color: var(--subtle); overflow-wrap: anywhere;
+}
+.file-info .lucide { height: 32px; width: 32px; color: var(--dim); margin-bottom: 6px }
+.file-info strong { color: var(--ink); font-size: 17px; font-weight: 580 }

@@ -39,7 +39,7 @@ test('agent discovery lists compact metadata and returns only requested argument
   assert.match(descriptions.saveCustom,/\/sdk\/README\.md/)
   assert.match(descriptions.batch,/each mutation.*op/i)
   assert.equal(entries.find(row => row.name === 'batch')?.requiresOperationId,false)
-  const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft']
+  const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft','preview']
   for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!browserOnly.includes(name),name)
   const names = ['read','search','ask','actions']
   const selected = await call('actions',{names}) as {name:string,args:{properties:object}}[]
