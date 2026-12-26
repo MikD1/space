@@ -90,6 +90,32 @@ test('offline Inter, responsive panels and active document across window sizes',
   })
 })
 
+test('New tab stays beside the last tab when a long title is truncated', async t => {
+  const title = 'Принятие решений в неопределенности — Правила и предубеждения'
+  const {page,button,tab,file} = await windowTest(t,{[title+'.md']:''},{viewport:{width:1280,height:900}})
+  const plus = button('New tab')
+  const tabs = page.locator('.tab')
+  const checkLayout = async (width:number) => {
+    assert.equal((await tabs.first().boundingBox())!.width,width)
+    const last = (await tabs.last().boundingBox())!
+    assert.equal((await plus.boundingBox())!.x - (last.x + last.width),7)
+  }
+  await file(title).click()
+  await tab(title).waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await checkLayout(212)
+  await plus.click()
+  await tab('New tab').waitFor()
+  await checkLayout(184)
+  await button('Close New tab').click()
+  await tab('New tab').waitFor({state:'detached'})
+  await page.setViewportSize({width:320,height:720})
+  await button('Show Files').waitFor()
+  assert.ok(await page.locator('.tabstrip').evaluate(el => el.scrollWidth <= el.clientWidth))
+  await button('Close ' + title).click()
+  await tab(title).waitFor({state:'detached'})
+})
+
 test('links and mentions show distinct previews and support keyboard selection', async t => {
   const {page,button,file} = await windowTest(t,{
     'Plan.md':'# Plan\n\nTrip', 'A/Kyoto.md':'# Kyoto\n\nCity temples', 'B/Kyoto.md':'Travel pass'

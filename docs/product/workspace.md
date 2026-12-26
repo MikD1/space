@@ -60,7 +60,9 @@ When you delete something yourself, Space asks you to confirm and shows which li
 
 ## Tabs and navigation
 
-Each click on **+** beside the tabs opens a blank **New tab** with the workspace name. **New note** starts a note at the root. **Open note** brings up the picker when notes are available. Cancel either action to stay on the start page.
+Long tab titles end in an ellipsis. The **+** button sits beside the last tab and stays visible when the row scrolls horizontally.
+
+Each click on **+** opens a blank **New tab** with the workspace name. **New note** starts a note at the root. **Open note** brings up the picker when notes are available. Cancel either action to stay on the start page.
 
 When you start a note in a blank tab, you can switch tabs while naming it. Space opens the note in the original tab. If you have closed that tab or filled it with another document, the new note gets its own tab.
 
