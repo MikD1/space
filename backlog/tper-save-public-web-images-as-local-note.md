@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2026-12-26
 ---
@@ -19,7 +19,11 @@ Use one action for images, PDFs, tables, archives and other public files. Keep c
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Space could search online, but its upload action needed file bytes and its offline terminal could not retrieve them. The main agent now has one [download action](../docs/architecture/tools.md#saving-a-web-attachment) for requested public files. It saves the original under `.space/attachments/YYYY-MM/` and returns the local path. The note and file can be undone individually or together. Existing preview support is unchanged.
+
+Downloads require a direct public HTTPS link, an IPv4 destination and a nonempty file up to 20 MiB. The [operating limits](../docs/operations/README.md#public-attachment-downloads) include a 15-second deadline. There is no new account or API key.
+
+All 324 tests passed, including a Chat poster workflow in Chromium, PDF and CSV extraction, an archive, link repair, interruption and undo. The backlog check, build, LikeC4 validation and independent review passed. These checks used disposable workspaces and local substitutes. Finding and saving a real poster with a signed-in model remains unverified.
 
 ---
 
@@ -43,7 +47,7 @@ Use the existing attachment folder, collision handling and assignment history. I
 - [x] Verify a nested film note with an offline image in Chromium. Check failed downloads leave no file.
 - [x] Extend the same action to other attachments and check PDFs, CSV, ZIP and opaque files.
 - [x] Update agent guidance, user and operations guides, architecture and the access notice.
-- [ ] Run the project checks and an independent review.
+- [x] Run the project checks and an independent review.
 
 ## Log
 
@@ -56,3 +60,7 @@ The developer approved public image downloads by the local service and preferred
 Use the existing image container checks and a 20 MiB limit. Require a direct HTTPS response from a public IPv4 host and limit each request to 15 seconds. This excludes some sites but keeps the service from following unchecked redirects or forwarding credentials. The model receives guidance to keep private data out of URLs. The service cannot tell whether a public URL contains sensitive data.
 
 Identify a download by the original URL, filename and assignment before fetching. Persist the digest with the download so a lost reply or a later retry can recover the result without sending another request. A new assignment can intentionally save another copy.
+
+Independent review found that truncated BMP and AVIF headers could pass the file check and that an extra HTTP transfer coding could leave compressed bytes in a CSV. Check the image containers and reject transfer codings other than plain chunked. The reviewer confirmed both fixes with offline cases.
+
+An additional disposable HTTPS server returned a CSV over a local TLS connection. The real client accepted the expected certificate name and rejected a different host name before sending a request. DNS and socket routing stayed local. No signed-in model call or public file download was made.
