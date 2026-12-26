@@ -139,7 +139,10 @@ export const catalog = {
   move: mutation('Move or rename an item and repair verified references', base.extend({ to: path })),
   icon: mutation('Set a folder icon or clear it with an empty value',
     target.extend({ icon: z.string().regex(/^[A-Za-z0-9_-]{0,80}$/) })),
-  upload: mutation('Save a new image from base64 encoded bytes', target.extend({ base64: z.base64() })),
+  upload: mutation('Save a new image from base64 encoded bytes', target.extend({
+    base64: z.base64(),
+    onConflict: z.literal('rename').optional().describe('Append a number if the name is taken. Use the saved path in change.paths[0].')
+  })),
   read: action('Read current UTF-8 text with its revision', target, z.object({ path, rev: key, text: z.string() })),
   resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,

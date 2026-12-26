@@ -38,6 +38,7 @@ Space keeps its files in `.space` at the root of your workspace.
 | Contents | What travels with a full Git clone |
 | --- | --- |
 | `instructions.md`, `skills/` | Optional [personal preferences and workflows](skills.md) in Markdown |
+| `attachments/YYYY-MM/` | [Images pasted or dropped into notes](notes.md#attachments-and-images), grouped by month of insertion |
 | `chats/` | Conversation transcripts in Markdown |
 | `settings.json`, `views/` | Folder icons, Codex defaults, custom view code and its original settings |
 | `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |

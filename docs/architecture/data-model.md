@@ -34,6 +34,7 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
+| [Note image](design.md#documents-and-images) | A regular file referenced by a relative Markdown path. New editor uploads use `.space/attachments/YYYY-MM/`. Several notes can share one image |
 | Target | Relative Markdown path, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
 | Tab list | Local `.space/tabs.json` stores ordered targets, the active index and a move ID for reconciliation. An empty list has index `-1` |
 | Settings | Tracked `.space/settings.json` holds folder icons and optional `codex.chat` and `codex.overlay` pairs. Each pair stores a model identifier and effort |

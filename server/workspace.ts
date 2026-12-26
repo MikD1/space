@@ -10,7 +10,7 @@ import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
-import { allowed, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
+import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
   references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
 
@@ -237,10 +237,12 @@ export class Workspace {
           plan = { edits:[modelEdit(this.store,args.base,args.scope,args.choice)] }
           break
         case 'upload': {
-          if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(args.path) || !args.base64)
-            throw Error('Expected an image')
-          checkName(this.store.tree(),args.path)
-          plan = { edits: [{path:args.path,base:'absent',data:Buffer.from(args.base64,'base64')}] }
+          const extension = args.path.match(/\.(png|jpe?g|gif|webp|bmp|avif)$/i)?.[0]
+          if (!extension || !args.base64) throw Error('Expected an image')
+          const tree = this.store.tree()
+          const path = args.onConflict === 'rename' ? availableUploadPath(tree,args.path,extension) : args.path
+          checkName(tree,path)
+          plan = { edits: [{path,base:'absent',data:Buffer.from(args.base64,'base64')}] }
           break
         }
         case 'mkdir':

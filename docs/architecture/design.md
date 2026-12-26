@@ -129,7 +129,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Change records | Each committed Space edit has a JSON record in its Git commit. It carries the operation identity, affected paths and details needed for individual and grouped undo. |
 | Local recovery | Exclude `.space/pending/` from Git. Keep pending note text, the write journal and partial assignment output here until resolved. |
 | File versions | One `.git` at the workspace root holds the version history. Space and the user share the same branch history. Git internals are excluded from the workspace tree, content search and agent tools. |
-| Inputs and attachments | Preserve original files in place during analysis. After review the user chooses which files to delete. [Retained documents and images](#documents-and-images) stay in their original formats in ordinary workspace folders. |
+| Inputs and attachments | Keep originals in place during analysis. New [images inserted from the host](#documents-and-images) keep their original bytes under `.space/attachments/YYYY-MM/`. The user chooses which files to delete. |
 | [Search and task indexes](#search-at-the-expected-scale) | A SQLite database in the service's memory is rebuilt from workspace files on every service start. No index file enters the workspace or Git. Losing the index must never lose a task, conversation, version, link target or undo action. |
 
 Users may configure a private remote and synchronize the branch themselves. Space makes local commits. Preserve the commit messages and full history to retain undo and assignment results. Remote configuration, pulls and pushes remain under user control. Work without a network or remote must be possible.
@@ -162,7 +162,9 @@ The user can keep `Health/Lab Results.pdf` beside `Health/Lab Results.md`. These
 
 Space lists PDFs in `Files` without an open or preview action. The [document tool](tools.md#working-through-a-folder) extracts text from PDF pages and UTF-8 files. [Photos and image-only pages](../product/notes.md#attachments-and-images) need separate transcription.
 
-Embedded images still render in Markdown reading mode. Pasting or dropping an image from the host creates a workspace file. Dragging an existing image from `Files` reuses it. Store a standard Markdown image reference such as `![Whiteboard diagram](board.jpg)` relative to the note. Repair affected paths when moving or renaming the note, image or containing folder, with one undo for the operation.
+On paste or drop from the host, the editor chooses `.space/attachments/YYYY-MM/` using the browser's local month. It requests [automatic naming on collision](tools.md#space-actions) and links to the path returned by `upload`. The service checks the current tree, creates missing folders and records the image in Git. Dragging an image from `Files` reuses its existing path.
+
+Store a standard Markdown image reference relative to the note. Moving or renaming the note, image or containing folder repairs affected paths in one undoable operation. Removing a reference leaves the file intact. Reading mode resolves images even with `.space` hidden. The [view SDK](../../sdk/README.md#reads) can request an image under `.space/attachments/` only through a matching reference in an ordinary note. Other `.space` paths remain outside that query.
 
 ### Editing and reading Markdown
 

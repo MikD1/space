@@ -115,6 +115,18 @@ test('tab state restores surviving duplicates and next or previous position, wit
   assert.equal(w.snapshot().history.length,0)
 })
 
+test('numbered uploads keep long names within the byte limit without splitting Unicode characters', t => {
+  const folder = '.space/attachments/2026-12/'
+  const stem = 'x'.repeat(247)
+  const path = folder + stem + '🌳.png'
+  const w = setup(t,{[path]:'original'})
+  const args = {path,base64:'AQID',onConflict:'rename'}
+  const {paths} = w.commit('upload',args)
+  assert.deepEqual(paths,[folder + stem + ' 2.png'])
+  assert.deepEqual(w.read(paths[0]),Buffer.from([1,2,3]))
+  assert.equal(String(w.read(path)),'original')
+})
+
 test('deletion preview identifies only verified outside sources, addresses occupied restoration and redo', t => {
   const w = setup(t,{
     'A/X.md':'[[A/Y]]', 'A/Y.md':'text', 'Index.md':'[[A/X]] [[A/Y]]', 'False.md':'[[X]]\n```\n[[A/X]]\n```'

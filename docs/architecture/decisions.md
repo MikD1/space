@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-26: Keep inserted images in monthly workspace folders
+
+Save [new editor uploads](design.md#documents-and-images) under `.space/attachments/YYYY-MM/`. The existing visibility setting keeps images out of the default file tree. Monthly folders limit the rows shown when browsing a collection spanning years. The [workspace scan](../../backlog/6fq2-keep-pasted-note-images-in-a-shared.md#log) still visits every file. Relative Markdown links work offline, but copying one project folder alone can leave its images behind.
+
 ## 2026-12-25: Separate core instructions from personal workflows
 
 Keep shared behavior in one [installed file](../../guidance/instructions.md). Put owner preferences and [skill summaries](tools.md#request-context) in the request alongside the assignment. An update reaches every workspace without overwriting local guidance. Only owner files travel with the workspace. Fetching full procedures, action schemas and the SDK adds tool calls and relies on Codex selecting relevant material. The service checks permissions and revisions independently.

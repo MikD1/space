@@ -27,6 +27,8 @@ Space runs with [one workspace per instance](../architecture/design.md#one-works
 
 ## Backups and restore
 
+Include `.space/attachments/` in backups and allow Git to track new [note images](../product/notes.md#attachments-and-images). After restoring, open a note with a pasted image and check that it renders.
+
 The prototype stores no durable work. For a service workspace, switch each active editor to **Read note**, resolve any warnings and stop the service cleanly. Check that the last edits reached Git before cloning. A clone carries only committed versions. For a [complete backup](../architecture/design.md#portable-markdown-workspace), copy the whole folder including `.space` and `.git`. Reopen a copy at a different path. Check tabs, a note link, a saved view, a citation, a previous version and undo. A full clone includes `.space/settings.json` when configured and the commits that identify completed work. Preserve the complete branch and its commit messages for undo, change cards and duplicate request detection. Only a folder copy includes local tabs and pending output. The search index is disposable. A new VM needs its own Codex login for new requests.
 
 ## Monitoring and recovery

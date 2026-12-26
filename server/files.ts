@@ -26,6 +26,26 @@ export function checkPath(path: string) {
   if (!allowed(path)) throw Error('Protected or invalid path: ' + path)
 }
 
+const maxNameBytes = 255
+
+// Pick the name against the current tree. Several pastes or windows can share
+// the same stale browser listing.
+export function availableUploadPath(tree: Entry[], path: string, extension: string) {
+  const folder = path.slice(0, path.lastIndexOf('/') + 1)
+  let stem = path.slice(folder.length, -extension.length)
+  const names = new Set<string>()
+  for (const entry of tree) {
+    if (entry.path.startsWith(folder)) names.add(entry.path.toLowerCase())
+  }
+  for (let count = 2; names.has(path.toLowerCase()); count++) {
+    const suffix = ' ' + count + extension
+    // Drop whole code points only when the suffix needs more space.
+    while (Buffer.byteLength(stem + suffix) > maxNameBytes) stem = stem.replace(/.$/su, '')
+    path = folder + stem + suffix
+  }
+  return path
+}
+
 // A destination can create missing parents. Check every new component, including
 // the case where a differently cased alias of an existing parent would be made.
 export function checkName(tree: Entry[], path: string, except?: string) {
@@ -38,7 +58,7 @@ export function checkName(tree: Entry[], path: string, except?: string) {
     if (parent && tree.some(e => e.path === key && e.dir)) continue
     const title = parent ? part : part.replace(/(?:\.view)?\.md$/i, '')
     if (!title.trim() || title !== title.trim() || /^[.]|[\\/:*?"<>|\x00-\x1f]/.test(title) ||
-        Buffer.byteLength(part) > 255) throw Error('Invalid name: ' + part)
+        Buffer.byteLength(part) > maxNameBytes) throw Error('Invalid name: ' + part)
     if (tree.some(e => e.path !== except && e.path.toLowerCase() === key.toLowerCase()))
       throw Error('Name already taken: ' + key)
   }

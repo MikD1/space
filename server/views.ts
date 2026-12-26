@@ -31,7 +31,8 @@ export function attachment(store:Store,path:string,note:string) {
     '.avif':'image/avif','.bmp':'image/bmp','.webp':'image/webp'
   }
   const mime = images[extname(path).toLowerCase()]
-  if (!ordinary(path) || !mime || !indexedNote(note) ||
+  const readable = path.startsWith('.space/attachments/') ? allowed(path) : ordinary(path)
+  if (!readable || !mime || !indexedNote(note) ||
       !parseMarkdown(readText(store,note),note).links.some(link => link.path === path && link.kind !== 'wiki'))
     throw Error('Expected an image referenced in an ordinary note')
   const data = store.read(path)

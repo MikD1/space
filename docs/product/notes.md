@@ -34,7 +34,11 @@ When you move or rename a file or folder in Space, verified links, image paths, 
 
 ## Attachments and images
 
-Paste or drop an image into the editor to save a separate file beside the note. Drag an image from **Files** to reuse it. Space inserts a relative reference such as `![Whiteboard](board.jpg)`. Reading mode displays local PNG, JPEG, GIF, WebP, AVIF and BMP images.
+Paste a screenshot or drop an image from your computer into the editor. Space saves a copy in `.space/attachments/YYYY-MM/` using the current month in your browser. The folder starts hidden. If the name is taken, Space adds a number. Drag an image from **Files** to reuse it in place.
+
+For example, a note in `Projects/` can contain `![Whiteboard](../.space/attachments/2026-12/board.jpg)`. Reading mode displays local PNG, JPEG, GIF, WebP, AVIF and BMP images even when the folder is hidden.
+
+Removing the link leaves the image on disk. To reuse or delete the file, turn on [Show .space folder](workspace.md#settings) and expand `attachments` and the month. When copying the workspace, include `.space` so the images travel with your notes.
 
 Keep a PDF beside the note it supports. **Files** lists PDFs without opening them. Ask Codex to read text from the original and cite the filename and page. Scans may need separate text recognition. Undoing the note edit leaves the PDF intact for follow-up questions.
 

@@ -62,6 +62,8 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 
 Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
 
+By default, `upload` requires an unused path. With `onConflict: "rename"` the service adds a number if needed. Use `change.paths[0]` for the actual path. The note editor uses this option for [pasted images](../product/notes.md#attachments-and-images). The `attachment` query requires a reference from an ordinary note and accepts images under `.space/attachments/` as well as ordinary folders.
+
 For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
 
 ### Model preferences

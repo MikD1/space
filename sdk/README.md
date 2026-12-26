@@ -65,7 +65,7 @@ A variant such as `Want to Read.view.md` takes its name from the filename and us
 | --- | --- | --- |
 | `sources` | `{}` | `{notes, folders}` with arrays of ordinary workspace paths. |
 | `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
-| `attachment` | `{note, path}` | `{path, rev, mime, base64}` for a local image referenced by the named note. |
+| `attachment` | `{note, path}` | `{path, rev, mime, base64}` for a local image referenced by an ordinary note. Supply the workspace-relative image path. Under `.space/`, only images in `.space/attachments/` qualify. |
 | `search` | `{query, scope?, cursor?, limit?}` | A page of note hits with `path`, `rev`, `title`, `excerpt`, `from`, `to` and highlight information. The only scope is `notes`. |
 | `links` | `{source?, target?, cursor?, limit?}` | One item per note link occurrence with `source`, `rev`, `target`, `from`, `to`, `excerpt`, `highlight` and `length`. |
 | `tasks` | `{filters, timezone, now?, note?, heading?, due?, cursor?, limit?}` | A page of task items with `path`, `rev`, `from`, `to`, `box`, `text`, `heading`, `done`, `due`, `dateFrom` and `dateTo`. |

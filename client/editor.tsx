@@ -108,14 +108,15 @@ function insertImage(app: SpaceWindow, view: EditorView, event: ClipboardEvent |
       if (!file) throw Error('Choose a PNG, JPEG, GIF, WebP, AVIF or BMP image.')
       const extension = file.name.match(imageType)![0]
       const stem = file.name.slice(0, -extension.length).replace(/[\\/:*?"<>|]/g, '-').replace(/^\.+/, '') || 'image'
-      const names = new Set(app.data.tree.map(e => e.path.toLowerCase()))
-      target = join(parent(page.path), stem + extension)
-      for (let count = 2; names.has(target.toLowerCase()); count++) {
-        target = join(parent(page.path), stem + ' ' + count + extension)
-      }
-      await app.mutate('upload', {path: target, base64: await base64(file)})
+      const desired = '.space/attachments/' + localDate().slice(0, 7) + '/' + stem + extension
+      const change = await app.mutate('upload', {path: desired, base64: await base64(file), onConflict: 'rename'})
+      if (!change?.paths[0]) throw Error('Could not determine where the image was saved.')
+      target = change.paths[0]
     }
-    if (page !== app.page || !view.dom.isConnected) throw Error('Reopen the note and drag the image from Files.')
+    if (page !== app.page || !view.dom.isConnected) {
+      const hint = target.startsWith('.space/') ? ' Enable “Show .space folder” in Settings.' : ''
+      throw Error('Reopen the note.' + hint + ' Drag ' + target + ' from Files into the note.')
+    }
     const alt = target.split('/').at(-1)!.replace(imageType, '').replace(/[\[\]\\]/g, '\\$&')
     const url = destination({kind: 'image'}, page.path, target)
     view.dispatch(view.state.replaceSelection('![' + alt + '](' + url + ')'))

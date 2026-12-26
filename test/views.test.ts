@@ -310,6 +310,31 @@ test('invalid IDs and failed source storage create no variant. Images require a 
   assert.equal(w.app.history.rows().length,0)
 })
 
+test('views can read shared images only through a matching reference in an ordinary note', t => {
+  const root = folder(t)
+  const month = '.space/attachments/2026-12'
+  const cover = month + '/cover.png'
+  const other = '.space/attachments-old/cover.png'
+  const data = month + '/data.txt'
+  mkdirSync(join(root,month),{recursive:true})
+  mkdirSync(join(root,'.space/attachments-old'))
+  mkdirSync(join(root,'Books'))
+  const note = 'Books/List.md'
+  writeFileSync(join(root,note),`![Cover](../${cover}) ![Old](../${other}) ![Text](../${data})`)
+  writeFileSync(join(root,month,'Private.md'),'![Cover](cover.png)')
+  writeFileSync(join(root,data),'Private')
+  for (const file of [cover,other,month+'/unused.png']) writeFileSync(join(root,file),Buffer.from([1,2]))
+  const w = open(root)
+  assert.deepEqual(w.call('sources'),{notes:[note],folders:['Books']})
+  const image = w.call<{mime:string,base64:string}>('attachment',{path:cover,note})
+  assert.equal(image.mime,'image/png')
+  assert.equal(image.base64,'AQI=')
+  for (const file of [other,month+'/unused.png',data]) {
+    assert.throws(() => w.call('attachment',{path:file,note}),/Expected an image referenced/)
+  }
+  assert.throws(() => w.call('attachment',{path:cover,note:month+'/Private.md'}),/Expected an image referenced/)
+})
+
 test('active attempt invokes exactly one published operation. Revocation cancels stale deletion approval', async t => {
   const root = folder(t)
   writeFileSync(join(root,path),body)
