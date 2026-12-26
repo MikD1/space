@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 priority: p2
 created: 2026-12-26
 ---
@@ -17,13 +17,13 @@ Remember whether Files and Chat are open and how wide the user set them. Restore
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+[Files and Chat](../docs/product/workspace.md#interface-guidelines) reopen at their preferred widths in the same browser profile and workspace. Narrow windows remember the overlaid panel separately. Clearing site data resets preferences. The server API and tab file are unchanged.
+
+All 307 tests, the build and the backlog check passed. Independent review confirmed the fixes. No follow-up tasks remain.
 
 ---
 
 # Agent notes
-
-<!-- Everything below is for agents. The developer doesn't need to read it. -->
 
 ## Spec
 
@@ -37,7 +37,7 @@ Use browser storage keyed by the workspace identity. Leave the service API and t
 - [x] Restore and save panel choices in the browser, including resizing and narrow windows.
 - [x] Exercise reloads in Chromium and adapt journeys that expect Chat to start closed.
 - [x] Align product, data model, technical design and operations guides.
-- [ ] Run project checks, review independently and resolve findings.
+- [x] Run project checks, review independently and resolve findings.
 
 ## Log
 
@@ -45,3 +45,8 @@ Use browser storage keyed by the workspace identity. Leave the service API and t
 - Merge changed fields on each toggle, keyboard resize, reset or completed drag. Already open windows retain their live state.
 - Give the last resized panel priority when the window is too narrow for both chosen widths. The other panel can shrink to its minimum and expand again when space allows.
 - Keep the waiting indicator on Chat history when the panel reopens without a conversation. This preserves access to unfinished work without selecting a conversation on behalf of the user.
+- Apply saved choices after the service identifies the workspace and before drawing the panels. The first snapshot can arrive later. Skip preference writes if the browser blocks storage.
+- Independent review found that switching tabs by command could leave the document behind an overlay. Dismiss it on foreground navigation. Verified activation and reload at 390 px.
+- Independent review reproduced a document pushed offscreen by two corrupt 30-million-pixel widths. Limit stored widths to 65,535 px and test the fallback. The reviewer confirmed the fix.
+- A repeat run caught the workspace heading before New note was available. Show the start page after restoration. A delayed snapshot check confirmed that panels appear with the correct choices and that an early toggle survives reload.
+- Manual checks used disposable workspaces. Chromium and the installed Playwright WebKit build restored the overlay and merged changes from two windows. No authenticated model calls were made.
