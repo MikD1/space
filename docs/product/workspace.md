@@ -68,12 +68,16 @@ Notes, views, note links and task sources open in the active tab. The first docu
 
 Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab shows the start page with no tabs open. All files stay in place.
 
-Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores blank tabs and opens notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history, temporary filters and panel sizes last only for the session.
+Space saves tab order and selection in `.space/tabs.json` outside change history. Reloading restores blank tabs and opens notes, views and **Change history** with current data. A view opened from **Views** uses its original settings. A view opened from **Files** uses that file’s settings. Space skips missing files. If the active tab is gone, it selects the next surviving tab or the previous one at the end. Edit mode, cursor, scroll, navigation history and temporary filters last only for the session.
 
 ## Interface guidelines
 
 Space uses English controls and preserves your content’s language. Inter ships locally for Latin and Cyrillic text. The navigation row shows **Back**, **Forward**, the path and actions for the active document.
 
-Drag a panel divider or focus it and use the arrow keys to resize. Double-click to reset. At widths up to 989 px, **Files** starts closed and opens over the document. **Chat** opens over it up to 770 px and fills the window up to 510 px. Press `Esc` to close an overlaid panel and return focus to the active tab.
+Your browser remembers whether **Files** and **Chat** are open and how wide you made them, even if you close every tab. Reloading restores these choices for the same workspace and address in this browser profile. Clearing site data resets them. If your browser blocks storage, your choices last until you reload. To return to a conversation, use [Chat history](codex.md#chat-history).
+
+Drag a divider or focus it and use the arrow keys to resize a panel. Hiding it keeps your chosen width. Double-click the divider to restore automatic sizing. Panels can shrink to fit a smaller window.
+
+**Files** opens over the document at widths up to 989 px. **Chat** does so up to 770 px and fills the window up to 510 px. Space remembers which panel was open over the document separately from the panels you keep beside it. Press `Esc` to dismiss it and return focus to the active tab.
 
 [Space overview](README.md) · [Window controls for Codex](../architecture/tools.md#window-controls)

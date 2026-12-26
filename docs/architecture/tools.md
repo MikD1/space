@@ -91,6 +91,8 @@ Space instructs Codex to change [model or reasoning preferences](../product/code
 
 Use `newTab` with empty arguments to select a new start page. In `inspect`, its path is `:blank`. It has no document to read, quote or pin. The first ordinary `open` fills that tab. To open a specific document in a separate tab, use `open` with `newTab` set to true.
 
+Changes to Files and Chat visibility and width [survive reload in this browser](design.md#restoring-tabs). Use `setWidth` with `panel` set to `files` or `chat` and `width` in pixels. Zero restores automatic sizing. The `space` command still affects only the current window.
+
 Use `setFolders` with `expand` set to true to expand all available folders or false to collapse the tree. The action preserves panel visibility. `expandedFolders` counts remembered expansions, including nested folders under a closed parent. Use `folder` with a path to show and select one folder.
 
 Use the `history` command with an optional note `path` to open a filtered timeline. Use `views` to list names and implementation IDs. To show the list in Search Space, send the `search` command with `group` set to `Views` and an empty `query`. For any entry, `resolveView` reads its defaults and `view` opens it by `implementation` with optional `settings`. Use `viewSettings` with the full `settings` object to change this tab. Use `resetViewSettings` to restore the current file’s settings or the catalog defaults. Use `open` with a file path for a particular saved variant. For a note passage, pass `{path:source, base:rev, selection:[from,to]}` to `open`. Refresh stale results before retrying.

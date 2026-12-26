@@ -27,7 +27,7 @@ The user owns the workspace. A complete copy includes `.space` for Space data an
 - Codex edits, including deletions, apply immediately. When the user deletes a note, file or folder in the interface, Space asks for confirmation. This includes deletions caused by manual undo or redo. Moving or renaming an item and repairing its links form one undoable change.
 - A [custom view](#view-runtime-and-space-api) can read live data as soon as it opens. Every write from the view must originate in an explicit user action or a specific action invoked by Codex. Opening, restoring or refreshing a view leaves workspace content unchanged.
 - Chat, notifications and [Change history](../product/mockup.html#change-history) expose the same undo state. Preserve later edits. If the original fragment cannot be located unambiguously, keep the current content and mark the change `Kept`.
-- Record observed versions from other editors. Intermediate versions created between observations may be unavailable. Tab navigation and automatic chat persistence stay out of change history.
+- Record observed versions from other editors. Intermediate versions created between observations may be unavailable. Tab navigation, panel changes and automatic chat persistence stay out of change history.
 - Chat history belongs to the workspace. One-off overlay requests and ChatGPT exports stay outside it. Codex can consult a retained export again.
 
 ### Scope beyond the demo
@@ -101,8 +101,8 @@ On [first launch](../product/workspace.md#first-launch), the browser opens the c
 
 | Situation | Expected behavior |
 | --- | --- |
-| First start with an existing writable directory | Reuse the repository rooted here or initialize Git in this directory. Initialize missing `.space` files and establish the [initial versions](#one-git-repository) without rewriting existing notes. Show `Files`, an empty document area and collapsed `Chat`. Enable `Open note` once notes are available. |
-| Restart or browser reload | [Restore the open tabs](#restoring-tabs) in order and select the last active tab. Load the current file tree, conversations, assignment status and change cards from the service. Background results remain available regardless of the active tab. |
+| First start with an existing writable directory | Reuse the repository rooted here or initialize Git in this directory. Initialize missing `.space` files and establish the [initial versions](#one-git-repository) without rewriting existing notes. Start with no tabs and `Chat` closed. Show `Files` when the window is wider than 989 px. Enable `Open note` once notes are available. |
+| Restart or browser reload | [Restore tabs and panels](#restoring-tabs) and select the last active tab. Load the current file tree, conversations, assignment status and change cards from the service. Background results remain available regardless of the active tab. |
 | Missing, inaccessible or invalid workspace path | Report the path and cause at startup. Let the user correct the path or mount. Never fall back to another folder or create a new workspace at a mistyped path. |
 | A browser reconnects after the service restarted with a different folder | Discard the old session binding and require a fresh load. Reject stale actions, even if a note has the same relative path in both folders. |
 
@@ -124,6 +124,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Workspace settings | Track folder icons and optional [model choices](#model-selection) for Chat and Search Space in `.space/settings.json`. A folder move updates its icons and links in the same commit. |
 | Instructions and skills | Track optional preferences in `.space/instructions.md` and procedures in `.space/skills/<name>/SKILL.md`. [The core](../../guidance/instructions.md) stays in the installation. |
 | [Open tabs](#restoring-tabs) | Keep the ordered list of tab targets and the active position in `.space/tabs.json` on the VM. The file is local to this workspace copy. |
+| [Side panels](#restoring-tabs) | The browser stores visibility and preferred widths per origin and workspace in `localStorage`. |
 | Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
 | [Assignments](#background-assignments) | Track `.space/assignments/<id>.json` while a request is in progress or available for retry. Store its completion in the final commit. |
 | Change records | Each committed Space edit has a JSON record in its Git commit. It carries the operation identity, affected paths and details needed for individual and grouped undo. |
@@ -318,7 +319,7 @@ Process group undo in reverse order. Each successful reversal commit records the
 
 ## Tabs and navigation
 
-The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently. Space saves no window layouts or panel geometry.
+The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently and resize the panels beside the document.
 
 - After finishing any active edit, the tab plus adds and selects a blank tab. The start page offers `New note` at the root and a picker under `Open note`. Disable the picker if there are no notes. Canceling keeps the blank tab. It carries no document context for Codex.
 - A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. The first destination replaces a blank tab’s placeholder without adding a Back entry. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
@@ -329,7 +330,11 @@ The main area has one ordered list of tabs and one active tab whenever the list 
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters, cursor positions and panel sizes stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative paths for notes and saved files, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
+
+The browser restores Files and Chat even with no tabs. Use the [workspace identifier](data-model.md#browser-preferences) from the session to load preferences once. Save changes on a toggle, keyboard resize, reset or completed drag. Existing windows keep their current state until reload. If storage is unavailable or invalid, use the normal defaults and keep the controls usable.
+
+Apply the [window breakpoints](../product/workspace.md#interface-guidelines). Remember the overlaid panel separately from the visibility of panels beside the document. Fit both panels around at least 320 px of document space, giving priority to the last resized side. Keep preferred widths for a wider window.
 
 The browser reports changes to the list or selection as they happen. The service atomically replaces the previous snapshot, including when the last tab closes. Update paths when Space moves or renames a target. Recover the last acknowledged snapshot after an unexpected disconnect. Restoring tabs must never repeat an agent request or a file edit.
 

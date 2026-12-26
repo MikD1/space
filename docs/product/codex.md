@@ -70,7 +70,7 @@ If Space cannot accept your request because a model is unavailable, you can clos
 Each request starts an assignment. A clarification belongs to that same assignment. Space keeps [unfinished work](workspace.md#inside-the-workspace-folder) in the workspace and records completion in Git so the results survive a restart. You can work in a different conversation while one is busy. Drafts and scroll positions stay with their conversations during the browser session.
 
 - Hiding Chat or closing the browser lets accepted file work continue while the VM and service run. Window commands need the original browser and, for Chat, the original conversation visible.
-- The **Chat** and **Search Space** indicators show progress and let you know when Codex is waiting for an answer.
+- The **Chat** and **Search Space** indicators show progress and let you know when Codex is waiting for an answer. When Chat is open, look for the indicator on **Chat history** for work in other conversations.
 - **Stop Codex** stops further work. Completed changes stay available for review and undo. After an interruption or service restart, check the results, reconnect and choose **Retry**. Space gives the new attempt the completed operations and their undo states.
 
 ## Chat history

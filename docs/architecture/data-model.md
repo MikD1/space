@@ -63,6 +63,10 @@ The [model catalog](design.md#model-selection) lives in memory. Only explicit ch
 
 An unaccepted one-off draft stays in the window while the user corrects the choice in Settings. The browser tab stores only the latest accepted one-off assignment ID in `sessionStorage` to find a failed request after reload. The service keeps its recoverable content in the local checkpoint.
 
+## Browser preferences
+
+Each browser profile keeps panel preferences in `localStorage` under `space:panels:<root>`. The session supplies `root`, a digest of the workspace path. Within the current origin, the record holds optional visibility flags for Files and Chat, preferred widths in pixels (zero for automatic sizing), the last resized side and the active overlay. The service receives live window state for inspection. Panel preferences stay out of workspace files and backups.
+
 ## Derived search data
 
 The worker owns six SQLite tables in memory. `files` keys a revision and title by path. `passages` and `messages` hold both original and folded text. Passage offsets and message IDs identify results. `headings` retains source ranges. A `links` row identifies one use of a note link by source path and UTF-16 start offset. It holds the end offset, exact target path, excerpt and label range within that excerpt. A target index supports backlinks, including queries for an unresolved path. The source revision comes from `files`. `tasks` keys each row by path and checkbox offset with indexes for status, date and heading. Removing a file cascades to its dependent rows. Replacements for a Space change share a transaction. The worker reports skipped paths and scan progress separately.
