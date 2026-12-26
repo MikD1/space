@@ -33,6 +33,7 @@
 .note code { font-size: .9em; background: var(--hover); border-radius: 3px; padding: 1px 3px }
 .note .diagram { margin: 1em 0; overflow-x: auto; scrollbar-width: thin; color: var(--subtle); font-size: 14px }
 .note .diagram img { display: block; margin-inline: auto; border-radius: 0 }
+.note .diagram img.dark { background: #13141f; border-radius: 8px }
 .note .diagram button {
   display: block; max-width: 100%; padding: 0; background: transparent;
   cursor: zoom-in; outline-offset: -2px;

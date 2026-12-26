@@ -45,9 +45,11 @@ flowchart LR
 ```
 ````
 
-Space draws the diagram offline. Select a wide diagram to see it at full size and scroll sideways. Select it again to fit the note. Links and actions inside the diagram are inactive.
+Space draws the diagram offline. Select a wide diagram to see it at full size and scroll sideways. Select it again to fit the note. Links and actions inside the diagram are inactive. External icon packs are unavailable.
 
-Use **Edit Markdown** to change the source. If a diagram cannot render, its block shows the source with an error message. The note stores only the Markdown. A search match inside a diagram opens the text in the editor.
+Use **Edit Markdown** to change the source. The note stores only the Markdown. Search matches and links to lines inside a diagram open the text in the editor.
+
+If a diagram cannot render, its block shows the source with an error message. Check the indicated line for syntax errors. Split large diagrams if they exceed 50,000 characters or take longer than five seconds to render.
 
 ## Attachments and images
 

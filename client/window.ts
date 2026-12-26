@@ -625,7 +625,7 @@ export class SpaceWindow {
     if (!background) await this.finish()
     const page = location(path, edit, selection)
     if (path === ':history') page.settings = {scope}
-    if (selection && (searchMatch || base !== undefined)) page.reveal = searchMatch ? 'search' : 'passage'
+    if (selection) page.reveal = searchMatch ? 'search' : 'passage'
     await this.load(page,base)
     // The old editor remains live while loading a different note or view.
     if (!background && this.draft && changed(this.draft)) await this.finish()

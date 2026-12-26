@@ -20,7 +20,7 @@ test('the reader displays independent, inert Mermaid images and keeps failed blo
     '  click A "https://example.invalid"',
     '```',
     '```mermaid', 'flowchart LR', '  A --> [', '```',
-    '~~~Mermaid', 'sequenceDiagram', '  Alice->>Bob: Hello!', '~~~',
+    '~~~Mermaid', '---', 'config:', '  theme: dark', '---', 'sequenceDiagram', '  Alice->>Bob: Hello!', '~~~',
     '```text', 'graph TD', '  A --> B', '```'
   ].join('\n')
   const {page,button,file,read} = await windowTest(t,{'Map.md':source},{viewport:{width:360,height:720}})
@@ -31,6 +31,7 @@ test('the reader displays independent, inert Mermaid images and keeps failed blo
   await images.nth(1).waitFor()
   assert.match(await diagram(images.first()),/Checkpoint/)
   assert.match(await diagram(images.nth(1)),/Hello!/)
+  assert.equal(await images.nth(1).evaluate(el => getComputedStyle(el).backgroundColor),'rgb(19, 20, 31)')
   assert.equal(await note.locator('a, svg.mermaid, iframe, img:not([alt="Mermaid diagram"])').count(),0)
   await note.getByRole('status').filter({hasText:'Could not render Mermaid diagram. Line 2.'}).waitFor()
   assert.deepEqual(await note.locator('pre code').allTextContents(),['flowchart LR\n  A --> [','graph TD\n  A --> B'])
@@ -59,4 +60,38 @@ test('search selects diagram source for editing and reading renders the saved re
   await button('Read note').click()
   assert.match(await diagram(image),/Published/)
   assert.equal(read('Plan.md'),source.replace('Review','Published'))
+})
+
+test('a tall diagram preserves search and Back positions and a line link opens its source', async t => {
+  const chain = Array.from({length:16},(_,i) => 'N'+i).join(' --> ')
+  const {page,button,file} = await windowTest(t,{
+    'Map.md':['```mermaid','flowchart TD',chain,'```','','Destination'].join('\n'),
+    'Index.md':'[Source](Map.md#L3)'
+  })
+  await button('Search Space').click()
+  await page.getByRole('combobox',{name:'Search Space'}).fill('Destination')
+  await page.getByRole('option').filter({hasText:'Map'}).click()
+  const note = page.getByRole('article',{name:'Reading mode'})
+  const image = note.getByRole('img',{name:'Mermaid diagram'})
+  await diagram(image)
+  await page.waitForFunction(el => {
+    const text = el.getBoundingClientRect(), reader = el.closest('article')!.getBoundingClientRect()
+    return text.top >= reader.top && text.bottom <= reader.bottom
+  },await note.getByText('Destination').elementHandle())
+  const position = await note.evaluate(async el => {
+    el.scrollTop -= 120
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    return el.scrollTop
+  })
+  assert.ok(position > 0)
+  await file('Index').click()
+  const link = page.getByRole('link',{name:'Source'})
+  await link.waitFor()
+  await button('Back').click()
+  await diagram(image)
+  await page.waitForFunction(top => document.querySelector('article.note')?.scrollTop === top,position)
+  await button('Forward').click()
+  await link.click()
+  await page.getByRole('textbox',{name:'Markdown'}).waitFor()
+  await page.waitForFunction(line => window.getSelection()?.toString() === line,chain)
 })

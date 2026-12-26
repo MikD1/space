@@ -1,4 +1,4 @@
-import { initialize, MermaidError, render } from 'mermaid'
+import { initialize, MermaidError, prepare, renderSync } from 'mermaid'
 
 initialize({securityLevel: 'stricter', imageLabels: false, deterministic: true})
 
@@ -16,8 +16,11 @@ function hint(error: unknown) {
 
 self.onmessage = async ({data}: MessageEvent<string>) => {
   try {
-    const {svg, width, height} = await render('diagram', data)
-    self.postMessage({svg, width, height})
+    const {config} = await prepare(data)
+    const {svg, width, height} = renderSync(data)
+    // Mermaid leaves the SVG transparent, including for themes with white text.
+    const dark = config.theme?.includes('dark') || config.themeVariables?.darkMode === true
+    self.postMessage({svg, width, height, dark})
   } catch (error) {
     self.postMessage(hint(error))
   }

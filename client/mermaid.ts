@@ -1,6 +1,6 @@
 import type { RenderResult } from 'mermaid'
 
-type Diagram = Pick<RenderResult, 'svg' | 'width' | 'height'>
+type Diagram = Pick<RenderResult, 'svg' | 'width' | 'height'> & {dark: boolean}
 
 export class DiagramError extends Error {}
 

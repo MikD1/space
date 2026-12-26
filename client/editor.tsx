@@ -366,6 +366,33 @@ function point(node: Node | null, offset: number, container: HTMLElement) {
   return Number(span.dataset.from) + offset
 }
 
+// A diagram can push a passage off screen or leave the note too short for
+// the saved scroll offset until layout finishes. Stop following on user input.
+function positionReader(reader: HTMLElement, scroll: number, target?: HTMLElement | null) {
+  if (!scroll && !target) return
+  const place = () => {
+    if (scroll) reader.scrollTop = scroll
+    else target?.scrollIntoView({block: 'center'})
+  }
+  place()
+  const pending = () => reader.querySelector('.diagram[aria-busy="true"]')
+  if (!pending()) return
+  const listeners = new AbortController()
+  const observer = new MutationObserver(() => {
+    place()
+    if (!pending()) stop()
+  })
+  const stop = () => {
+    observer.disconnect()
+    listeners.abort()
+  }
+  observer.observe(reader, {subtree: true, attributeFilter: ['aria-busy']})
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    reader.addEventListener(type, stop, {signal: listeners.signal, passive: true})
+  }
+  return stop
+}
+
 function Reader({app, draft, page}: Props) {
   useLocalDay()
   const {text, path} = draft
@@ -377,8 +404,7 @@ function Reader({app, draft, page}: Props) {
       page.focusReader = false
       element.focus({preventScroll:true})
     }
-    element.scrollTop = page.scroll
-    if (!page.selection) return
+    if (!page.selection) return positionReader(element, page.scroll)
     const [start, end] = page.selection.toSorted((a, b) => a - b)
     // Ranges exclude their end. Scrolling to a neighbouring span can leave a
     // link at the end of a long paragraph outside the viewport.
@@ -387,10 +413,7 @@ function Reader({app, draft, page}: Props) {
       return start === end ? from <= start && start <= to : from < end && start < to
     })
     const task = element.querySelector<HTMLElement>('[data-task-from="' + start + '"]')
-    if (task) {
-      task.classList.add('source-hit')
-      if (!page.scroll) task.scrollIntoView({block: 'center'})
-    }
+    task?.classList.add('source-hit')
     // A due date, image path or link destination may have no visible text
     // in the reader. A source hit must remain reachable in that case.
     const reveal = page.reveal
@@ -401,12 +424,11 @@ function Reader({app, draft, page}: Props) {
       app.changed()
     }
     if (!spans.length) {
-      if (reveal === 'search' || (reveal === 'passage' && !task && start !== end)) revealSource()
-      return
+      if (reveal === 'search' || (reveal === 'passage' && !task && start !== end)) return revealSource()
+      return positionReader(element, page.scroll, task)
     }
     const first = spans[0], last = spans.at(-1)!
-    if (!page.scroll) first.scrollIntoView({block: 'center'})
-    if (start === end) return
+    if (start === end) return positionReader(element, page.scroll, first)
     const range = document.createRange()
     range.setStart(first.firstChild!, Math.max(0, start - Number(first.dataset.from)))
     range.setEnd(last.firstChild!, Math.min(last.textContent.length, end - Number(last.dataset.from)))
@@ -414,6 +436,7 @@ function Reader({app, draft, page}: Props) {
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
+    return positionReader(element, page.scroll, first)
   }, [page])
 
   function selected() {
