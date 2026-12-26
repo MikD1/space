@@ -250,7 +250,8 @@ function Workspace() {
         The file changed on disk.
         <button onClick={() => { app.dialog = 'conflict'; app.changed() }}>Compare</button>
       </div>}
-      {page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
+      {!app.restored ? <section className="welcome" role="status">Opening workspace…</section> :
+        page?.path === ':history' ? <HistoryView app={app} key={page.id}/> :
         page && (page.custom || page.viewError) ? <CustomPane app={app} key={page.id} page={page}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
         <section className="welcome scroll">

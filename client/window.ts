@@ -102,9 +102,9 @@ export class SpaceWindow {
   toast?: Row & {description?: string}
   error = ''
   busy = false
+  restored = false
   private listeners = new Set<() => void>()
   private version = 0
-  private restored = false
   private seen = new Set<string>()
   private timer?: ReturnType<typeof setTimeout>
   private deadline?: number
