@@ -9,7 +9,7 @@ import { transcriptPath } from './citations.ts'
 import { History } from './history.ts'
 import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
-import { readTabs, writePanels, writeTabs } from './tabs.ts'
+import { readTabs, writeTabs } from './tabs.ts'
 import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
   references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
@@ -104,8 +104,7 @@ export class Workspace {
       case 'tasks':
       case 'retryIndex': throw Error('Index queries require the asynchronous service')
       case 'saveTabs':
-        if (actor.assignment) throw Error('Use an acknowledged window command to change tabs or panels')
-        if ('panels' in args) return writePanels(this.store,args.panels)
+        if (actor.assignment) throw Error('Use an acknowledged window command to change tabs')
         return writeTabs(this.store,args,this.history.moveEvents())
       case 'finishDraft':
         this.store.finishDraft(args.path,args.op)
