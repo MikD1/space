@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-28 · Address CSV records within a file revision
+
+A [custom view](../../sdk/README.md#csv-files) keeps the source row and column positions from a specific file revision when it filters or sorts a table. This preserves existing CSV files, including repeated records and duplicate headers, without adding identifiers or a separate database. A change anywhere in the file invalidates earlier positions. The view must refresh before editing again.
+
 ## 2026-12-27: Share the read-only GitHub connection across workspaces
 
 To [research a project](c4/README.md#how-github-history-reaches-a-project-note) without a second sign-in or token store, Space uses the VM account’s enabled GitHub MCP entry and the token variable it names. The service passes the isolated CLI a restricted set of read tools for the official read-only endpoint. Other personal servers and settings stay outside the session. All workspaces running with that configuration and token share the same repository access, so the owner must limit access on GitHub. GitHub receives the requests and the model can see private repository content.

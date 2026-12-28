@@ -193,6 +193,12 @@ test('all shared data actions run in a current attempt and only questions wait f
   assert.match(poster.change.paths[0],/\/Poster\.gif$/)
   await use('resource',{path:image,base:revision(image)})
   const note = 'Story.md'
+  const csv = 'Projects/Expenses.csv'
+  await use('save',{path:csv,text:'Amount\n009',base:'absent'},'expenses')
+  const table = await use('csv',{path:csv}) as {rev:string,rows:string[][]}
+  assert.deepEqual(table.rows,[['009']])
+  await use('editCsv',{path:csv,base:table.rev,edit:{kind:'set',row:0,column:0,value:'010'}},'amount')
+  assert.equal((await use('read',{path:csv}) as Note).text,'Amount\n010')
   await use('save',{path:note,text:'![Cover]('+image+')',base:'absent'},'story')
   await use('attachment',{path:image,note})
   await use('move',{path:note,to:'Book.md',base:revision(note)},'title')

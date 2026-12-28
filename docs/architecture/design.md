@@ -6,9 +6,9 @@ This design describes how [Space](../product/README.md) works. Start with the [a
 
 ## Scope and constraints
 
-Each running instance of Space serves one workspace. The user selects an ordinary folder accessible to the Linux VM at startup. The folder can be empty or already contain materials. The user can read and edit Markdown, follow links, manage attachments and tasks, save views and search without an account, internet access or an agent. The host browser needs a working connection to the VM over the forwarded local port. The interface uses English. User content keeps its original language.
+Each running instance of Space serves one workspace. The user selects an ordinary folder accessible to the Linux VM at startup. The folder can be empty or already contain materials. The user can read and edit Markdown and CSV files, follow links, manage attachments and tasks, save views and search without an account, internet access or an agent. The host browser needs a working connection to the VM over the forwarded local port. The interface uses English. User content keeps its original language.
 
-The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for history. Notes, saved views, transcripts and agent guidance use Markdown. Workspace settings, local navigation and recovery state use JSON. Git commits describe operations and completed assignments. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes, file previews and views open in a [single row of tabs](#tabs-and-navigation).
+The user owns the workspace. A complete copy includes `.space` for Space data and custom view code and `.git` for history. Notes, saved views, transcripts and agent guidance use Markdown. Workspace settings, local navigation and recovery state use JSON. Git commits describe operations and completed assignments. Custom view code lives in separate HTML, CSS and JavaScript files. Imported originals and attachments keep their source formats. Saved views describe how to work with current data. Notes, CSV files, file previews and views open in a [single row of tabs](#tabs-and-navigation).
 
 ### Scenarios that drive the design
 
@@ -119,6 +119,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Material | Ownership and portability |
 | --- | --- |
 | Notes and tasks | Each note is an ordinary Markdown file. A [task](#tasks-in-markdown) uses a checkbox and an optional `📅 YYYY-MM-DD` suffix. |
+| [CSV files](#csv-files) | The editor and views read and write ordinary delimited text in place. |
 | Saved view settings | Each saved variant has its own readable Markdown file alongside the notes. The filename supplies the name. The file records the implementation ID and settings, including sources and filters. |
 | [View definitions](#view-files) | Space ships Tasks and Knowledge Graph. Each view keeps its metadata in `view.md` alongside HTML, CSS and JavaScript. Git tracks custom implementations in `.space/views/<id>/` and named variants in ordinary folders. |
 | Workspace settings | Track folder icons and optional [model choices](#model-selection) for Chat and Search Space in `.space/settings.json`. A folder move updates its icons and links in the same commit. |
@@ -128,7 +129,7 @@ The workspace folder is the source of truth. Space uses ordinary text files for 
 | Conversations | Track the full side-chat transcripts as Markdown under `.space/chats/` in the workspace repository. Preserve stable conversation and message IDs, quoted selections, citations and references to change cards. Exclude one-off overlay exchanges and imported ChatGPT exports from chat history. |
 | [Assignments](#background-assignments) | Track `.space/assignments/<id>.json` while a request is in progress or available for retry. Store its completion in the final commit. |
 | Change records | Each committed Space edit has a JSON record in its Git commit. It carries the operation identity, affected paths and details needed for individual and grouped undo. |
-| Local recovery | Exclude `.space/pending/` from Git. Keep pending note text, the write journal and partial assignment output here until resolved. |
+| Local recovery | Exclude `.space/pending/` from Git. Keep pending note and CSV text, the write journal and partial assignment output here until resolved. |
 | File versions | One `.git` at the workspace root holds the version history. Space and the user share the same branch history. Git internals are excluded from the workspace tree, content search and agent tools. |
 | Inputs and attachments | Keep originals in place during analysis. New [editor uploads and web downloads](#documents-and-images) keep their original bytes under `.space/attachments/YYYY-MM/`. The user chooses which files to delete. |
 | [Search and task indexes](#search-at-the-expected-scale) | A SQLite database in the service's memory is rebuilt from workspace files on every service start. No index file enters the workspace or Git. Losing the index must never lose a task, conversation, version, link target or undo action. |
@@ -156,6 +157,14 @@ The [overlay](../product/search.md) searches actual Space messages separately un
 5. The user reviews the result. Completing or interrupting the assignment leaves every input in place. The user can then [delete](../product/workspace.md#deletion-and-recovery) selected files or a folder in Files after reviewing remaining references, or ask Codex to remove them. The same choice applies to [ChatGPT exports](../product/knowledge.md#chatgpt-exports). Space assigns no retention flags and runs no automatic cleanup.
 
 For example, Codex can use two travel notes and a ChatGPT export to write `Projects/Trip to Kyoto.md` and `Places/Kyoto.md`. The first links to the second with `[[Places/Kyoto]]`. The old folder layout and links impose no constraints on the new notes. A later [inbox assignment](#organizing-the-inbox) can move incoming files and update existing notes according to the user's instructions.
+
+### CSV files
+
+An [editable CSV](../product/workspace.md#edit-csv-files) is an ordinary workspace file outside `.space/`. The browser opens the table from a complete, revision-checked UTF-8 preview up to 1 MiB. The table and plain CodeMirror source share a draft and local undo history across tabs for that path. The grid renders visible rows and columns. Binary data and truncated text stay in preview. An invalid table opens in the source editor. Applying Markdown heading, link or indexing rules to CSV would change the meaning of its data.
+
+The [shared parser](../../shared/csv.ts) treats the first record as a header and counts its unquoted commas and semicolons to infer the separator. Ties use comma. Keep values as strings, including repeated or empty headers. Limit tables to 1,000 columns and 100,000 fields including the header. Require equal record widths. Preserve the UTF-8 byte order mark, original field spelling and record endings where possible. Quote changed fields when needed. A source edit can change the structure or repair a broken file.
+
+A [view](../../sdk/README.md#csv-files) queries a specific file with `csv` and publishes an `editCsv` action for one cell, row insertion or row deletion. The host checks the invocation and limits the operation to ordinary CSV paths. The service verifies the revision before using the original zero-based data row and column. Reject stale or out-of-range operations. Views cannot replace the file or edit headers. Codex can also use the existing text tools. These edits use the same file and history as direct edits. No conversion or persistent row identifier is required.
 
 ### Documents and images
 
@@ -296,15 +305,15 @@ Anyone with read access to a synchronized repository can read the committed mess
 - Resolve the selected directory itself. Never attach Space to a repository in an ancestor directory. Preserve the existing branch and history. A new repository gets an initial baseline of eligible files. For an existing repository, record uncommitted starting versions of affected files separately before a Space mutation. Treat pre-existing content as outside the agent's assignment.
 - Respect the user's existing Git exclusions. If a required path such as `.space/assignments/` is excluded, name the conflicting rule and withhold operations that depend on it. Reading and searching remain available. Exclude `.space/pending/` and `.space/tabs.json` before the initial baseline.
 - Each independently undoable Space action creates one commit. A move, synchronized heading and all link repairs that belong to it share a commit. Serialize edits received by the service and check the base revision again when each writer reaches the front of the queue.
-- Start a five-minute interval on the first accepted body write to each note. Further writes keep that deadline. Record the latest accepted text once per changed interval and on finish. Skip unchanged intervals and stop after a clean one. Each version has one `You` entry in both workspace and note history.
-- Finish the affected notes before a different writer takes over or an action touches them, including link repairs, task edits, undo and restore. Creation, synchronized heading renames and Codex edits commit immediately. Leave unrelated pending edits alone.
+- Start a five-minute interval on the first accepted body write to each note or CSV file. Further writes keep that deadline. Record the latest accepted text once per changed interval and on finish. Skip unchanged intervals and stop after a clean one. Each version has one `You` entry in workspace history and, for Markdown, in note history.
+- Finish the affected drafts before a different writer takes over or an action touches them, including link repairs, task edits, CSV record changes, undo and restore. Creation, synchronized heading renames and Codex edits commit immediately. Leave unrelated pending edits alone.
 - Give each action commit a short subject and a `Space-Change` [Git trailer](https://git-scm.com/docs/pretty-formats). The single-line JSON object contains `version` (1), `change` and an optional `completion`. Record the stable change ID, operation ID and argument digest, origin, affected paths, assignment and details needed for reversal. Read file contents from the commit and its first parent. Empty folder operations and a reversal marked `Kept` can leave the Git tree unchanged.
 - The [inbox example](../product/mockup.html#changes) yields five content-change commits for three separate moves and two independent edits. The assignment ID groups them into one card and one expandable entry in `Change history`. An unrelated user edit between the moves remains a separate entry.
 - Derive the visible timeline from content changes and their records. Exclude bookkeeping files from the displayed file count. Automatic chat persistence and tab navigation never create visible change entries. Preserve observed changes from other editors, including committed changes pulled by the user, without committing the same version twice.
 
 ### Saving and recovery
 
-Space serializes writes within a workspace. For an editor write, verify the revision, staging and branch, and capture any earlier external edit. Persist a [pending edit](data-model.md) in `.space/pending/draft.json`, atomically replace the note and promote the record to the note’s own file. Flush files and directory entries before acknowledging the new disk revision. Keep the prior receipt until replacement succeeds.
+Space serializes writes within a workspace. For an editor write, verify the revision, staging and branch, and capture any earlier external edit. Persist a [pending edit](data-model.md) in `.space/pending/draft.json`, atomically replace the edited file and promote the record to its path-specific journal. Flush files and directory entries before acknowledging the new disk revision. Keep the prior receipt until replacement succeeds.
 
 On the service poll, at finish or on clean shutdown, publish the pending bytes against their original Git version. Mark this journal `historyOnly` so publication and recovery leave the live file alone. If another program has replaced or deleted it, record that change separately after the accepted text.
 
@@ -329,9 +338,11 @@ Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space app
 
 Process group undo in reverse order. Each successful reversal commit records the group action ID and the original change ID. If interrupted after two steps, reconstruct `Redo 2` from those commits. Replay just those actions in their original order. A previous individual undo stays separate. Confirm deletions on manual redo, even for an original Codex change. Neither operation moves the branch back to an earlier commit.
 
+For a CSV with later changes, only reverse records that are still unique and intact in their original positions under the same header. If the original operation changed the table structure or safe reversal is uncertain, keep the current file. When the expected revision is still current, undo can restore the complete original bytes.
+
 ## Tabs and navigation
 
-The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, file previews, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently and resize the panels beside the document.
+The main area has one ordered list of tabs and one active tab whenever the list is nonempty. Blank tabs, notes, CSV files, file previews, `Tasks`, `Change history` and custom views use the same list. Closing the last tab shows the start page with zero tabs. The user can show or hide `Files` and `Chat` independently and resize the panels beside the document.
 
 - After finishing any active edit, the tab plus adds and selects a blank tab. The start page offers `New note` at the root and a picker under `Open note`. Disable the picker if there are no notes. Canceling keeps the blank tab. It carries no document context for Codex.
 - A normal click on a file, link or task opens the destination in the active tab, creating the first tab if needed. The first destination replaces a blank tab’s placeholder without adding a Back entry. `Open in new tab`, Ctrl-click on Linux and Windows, or Cmd-click on macOS opens a separate tab in Space.
@@ -342,7 +353,7 @@ The main area has one ordered list of tabs and one active tab whenever the list 
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative Markdown paths for notes and saved views, `file:<path>` for previews, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative Markdown paths for notes and saved views, `file:<path>` for CSV files and previews, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
 
 The browser restores Files and Chat even with no tabs. Use the [workspace identifier](data-model.md#browser-preferences) from the session to load preferences once. Save changes on a toggle, keyboard resize, reset or completed drag. Existing windows keep their current state until reload. If storage is unavailable or invalid, use the normal defaults and keep the controls usable.
 
@@ -439,7 +450,7 @@ Codex reads workspace materials through [private tools](tools.md). Only `space` 
 | --- | --- |
 | Search and analysis | Scripts and terminal commands can search read-only files and process exports offline. Each attempt has a writable temporary directory outside the workspace. Public lookups use Codex web search. |
 | Web attachments | The service handles [direct downloads](c4/README.md#how-a-film-poster-reaches-a-note) through the main agent's private action. The service chooses the folder and ignores filenames sent by the host. |
-| Text edits to Markdown or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
+| Text edits to Markdown, CSV or custom view source files | Accept a targeted patch in the familiar Codex patch format through an MCP tool. Validate the target and expected content before applying it. If the context has changed, return the conflict and current fragment so the agent can revise its edit. |
 | Tasks and file operations | Offer dedicated actions for changing a checkbox or date, moving a note with its links and similar operations. Record a deleted folder and its contents as a single change. |
 | Bulk work | A script can prepare files and a list of requested changes in the temporary directory. One API call can submit the batch. Space validates each operation and reports what actually succeeded. A single submission can produce several individually reversible changes in one card. |
 

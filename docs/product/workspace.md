@@ -30,7 +30,7 @@ Opening a note or file preview, following a link or switching tabs expands the f
 Select a file in **Files** or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
 
 - **PDFs** open at page one. Scroll or enter a page number, zoom in to read small print and use **Fit to width** to return to the width of the tab. Select text to copy it. Scanned pages are visible even when there is no text to copy. [Page links](notes.md#attachments-and-images) jump straight to the cited page.
-- **Text** shows the original lines of CSV, JSON and other UTF-8 files, including files without extensions. Select text to copy it. HTML and scripts stay plain text. Space labels a partial preview when a file exceeds 1 MiB.
+- **Text** shows the original lines of JSON and other UTF-8 files, including files without extensions. Select text to copy it. HTML and scripts stay plain text. Space labels a partial preview when a file exceeds 1 MiB.
 - **Images** fit in the tab. Click to see the original size and click again to fit. Space supports PNG, JPEG, GIF, WebP, AVIF and BMP up to 20 MiB each.
 - **Other binary files** show the filename, type and size.
 
@@ -39,6 +39,20 @@ Switching tabs or using **Back** preserves your reading position during the sess
 Space accepts PDFs up to 32 MiB and 10,000 pages. An individual scan or other image inside a PDF can contain up to 33,554,432 pixels. Space shows an error when it encounters a larger image or a document that requires a password. Damaged PDFs and exceptionally tall documents that exceed the browser’s scrolling limit may also fail to open.
 
 Previews are read-only and refresh when Space detects a change on disk. Opening a file leaves the original and change history untouched. The file stays outside note search and task lists. Reading needs only the local workspace service.
+
+## Edit CSV files
+
+Open `Data/Expenses.csv` from **Files** or a link. Space treats the first record as column names. A click places the cursor in a cell. The pale background follows the cell being edited. `Enter` moves down, `Tab` moves across, `Shift+Enter` adds a line inside a cell and `Esc` cancels the current cell edit.
+
+- Choose **Add row** below the table or open a row number to insert above or below it or delete that row.
+- Choose **+** at the right of the header to add a column. Open a column name to rename it, insert a column on either side or delete it. New cells start empty. A table needs at least one column.
+- The pencil opens the original CSV text. The book returns to the table. Both modes and all tabs for that file share one draft. Use the undo and redo arrows for recent edits.
+
+Space [saves automatically and checks for conflicts](notes.md#save-and-resolve-conflicts). Use `Ctrl+S` or `Cmd+S` to write immediately. A [custom view](views.md#work-with-csv-data) reads the saved file. [Change history](history.md) records saved versions. CSV files stay outside note search and task lists.
+
+Use ordinary UTF-8 `.csv` files up to 1 MiB outside `.space/`. Move a downloaded CSV into a workspace folder to edit it. Larger text files show a read-only prefix. Space recognizes comma or semicolon separators, double quotes and multiline values. It keeps leading zeros and displays formulas as text.
+
+Tables support up to 1,000 columns and 100,000 fields including the header. If rows have different widths, quotes are broken or the table exceeds these limits, Space opens the source for editing. For quoting or row errors, **Go to error** jumps to the affected record. Correct the text and choose the book to view the table again.
 
 ## Settings
 
@@ -81,7 +95,7 @@ Each click on **+** opens a blank **New tab** with the workspace name. **New not
 
 When you start a note in a blank tab, you can switch tabs while naming it. Space opens the note in the original tab. If you have closed that tab or filled it with another document, the new note gets its own tab.
 
-Notes, file previews, views, local links and task sources open in the active tab. The first document replaces the start page, so **Back** begins with that document. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a separate tab.
+Notes, CSV files, file previews, views, local links and task sources open in the active tab. The first document replaces the start page, so **Back** begins with that document. Hold `Ctrl` (`Cmd` on macOS) while clicking to open a separate tab.
 
 Drag tabs to reorder the single row. **Back** and **Forward** (`Alt+←` and `Alt+→`) navigate within one tab. Going back from a task restores the list filters and scroll position. Closing the last tab shows the start page with no tabs open. All files stay in place.
 

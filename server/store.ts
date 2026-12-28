@@ -7,6 +7,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
+import { csvLimit, csvPath } from '../shared/csv.ts'
 import type { Change, Edit, Entry } from '../shared/model.ts'
 import { changeMessage, readRecord } from './change-record.ts'
 import type { CompletedAssignment } from './completion.ts'
@@ -45,7 +46,8 @@ function draftFile(path: string) {
 
 function checkDraft(path: string, text: string) {
   ordinary(path)
-  check(path.isWellFormed() && /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+  const editable = csvPath(path) ? Buffer.byteLength(text) <= csvLimit : /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
+  check(path.isWellFormed() && editable
     && !/^\.space\/(chats|assignments|settings\.json|views)(\/|$)/i.test(path)
     && text.isWellFormed() && !text.includes('\0'), 'Invalid draft: ' + path)
 }
@@ -489,7 +491,7 @@ export class Store {
     }
   }
 
-  // Save the current note independently of Git. The previous receipt stays
+  // Save the current document independently of Git. The previous receipt stays
   // intact until both the replacement and its directory entry are durable.
   writeDraft(path: string, base: string, text: string, writer: string, op: string, hash: string) {
     checkDraft(path,text)

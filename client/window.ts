@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
-import type { Command, DraftWrite, Note, Result, Snapshot } from '../shared/api.ts'
+import type { Command, DraftWrite, FilePreviewData, Note, Result, Snapshot } from '../shared/api.ts'
+import { csvPath } from '../shared/csv.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { markdownPath, tabFilePath, tabFileTarget } from '../shared/tabs.ts'
 import { viewPath, type CustomView } from '../shared/views.ts'
@@ -27,6 +28,7 @@ export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name
 export type Draft = Note & {
   saved: string, conflict?: Note | null, headingPending?: boolean
+  csv?: {undo:string[], redo:string[], group?:object, savedFrom?:string}
   pending?: {op: string, text: string, path: string, base: string}
   version?: string
   failure?: {message: string, history: boolean}
@@ -56,7 +58,9 @@ const location = (path: string, kind: Page['kind'], edit = false, selection?: [n
 const tab = (page: Page): Tab => ({id: crypto.randomUUID(), stack: [page], index: 0})
 const current = (t: Tab) => t.stack[t.index]
 const changed = (draft: Draft) => draft.text !== draft.saved
-const buffer = (disk: Note): Draft => ({...disk, saved: disk.text})
+const buffer = (disk: Note): Draft => ({
+  ...disk, saved: disk.text, csv:csvPath(disk.path) ? {undo:[],redo:[]} : undefined
+})
 const panel = z.enum(['files','chat'])
 type Panel = z.infer<typeof panel>
 // Extreme flex bases can overflow layout arithmetic before a panel shrinks.
@@ -442,6 +446,12 @@ export class SpaceWindow {
 
   private async reconcileDraft(data: Snapshot, draft: Draft, file: Entry | undefined, background: boolean) {
     const {path} = draft
+    // A rename can turn an editable CSV into an ordinary preview.
+    if (draft.csv && !csvPath(path)) {
+      if (changed(draft) || draft.pending) draft.conflict = null
+      else this.drafts.delete(path)
+      return
+    }
     if (draft.failure?.history && draft.version && data.history.some(r => r.op === draft.version))
       draft.failure = undefined
     if (file?.rev === draft.rev) {
@@ -452,11 +462,12 @@ export class SpaceWindow {
       }
       return
     }
-    const disk = file ? await this.link.call<Note>('read', { path }) : null
+    const disk = !file ? null : draft.csv ? await this.readCsv(path,file.rev) : await this.link.call<Note>('read', { path })
     if (background && this.busy) return
     const {pending} = draft
     const accepted = pending && data.drafts?.find(d => d.path === path && d.op === pending.op && d.rev === disk?.rev)
     if (disk && pending && pending.text === disk.text && (accepted || data.history.some(r => r.op === pending.op))) {
+      if (draft.csv) draft.csv.savedFrom = pending.base
       draft.rev = disk.rev
       draft.saved = disk.text
       draft.version = accepted?.op
@@ -472,7 +483,7 @@ export class SpaceWindow {
     })
     else {
       this.drafts.delete(path)
-      this.remove(path)
+      if (!file) this.remove(path)
     }
   }
 
@@ -582,9 +593,34 @@ export class SpaceWindow {
     }
   }
 
+  private async readCsv(path:string, base:string):Promise<Note|null> {
+    const data = await this.link.call<FilePreviewData>('preview',{path,base})
+    return data.kind === 'text' && !data.truncated ? {path,rev:base,text:data.text} : null
+  }
+
+  // A complete preview can become editable after an external replacement.
+  openCsv(page:Page, file:Note) {
+    if (this.page !== page || page.path !== file.path || !csvPath(file.path) || this.drafts.has(file.path)) return
+    this.drafts.set(file.path,buffer(file))
+    this.changed()
+  }
+
   private async load(page: Page, base?: string) {
     const {path} = page
     const id = catalogID(page)
+    if (page.kind === 'file' && csvPath(path)) {
+      if (page.selection) throw Error('Choose a Markdown note for a passage.')
+      const file = this.data.tree.find(e => !e.dir && e.path === path)
+      if (!file) throw Error('File unavailable: ' + path)
+      const draft = this.drafts.get(path)
+      if (base !== undefined || page.edit) {
+        const disk = await this.readCsv(path,base ?? file.rev)
+        if (!disk || (draft && (draft.rev !== disk.rev || draft.text !== disk.text)))
+          throw Error('CSV unavailable or changed. Refresh before opening it.')
+        if (!draft) this.drafts.set(path,buffer(disk))
+      }
+      return
+    }
     if (base !== undefined) {
       if (id) throw Error('Choose a Markdown note.')
       ordinaryNote(path)
@@ -683,7 +719,13 @@ export class SpaceWindow {
   }
 
   async mode(edit: boolean,guard?:()=>void) {
-    if (!this.draft || !this.page) throw Error('Open a note first.')
+    // A window command may arrive before the first active preview resolves.
+    const page = this.page
+    if (page && !this.draft && csvPath(page.path)) {
+      const base = this.data.tree.find(entry => entry.path === page.path)?.rev
+      if (base) await this.load(page,base)
+    }
+    if (!this.draft || !page || this.page !== page) throw Error('Open a note or editable CSV file first.')
     if (!edit) await this.finish()
     guard?.()
     this.page.edit = edit
@@ -766,9 +808,40 @@ export class SpaceWindow {
     this.run(async () => { await this.mutate('task', {path,base,box,edit}) })
   }
 
-  edit(text: string) {
+  edit(text: string, group?:object) {
     const draft = this.draft
     if (!draft) return
+    if (draft.csv && draft.text !== text) {
+      const history = draft.csv
+      if (!group || history.group !== group) {
+        history.undo.push(draft.text)
+        // Bound both the number and total size of full-text undo snapshots.
+        let length = history.undo.reduce((sum,entry) => sum + entry.length,0)
+        while (history.undo.length > 50 || length > 4 * 1024 * 1024) length -= history.undo.shift()!.length
+      }
+      if (history.undo.at(-1) === text) {
+        history.undo.pop()
+        group = undefined
+      }
+      history.group = group
+      history.redo = []
+    }
+    this.updateDraft(draft,text)
+  }
+
+  undoCsv(redo = false) {
+    const draft = this.draft
+    if (!draft?.csv) return
+    const history = draft.csv
+    const text = (redo ? history.redo : history.undo).pop()
+    if (text === undefined) return
+    history.group = undefined
+    const destination = redo ? history.undo : history.redo
+    destination.push(draft.text)
+    this.updateDraft(draft,text)
+  }
+
+  private updateDraft(draft:Draft, text:string) {
     draft.text = text
     clearTimeout(this.timer)
     const now = performance.now()
@@ -882,6 +955,7 @@ export class SpaceWindow {
       file.pending = undefined
       file.version = result.pending
       file.saved = saved
+      if (file.csv) file.csv.savedFrom = base
       file.rev = result.rev
       if (!result.pending || !file.failure?.history) file.failure = undefined
     } catch (e) { this.failed(file, e, false) }

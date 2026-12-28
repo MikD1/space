@@ -4,7 +4,7 @@ model {
   publicWeb = external 'Public web' 'Provides search sources and hosts public files'
   github = external 'GitHub MCP server' 'Reads files and commit history from repositories the token can access'
   space = system 'Space' 'Personal Markdown workspace' {
-    web = webapp 'Browser window' 'Renders files and tracks local interaction state' {
+    web = webapp 'Browser window' 'Edits notes and CSV files, renders previews and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6, Mermaid, PDF.js'
     }
     frame = webapp 'View runtime' 'Runs built-in and workspace views through the same isolated SDK' {
@@ -24,7 +24,7 @@ model {
       actions = component 'Workspace actions' 'Validates edits, previews manual deletions and applies Codex changes directly' {
         technology 'TypeScript, Zod'
       }
-      documents = component 'Document operations' 'Reads installed and workspace view definitions, plans linked moves and validates edits' {
+      documents = component 'Document operations' 'Reads view definitions and CSV records, plans linked moves and validates edits' {
         technology 'TypeScript, mdast'
       }
       history = component 'History' 'Resolves note versions, restores text and plans selective reversals' {
@@ -47,7 +47,7 @@ model {
       technology 'Markdown, TypeScript, HTML, CSS, JavaScript'
     }
     files = database 'Workspace' 'User files, settings, unfinished work and local recovery state' {
-      technology 'Linux filesystem, Markdown, JSON'
+      technology 'Linux filesystem, Markdown, CSV, JSON'
     }
     git = database 'Repository' 'File versions, change records and completed assignments' {
       technology 'Git'
@@ -77,7 +77,7 @@ model {
     actions -> history 'finds operations and requests restore or undo'
     actions -> store 'reads files, saves drafts and requests commits'
     history -> store 'reads file versions and commit metadata'
-    store -> files 'checks files and persists notes and recovery records'
+    store -> files 'checks files and persists edits and recovery records'
     store -> git 'commits files and operation metadata' { technology 'Git CLI' }
   }
   space.codex -> modelService 'sends prompts, tool results and images' { technology 'HTTPS' }

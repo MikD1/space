@@ -8,10 +8,10 @@ test('plain text keeps literal lines, copying and independent scroll without a d
   const raw = 'name,price\n"Билет",42\n<img src="https://example.invalid/x">\n<script>throw 1</script>'
   const line = 'start'+'x'.repeat(512*1024)+'end'
   const {page,file,tab,button,service,read} = await windowTest(t,{
-    'Data.csv':raw, 'empty':'', 'long.txt':line, 'big.json':'[\n'+('  "sample",\n'.repeat(100000))+']'
+    'Data.txt':raw, 'empty':'', 'long.txt':line, 'big.json':'[\n'+('  "sample",\n'.repeat(100000))+']'
   },{permissions:['clipboard-read','clipboard-write']})
   const text = page.getByRole('textbox',{name:'Plain text'})
-  await file('Data.csv').click()
+  await file('Data.txt').click()
   await text.getByText('Билет',{exact:false}).waitFor()
   assert.equal(await text.getAttribute('aria-readonly'),'true')
   assert.equal(await text.getAttribute('contenteditable'),'false')
@@ -46,16 +46,16 @@ test('plain text keeps literal lines, copying and independent scroll without a d
   await text.getByText('Empty file').waitFor()
   await button('Forward').click()
   assert.ok(await scroller.evaluate(el => el.scrollTop > 800))
-  assert.equal(read('Data.csv'),raw)
+  assert.equal(read('Data.txt'),raw)
   assert.equal(service.workspace.history.rows().length,0)
 })
 
 test('Back restores horizontal scroll when only the last line is wide',async t => {
   const {page,file,button} = await windowTest(t,{
-    'Big.csv':'a\n'.repeat(10000)+'x'.repeat(5000), 'Other.txt':'Another document'
+    'Big.txt':'a\n'.repeat(10000)+'x'.repeat(5000), 'Other.txt':'Another document'
   })
   const scroller = page.locator('.file-text .cm-scroller')
-  await file('Big.csv').click()
+  await file('Big.txt').click()
   await scroller.evaluate(el => { el.scrollTop = el.scrollHeight })
   await scroller.getByText(/^xxx/).waitFor()
   await scroller.evaluate(el => { el.scrollLeft = 4000 })

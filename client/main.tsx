@@ -4,13 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNod
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft, ArrowRight, BookOpen, File, FileText, FolderClosed, Search, History, MessageSquareText, PanelLeft,
-  Pencil, Plus, X
+  Pencil, Plus, Redo2, Undo2, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
 import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath } from './window.ts'
 import { markdownPath } from '../shared/tabs.ts'
 import { Files, Icon, start, closePanel, fileIcon } from './files.tsx'
 import { FilePreview } from './file-preview.tsx'
+import { CsvEditor } from './csv.tsx'
 import { HistoryView } from './history.tsx'
 import { SearchSpace } from './search.tsx'
 import { CustomPane } from './custom.tsx'
@@ -68,12 +69,15 @@ function Confirm() {
 function Conflict() {
   const draft = app.draft!
   const disk = draft.conflict
+  const unavailable = draft.csv && app.data.tree.some(file => file.path === draft.path)
   return <Modal name="Compare">
-    <h3>On disk</h3><pre>{disk?.text ?? 'Missing file'}</pre>
+    <h3>On disk</h3><pre>{disk?.text ?? (unavailable ? 'No editable CSV text available.' : 'Missing file')}</pre>
     <h3>Unsaved draft</h3><pre>{draft.text}</pre>
     <button onClick={() => {
-      if (disk) Object.assign(draft, disk, {saved: disk.text, conflict: undefined})
-      else draft.text = draft.saved
+      if (disk) {
+        Object.assign(draft, disk, {saved: disk.text, conflict: undefined})
+        if (draft.csv) draft.csv = {undo:[],redo:[]}
+      } else draft.text = draft.saved
       draft.failure = draft.pending = draft.version = undefined
       app.error = ''
       app.dialog = undefined
@@ -194,7 +198,12 @@ function Tabs() {
       </span>
       {page.custom && !page.viewError && <ViewSaveAction app={app} page={page} key={page.id}/>}
       {draft && <div className="tools">
-        <Icon label={page.edit ? 'Read note' : 'Edit Markdown'} icon={page.edit ? BookOpen : Pencil}
+        {draft.csv && <>
+          <Icon label="Undo CSV edit" icon={Undo2} disabled={!draft.csv.undo.length} click={() => app.undoCsv()}/>
+          <Icon label="Redo CSV edit" icon={Redo2} disabled={!draft.csv.redo.length} click={() => app.undoCsv(true)}/>
+        </>}
+        <Icon label={draft.csv ? (page.edit ? 'Show table' : 'Edit CSV text') : (page.edit ? 'Read note' : 'Edit Markdown')}
+          icon={page.edit ? BookOpen : Pencil}
           click={() => app.run(() => app.mode(!page.edit))}/>
       </div>}
     </nav>}
@@ -254,6 +263,7 @@ function Workspace() {
       </div>}
       {!app.restored ? <section className="welcome" role="status">Opening workspace…</section> :
         page?.kind === 'history' ? <HistoryView app={app} key={page.id}/> :
+        draft?.csv && page ? <CsvEditor app={app} page={page} draft={draft} key={page.id}/> :
         page?.kind === 'file' && !markdownPath(page.path) ? <FilePreview app={app} page={page} key={page.id}/> :
         page && (page.custom || page.viewError) ? <CustomPane app={app} key={page.id} page={page}/> :
         draft && page ? <Editor key={page.id} app={app} page={page} draft={draft}/> :
@@ -301,6 +311,13 @@ window.addEventListener('keydown', e => {
     return
   }
   if (app.overlay) return
+  if (app.draft?.csv && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z'
+    && e.target instanceof Element && (e.target === document.body || e.target.closest('main'))
+    && !e.isComposing && !e.defaultPrevented) {
+    e.preventDefault()
+    app.undoCsv(e.shiftKey)
+    return
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     app.run(() => app.save())

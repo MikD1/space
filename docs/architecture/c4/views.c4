@@ -11,6 +11,23 @@ views {
     title 'C3 · VM service'
     include *, space.web, space.files, space.git, space.codex, space.scripts, space.installation, publicWeb
   }
+  dynamic view csvEdit {
+    title 'How a view updates a CSV record'
+    description 'Filtering or sorting a view preserves the data row position from its last read. A user interaction invokes one published edit. A stale revision stops the edit before it can affect a different row.'
+    autoLayout TopBottom
+    space.frame -> space.web 'Queries the CSV path'
+    space.web -> space.api 'Requests current records'
+    space.files -> space.api 'Supplies the original bytes'
+    space.api -> space.web 'Returns header, rows and revision'
+    space.web -> space.frame 'Delivers source positions and values'
+    user -> space.web 'Chooses a correction in the view'
+    space.frame -> space.web 'Invokes a published edit'
+    space.web -> space.api 'Sends revision and source cell'
+    space.api -> space.files 'Checks the revision and saves the edit'
+    space.api -> space.git 'Records the change for undo'
+    space.api -> space.web 'Reports the saved revision'
+    space.web -> space.frame 'Notifies the view to refresh'
+  }
   dynamic view requestContext {
     title 'What Codex receives on each attempt'
     description 'Space sends the installed core separately from the request. The JSON includes the current conversation or one-off message, any personal instructions and a list of skills with names, paths and optional summaries. On Retry, Space reuses the original request, refreshes the guidance and includes recorded outcomes.'

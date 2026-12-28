@@ -36,7 +36,7 @@ For example, use the following `.space/views/library/view.md` to open a reading 
 - Settings: {"source":"Books/Reading List.md","filter":"All","sort":"Title"}
 ```
 
-A variant such as `Want to Read.view.md` takes its name from the filename and uses its own settings. Space can repair root-relative paths in `settings.source`, `settings.folder` and the `settings.sources` array when you move a note or folder. Keep the extension and use forward slashes.
+A variant such as `Want to Read.view.md` takes its name from the filename and uses its own settings. Space can repair root-relative paths in `settings.source`, `settings.folder` and the `settings.sources` array when you move a note, CSV file or folder. Keep the extension and use forward slashes.
 
 ```markdown
 - View: library
@@ -65,6 +65,7 @@ A variant such as `Want to Read.view.md` takes its name from the filename and us
 | --- | --- | --- |
 | `sources` | `{}` | `{notes, folders}` with arrays of ordinary workspace paths. |
 | `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
+| `csv` | `{path}` | `{path, rev, header, rows}` for an ordinary [CSV file](#csv-files). `header` is a string array and `rows` an array of string arrays. |
 | `attachment` | `{note, path}` | `{path, rev, mime, base64}` for a local image referenced by an ordinary note. Supply the workspace-relative image path. Under `.space/`, only images in `.space/attachments/` qualify. |
 | `search` | `{query, scope?, cursor?, limit?}` | A page of note hits with `path`, `rev`, `title`, `excerpt`, `from`, `to` and highlight information. The only scope is `notes`. |
 | `links` | `{source?, target?, cursor?, limit?}` | One item per note link occurrence with `source`, `rev`, `target`, `from`, `to`, `excerpt`, `highlight` and `length`. |
@@ -95,20 +96,68 @@ Task filters require all four fields. Use `folder: ''` for the entire workspace,
 
 ### Named operations
 
-Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. Use ordinary Markdown notes for all targets. Use the current `rev` as `base` and keep source offsets unchanged.
+Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. Use ordinary Markdown notes for file targets except where CSV is explicitly supported. Use the current `rev` as `base` and keep source offsets unchanged.
 
 | Action | Exact arguments |
 | --- | --- |
-| `open` | `{path, base?, selection?: [from, to]}` with UTF-16 offsets into the note. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
+| `open` | `{path, base?, selection?: [from, to]}` with UTF-16 offsets into the note. For CSV files use `{path, base?}` without a selection. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
 | `restoreSettings` | `{}` restores the current file’s settings or the catalog defaults. |
 | `openDefault` | `{}` opens this view from the catalog with its defaults. |
 | `retryIndex` | `{}` retries indexing skipped files. |
 | `task` | `{path, base, box, edit}`. Choose one of `{done: true}`, `{done: false}`, `{due: '2026-12-21'}`, `{due: null}` or `{postpone: true}`. Postpone adds one day to an open, dated task. |
+| `editCsv` | `{path, base, edit}` for one [CSV record operation](#csv-files). |
 | `save` | `{path, base, text}`. Use `base: 'absent'` to create a note. |
 | `move` | `{path, base, to}`. |
 | `delete` | `{path, base}`. Space asks for confirmation on a user interaction. A Codex invocation deletes immediately and records the change for undo. |
 
 Publish exact arguments before enabling an action. A user interaction can invoke one operation. Synthetic events, timers, subscriptions and old instances cannot authorize edits. Codex uses a separate host invocation for one published name and its exact arguments. No view can start an assignment or confirm a manual deletion.
+
+### CSV files
+
+Keep the path in `settings.source`, for example `Data/Expenses.csv`. Use a UTF-8 file outside `.space/` up to 1 MiB, 1,000 columns and 100,000 fields including the header. The first record supplies the header. It also determines the separator by counting unquoted commas and semicolons, with commas winning ties. A blank file has no columns or rows. Inconsistent widths or invalid quoting reject the query. Offer to open the source for repair.
+
+Treat every value as text. Use zero-based source positions. Row 0 is the first record after the header. Carry the original row index through sorting, filtering and pagination. Keep the revision from the same query. Never retry a stale operation against a newer revision without checking the record again.
+
+| `edit` | Effect |
+| --- | --- |
+| `{kind:'set', row, column, value}` | Replace one cell with the string `value`. |
+| `{kind:'insertRow', row, values}` | Insert before `row`, or append at `rows.length`. Supply one string per column. |
+| `{kind:'deleteRow', row}` | Remove the data record immediately. Make the effect clear in the control. |
+
+Use the file editor for column changes. A view cannot save, move or delete the entire CSV. For a table with columns `Description,Category,Amount`, this example publishes one correction for the most expensive travel item. Use `<main></main>` as the body.
+
+```js
+const main = document.querySelector('main')
+let generation = 0
+async function refresh() {
+  const turn = ++generation
+  main.replaceChildren()
+  try {
+    const {path, rev:base, header, rows} = await Space.query('csv', {path:Space.settings.source})
+    if (turn !== generation) return
+    const item = rows.map((values,row) => ({values,row}))
+      .filter(x => x.values[1] === 'Travel')
+      .sort((a,b) => Number(b.values[2]) - Number(a.values[2]))[0]
+    if (header.length !== 3 || header.join() !== 'Description,Category,Amount' || !item || item.values[2] === '130') {
+      await Space.publish({actions:[]})
+      if (turn === generation) main.textContent = 'No correction available.'
+      return
+    }
+    const edit = {kind:'set', row:item.row, column:2, value:'130'}
+    const description = 'Set the amount in row ' + (item.row+1) + ' to 130'
+    await Space.publish({actions:[{name:'correct', description, action:'editCsv', args:{path,base,edit}}]})
+    if (turn !== generation) return
+    main.append(item.values[0] + ' ' + item.values[2] + ' ',
+      Space.ui.button(description, event => Space.invoke(event,'correct').catch(error => {
+        if (turn === generation) main.textContent = error.message
+      })))
+  } catch (error) {
+    if (turn === generation) main.textContent = error.message
+  }
+}
+Space.subscribe(refresh)
+refresh()
+```
 
 ### Plain JavaScript
 

@@ -32,6 +32,8 @@ Cards and notifications reflect completed operations, even if Codex stops before
 
 **Undo** and **Redo** share the same state in Chat, notifications and history. Undoing a task completion can keep a due date you changed afterwards. If Space cannot safely identify the original text, it preserves the current content and marks the change **Kept**. A folder with unrelated files also stays in place.
 
+For a [CSV file](workspace.md#edit-csv-files), undo restores the exact earlier file if it is still current. After other changes, Space can reverse a value edit when the affected records remain unique, intact and in the same positions under the same header. If the records are ambiguous or a structural edit would overwrite later work, the entry becomes **Kept**.
+
 For example, Codex moves three files and edits two notes. Undo one move, then choose **Undo all** for the remaining changes. **Redo 4** reapplies only those four, even after reopening Space. The first move stays undone. When a note filter hides part of an assignment, switch to **All notes** for the group controls.
 
 [Space overview](README.md) · [Recovery and backups](../operations/README.md#monitoring-and-recovery)

@@ -4,6 +4,7 @@ import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { standardKeymap } from '@codemirror/commands'
 import { File } from 'lucide-react'
 import type { FilePreviewData } from '../shared/api.ts'
+import { csvPath } from '../shared/csv.ts'
 import type { Page, SpaceWindow } from './window.ts'
 import './file-preview.css'
 
@@ -78,12 +79,15 @@ function Preview({app,page,base}:Props & {base:string}) {
   useEffect(() => {
     let active = true
     app.link.call<FilePreviewData>('preview',{path,base}).then(result => {
-      if (active) setData(result)
+      if (!active) return
+      if (csvPath(path) && result.kind === 'text' && !result.truncated)
+        app.openCsv(page,{path,rev:base,text:result.text})
+      else setData(result)
     }).catch(reason => {
       if (active) setError(reason instanceof Error ? reason.message : 'File unavailable.')
     })
     return () => { active = false }
-  },[app,path,base])
+  },[app,page,path,base])
   if (error) return <div role="alert" className="file-info scroll">{error}</div>
   if (!data) return <div role="status" className="file-info scroll">Opening file…</div>
   if (data.kind === 'image') return <Picture page={page} data={data}/>

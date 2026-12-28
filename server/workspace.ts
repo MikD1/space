@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
+import { editCsv, parseCsv } from '../shared/csv.ts'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { requireChoice, type AgentModel } from '../shared/models.ts'
 import { Store, rev } from './store.ts'
@@ -13,7 +14,7 @@ import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { preview } from './file-preview.ts'
 import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
-  references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
+  readCsvSource, references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
 
 export type Actor = {
@@ -107,7 +108,7 @@ export class Workspace {
     const { action, args } = request
     if ('path' in args) checkPath(args.path)
     if ((action === 'writeDraft' || action === 'finishDraft') &&
-        (actor.assignment || actor.invocation || !actor.window)) throw Error('Only the note editor can save drafts.')
+        (actor.assignment || actor.invocation || !actor.window)) throw Error('Only the editor can save drafts.')
     switch (action) {
       case 'actions': return describe()
       case 'snapshot': {
@@ -121,6 +122,12 @@ export class Workspace {
       }
       case 'modelSettings': return {...modelSettings(this.store), models:this.models}
       case 'sources': return sources(this.store)
+      case 'csv': {
+        const data = readCsvSource(this.store,args.path)
+        if (!data) throw Error('File unavailable: ' + args.path)
+        const {header,rows} = parseCsv(data.toString())
+        return {path:args.path,rev:rev(data),header,rows}
+      }
       case 'attachment': return attachment(this.store,args.path,args.note)
       case 'views': return this.views.list()
       case 'resolveView': return this.views.resolve(args.implementation,this.history.moveEvents())
@@ -224,6 +231,15 @@ export class Workspace {
         case 'task':
           plan = taskPlan(this.store,args)
           break
+        case 'editCsv': {
+          const {path,base,edit} = args
+          const data = readCsvSource(this.store,path)
+          if (!data || rev(data) !== base) throw Error('Stale revision for ' + path + '. Refresh the view.')
+          const text = data.toString(), next = editCsv(text,edit)
+          if (text === next) throw Error('The CSV already has this value.')
+          plan = {edits:[{path,base,data:Buffer.from(next)}]}
+          break
+        }
         case 'saveView':
           plan = this.views.saveView(args)
           break
@@ -235,7 +251,7 @@ export class Workspace {
         case 'writeDraft':
         case 'save':
           if (action === 'writeDraft' && (args.base === 'absent' || within(args.path,'.space/views')))
-            throw Error('Expected an existing editable note.')
+            throw Error('Expected an existing editable file.')
           plan = planSave(this.store,args.path,args.base,args.text)
           if (action === 'writeDraft' && !plan.moves) {
             const receipt = this.store.writeDraft(args.path,args.base,args.text,actor.window,op,hash)

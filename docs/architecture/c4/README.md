@@ -141,7 +141,7 @@ and request in separate steps`" .-> SpaceCodex
 definitions and examples`" .-> SpaceInstallation
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
   SpaceApi.Store -. "`checks files and persists
-notes and recovery records`" .-> SpaceFiles
+edits and recovery records`" .-> SpaceFiles
   SpaceApi.Store -. "`commits files and
 operation metadata`" .-> SpaceGit
   SpaceScripts -. "`reads user materials`" .-> SpaceFiles
@@ -153,6 +153,38 @@ operation metadata`" .-> SpaceGit
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class PublicWeb gray
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How a view updates a CSV record
+
+Filtering or sorting a view preserves the data row position from its last read. A user interaction invokes one published edit. A stale revision stops the edit before it can affect a different row.
+
+```mermaid
+---
+title: "How a view updates a CSV record"
+---
+graph TB
+  SpaceFrame@{ shape: rounded, label: "View runtime" }
+  User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceApi@{ shape: rectangle, label: "VM service" }
+  SpaceGit@{ shape: disk, label: "Repository" }
+  SpaceFrame -. "`Queries the CSV path`" .-> SpaceWeb
+  SpaceWeb -. "`Requests current records`" .-> SpaceApi
+  SpaceFiles -. "`Supplies the original bytes`" .-> SpaceApi
+  SpaceApi -. "`Returns header, rows and revision`" .-> SpaceWeb
+  SpaceWeb -. "`Delivers source positions and values`" .-> SpaceFrame
+  User -. "`Chooses a correction in the view`" .-> SpaceWeb
+  SpaceFrame -. "`Invokes a published edit`" .-> SpaceWeb
+  SpaceWeb -. "`Sends revision and source cell`" .-> SpaceApi
+  SpaceApi -. "`Checks the revision and saves the edit`" .-> SpaceFiles
+  SpaceApi -. "`Records the change for undo`" .-> SpaceGit
+  SpaceApi -. "`Reports the saved revision`" .-> SpaceWeb
+  SpaceWeb -. "`Notifies the view to refresh`" .-> SpaceFrame
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceFrame,SpaceWeb,SpaceFiles,SpaceApi,SpaceGit primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### What Codex receives on each attempt

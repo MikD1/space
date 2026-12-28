@@ -9,6 +9,7 @@ erDiagram
   TAB_LIST ||--o{ TARGET : orders
   WORKSPACE ||--o| SETTINGS : configures
   FILE ||--o| PENDING_EDIT : awaits
+  FILE ||--o{ CSV_RECORD : contains
   FILE ||--o{ TASK : defines
   FILE ||--o| SAVED_VIEW : configures
   WORKSPACE o|--o{ IMPLEMENTATION : stores
@@ -34,6 +35,7 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
+| [CSV record](design.md#csv-files) | A positional array of strings derived from the file. The first record gives the header. A data cell is addressed by path, revision, zero-based data row and column. Only the CSV bytes persist |
 | [Attachment](design.md#documents-and-images) | A regular file referenced by a relative Markdown path. Editor uploads and Codex web downloads use `.space/attachments/YYYY-MM/`. Several notes can share one file |
 | Target | Relative Markdown path, `file:<path>` for other files, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
 | Tab list | Local `.space/tabs.json` stores ordered targets, the active index and a move ID for reconciliation. An empty list has index `-1` |
@@ -52,7 +54,7 @@ erDiagram
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
 | Change | The `change` field in a commit’s `Space-Change` JSON trailer holds the change and operation IDs, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |
-| Pending edit | Excluded `.space/pending/draft-<path digest>.json` holds the latest accepted text, base and resulting revisions, branch, starting commit, original blob and mode, writer, deadline, change ID, window sequence number and request hash. A single `draft.json` stages the next replacement |
+| Pending note or CSV edit | Excluded `.space/pending/draft-<path digest>.json` holds the latest accepted text, base and resulting revisions, branch, starting commit, original blob and mode, writer, deadline, change ID, window sequence number and request hash. A single `draft.json` stages the next replacement |
 | Pending | Local `.space/pending/write.json` with the original and candidate commits, expected path states and optional initial checkpoint identity and digest. A history-only publication leaves live bytes untouched during recovery |
 
 The [tab codec](../../shared/tabs.ts) preserves literal Markdown paths. It prefixes other files so `file:history` opens the file named `history`, while `history` opens Change history. The saved target contains no preview data.

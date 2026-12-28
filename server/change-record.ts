@@ -9,7 +9,7 @@ const actions = {
   mkdir: 'Create folder', move: 'Move item', delete: 'Delete item', upload: 'Add image',
   downloadAttachment: 'Download attachment',
   saveView: 'Save view', saveCustom: 'Save custom view', updateSource: 'Update view code',
-  patch: 'Apply patch',
+  patch: 'Apply patch', editCsv: 'Edit CSV row',
   undo: 'Undo change', redo: 'Redo change', conversation: 'Save conversation state'
 }
 const key = z.string().min(1).max(160)
@@ -31,6 +31,7 @@ const changeRecord = z.strictObject({
 type Record = z.infer<typeof changeRecord>
 
 function subject({change, completion}: Record) {
+  if (change.action === 'save' && /\.csv$/i.test(change.paths[0])) return 'Space: Save CSV'
   return 'Space: ' + (completion ? 'Complete assignment' : actions[change.action])
 }
 

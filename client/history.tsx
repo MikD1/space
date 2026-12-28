@@ -180,9 +180,9 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
   const label = moved ? moved.from + ' → ' + moved.to : row.paths[0] ?? row.action
   const path = moved?.to ?? row.paths[0]
   const Glyph = row.dirsAfter?.includes(path) || row.dirsBefore?.includes(path) ? FolderClosed :
-    ['save','patch','task','restore'].includes(row.action) ? Pencil : FileText
+    ['save','patch','task','restore','editCsv'].includes(row.action) ? Pencil : FileText
   const action = row.action === 'setModel' ? 'Set Codex default' :
-    row.action === 'downloadAttachment' ? 'Download attachment' : row.action
+    row.action === 'editCsv' ? 'Edit CSV' : row.action === 'downloadAttachment' ? 'Download attachment' : row.action
   const info = action + ' · ' + row.origin
   const extra = row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)
   const state = row.state !== 'Applied' && ' · ' + row.state

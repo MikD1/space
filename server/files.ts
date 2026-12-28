@@ -3,6 +3,7 @@ import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { diffChars } from 'diff'
 import { personalGuidance } from '../shared/agent.ts'
+import { csvLimit, csvPath } from '../shared/csv.ts'
 import type { Entry, Edit, Move } from '../shared/model.ts'
 import type { ModelSettings } from '../shared/api.ts'
 import { modelChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
@@ -344,12 +345,25 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
   return { edits, moves }
 }
 
+// A CSV edit must always use the complete original. A text preview can
+// contain only its prefix and cannot provide a base for a replacement.
+export function readCsvSource(store: Store, path: string) {
+  const data = store.read(path,csvLimit + 1)
+  if (data === null) return null
+  if (Buffer.isBuffer(data) && data.length > csvLimit) throw Error('Expected a CSV file up to 1 MiB')
+  if (!Buffer.isBuffer(data) || !isUtf8(data) || data.includes(0)) throw Error('Expected a UTF-8 CSV file')
+  return data
+}
+
 export function planSave(store: Store, path: string, base: string, text: string) {
-  if (!isNote(path) || text.includes('\0') || !text.isWellFormed()) throw Error('Expected a Markdown note')
-  const live = store.read(path)
+  const csv = csvPath(path)
+  if ((!isNote(path) && !csv) || text.includes('\0') || !text.isWellFormed())
+    throw Error('Expected a Markdown note or ordinary UTF-8 CSV file')
+  if (csv && Buffer.byteLength(text) > csvLimit) throw Error('Expected a CSV file up to 1 MiB')
+  const live = csv ? readCsvSource(store,path) : store.read(path)
   if (rev(live) !== base) throw Error('Stale revision for ' + path)
   if (live === null) checkName(store.tree(),path)
-  else {
+  else if (!csv) {
     const previous = firstHeading(readText(live,path))
     const current = firstHeading(text)
     if (!personalGuidance(path) && previous?.text === stem(path) && current && current.text !== previous.text) {

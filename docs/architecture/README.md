@@ -1,12 +1,14 @@
 # Space architecture
 
-One Node.js service runs in a Linux VM and serves one workspace. The browser connects over a forwarded loopback port. The workspace holds Markdown documents and JSON state. Git commits carry file versions, change details and completed assignments. Closing the browser leaves the service and its accepted assignments running.
+One Node.js service runs in a Linux VM and serves one workspace. The browser connects over a forwarded loopback port. The workspace holds Markdown documents, CSV files and JSON state. Git commits carry file versions, change details and completed assignments. Closing the browser leaves the service and its accepted assignments running.
 
 [System diagrams](c4/README.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [Technical design](design.md)
 
-## How notes are saved
+## How notes and CSV files are saved
 
-The browser sends the text after a second of quiet or about two seconds of typing. The service writes Markdown and a local recovery record. Search and other windows read that text immediately. The service records one Git version per changed five-minute interval and any remaining changes when editing ends. Each version appears in Change history. Restoring one adds a new commit at the note’s current path.
+The browser sends the text after a second of quiet or about two seconds of typing. The service writes the file and a local recovery record. Other windows can read those changes immediately. Markdown updates also reach search. The service records one Git version per changed five-minute interval and any remaining changes when editing ends. Each version appears in Change history. Restoring a Markdown version adds a new commit at the note’s current path.
+
+The [CSV editor](design.md#csv-files) shares a single text draft between the table and source. [A view edits a record](c4/README.md#how-a-view-updates-a-csv-record) against a saved revision and the service records the result immediately.
 
 ## How Codex works
 

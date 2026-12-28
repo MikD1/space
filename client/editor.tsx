@@ -27,7 +27,7 @@ const accepted = new WeakMap<Draft, {saved: string, heading: ReturnType<typeof f
 
 export function pendingHeading(draft: Draft, tree: Entry[]) {
   const {saved, text, path} = draft
-  if (saved === text || personalGuidance(path)) return
+  if (saved === text || !notePath(path) || personalGuidance(path)) return
   if (accepted.get(draft)?.saved !== saved) accepted.set(draft, {saved, heading: firstHeading(saved)})
   const before = accepted.get(draft)!.heading
   if (!before || before.text !== title(path)) return
@@ -49,7 +49,7 @@ export function pendingHeading(draft: Draft, tree: Entry[]) {
 
 // CodeMirror counts one character per line break. Only translate edited ranges,
 // so a mixed LF/CRLF file keeps the original endings on all untouched lines.
-function offsets(text: string) {
+export function offsets(text: string) {
   const crlf = Array.from(text.matchAll(/\r\n/g), match => match.index)
   const newline = /\r\n?|\n/.exec(text)?.[0] ?? '\n'
   return {

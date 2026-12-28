@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Mous
 import {
   Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, File, FileText,
   FolderClosed, FolderPlus, PanelsTopLeft, PanelLeft, Plus, FileImage, FileStack, LayoutGrid, Pencil, PenLine,
-  Trash2, X, History, type LucideIcon,
+  Trash2, X, History, FileSpreadsheet, type LucideIcon,
   Archive, Backpack, BadgeCheck, Book, Briefcase, Calendar, Camera, Car, Cat,
   ChartPie, Code, Coffee, Compass, CookingPot, Database, Dumbbell, Film, Flag,
   Flower, Gift, Globe, GraduationCap, Hammer, Heart, House, Image, Inbox, Laptop,
   Lightbulb, Mail, Map as MapIcon, Music, Notebook, Palette, Plane, Rocket, Star, TreePine, User, Wallet
 } from 'lucide-react'
 import { pdfPath } from '../shared/api.ts'
+import { csvPath } from '../shared/csv.ts'
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
 import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
@@ -30,6 +31,7 @@ function folderIcon(app: SpaceWindow, path: string) {
 export function fileIcon(path: string) {
   if (notePath(path)) return FileText
   if (viewPath(path)) return PanelsTopLeft
+  if (csvPath(path)) return FileSpreadsheet
   if (pdfPath(path)) return FileStack
   return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path) ? FileImage : File
 }
@@ -55,6 +57,13 @@ export function start(app: SpaceWindow, kind: 'folder' | 'note' | 'rename', dir 
 export function closePanel(app: SpaceWindow, name: 'chat' | 'files') {
   app.panel(name, false)
   document.querySelector<HTMLElement>('main [aria-selected=true], main .welcome button')?.focus()
+}
+
+// A file action may have captured the revision just before this window's
+// own autosave. Advance that exact base only, never an external change.
+function fileBase(app:SpaceWindow,entry:Entry) {
+  const draft = app.drafts.get(entry.path)
+  return draft?.csv?.savedFrom === entry.rev ? draft.rev : entry.rev
 }
 
 function NameField({app}: {app: SpaceWindow}) {
@@ -92,7 +101,7 @@ function NameField({app}: {app: SpaceWindow}) {
       throw Error('That name is already in use.')
     await app.save()
     if (entry) {
-      if (path !== entry.path) await app.mutate('move', {path: entry.path, base: entry.rev, to: path})
+      if (path !== entry.path) await app.mutate('move', {path: entry.path, base: fileBase(app,entry), to: path})
     } else if (note) {
       // The user can switch tabs or close the start page while choosing a name.
       const reuse = blankTab && app.tabs.includes(blankTab) && blankTab.stack[blankTab.index].kind === 'blank'
@@ -133,7 +142,7 @@ function Actions({app, menu, entries, close, move}: {
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const {entry, anchor} = menu
-  const {path, dir, rev} = entry
+  const {path, dir} = entry
   const note = !dir && notePath(path)
   const saved = !dir && viewPath(path)
   const selected = app.data.icons[path]
@@ -239,8 +248,8 @@ function Actions({app, menu, entries, close, move}: {
         </>}
         <button className="danger" onClick={() => {
           close()
-          app.run(async () => { await app.save(); await app.mutate('delete', {path, base: rev}) })
-        }}><Trash2/>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : 'attachment'}</button>
+          app.run(async () => { await app.save(); await app.mutate('delete', {path, base: fileBase(app,entry)}) })
+        }}><Trash2/>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : csvPath(path) ? 'CSV file' : 'attachment'}</button>
       </>}
     </>}
   </div>
@@ -283,7 +292,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
     if (parent(entry.path) === to) return
     app.run(async () => {
       await app.save()
-      await app.mutate('move', {path: entry.path, base: entry.rev, to: join(to, entry.path.split('/').at(-1)!)})
+      await app.mutate('move', {path: entry.path, base: fileBase(app,entry), to: join(to, entry.path.split('/').at(-1)!)})
       if (to) app.expanded.add(to)
     })
   }

@@ -2,6 +2,7 @@ import type { AgentState } from './agent.ts'
 import { z } from 'zod'
 import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage } from './search.ts'
 import { taskQuery, taskEdit } from './tasks.ts'
+import { csvPath } from './csv.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 import { agentModel, modelChoice } from './models.ts'
@@ -13,6 +14,13 @@ const target = z.strictObject({ path })
 const base = z.strictObject({ path, base: key })
 const entry = z.object({ path, dir: z.boolean(), rev: key })
 const size = z.int().nonnegative()
+const csvTarget = z.strictObject({path:path.refine(csvPath)})
+const csvRecord = z.array(z.string())
+const csvEdit = z.discriminatedUnion('kind', [
+  z.strictObject({kind:z.literal('set'),row:size,column:size,value:z.string()}),
+  z.strictObject({kind:z.literal('insertRow'),row:size,values:csvRecord}),
+  z.strictObject({kind:z.literal('deleteRow'),row:size})
+])
 const filePreview = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('text'), size, text:z.string(), truncated:z.boolean()}),
   z.strictObject({kind:z.literal('image'), size, mime:key, base64:z.string()}),
@@ -127,7 +135,11 @@ export const catalog = {
   retryIndex: action('Retry indexing skipped sources', empty, coverage),
   task: mutation('Edit the checkbox or final date at the exact source position',
     base.extend({ box:revision, edit:taskEdit })),
-  patch: mutation('Apply one Codex-format Markdown or shared source patch at an exact revision',
+  csv: action('Read the header, data rows and revision of an ordinary CSV file',
+    csvTarget, csvTarget.extend({rev:key,header:csvRecord,rows:z.array(csvRecord)})),
+  editCsv: mutation('Change one cell or insert or delete a data row at the CSV revision. Use zero-based source positions excluding the header',
+    csvTarget.extend({base:key,edit:csvEdit})),
+  patch: mutation('Apply one Codex-format Markdown, CSV or shared source patch at an exact revision',
     z.strictObject({base:key,patch:z.string().min(1)})),
   saveView: mutation('Save a new *.view.md settings file for an existing built-in or custom view',
     target.extend({implementation,settings})),
@@ -162,8 +174,8 @@ export const catalog = {
   resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,
     z.array(fileChange)),
-  save: mutation('Save Markdown using the current revision, or absent to create', base.extend({ text: z.string() })),
-  writeDraft: action('Write an open note to disk', base.extend({text:z.string()}),
+  save: mutation('Save Markdown or CSV text using the current revision, or absent to create', base.extend({ text: z.string() })),
+  writeDraft: action('Write an open note or CSV file to disk', base.extend({text:z.string()}),
     z.object({rev:key, pending:key.optional(), change:row.optional()}), true),
   finishDraft: action('Record the last acknowledged edit in history', target.extend({op:key}),
     z.object({ok:z.literal(true), history:z.array(row)})),

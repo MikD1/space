@@ -1,0 +1,107 @@
+.csv-source .cm-editor.cm-focused { box-shadow: none }
+.csv-warning { display: flex; align-items: center; gap: 9px; margin: 0 14px 8px; border-radius: 7px }
+.csv-warning button { margin-left: auto }
+.csv-warning button:hover:enabled { background: #fde9be }
+.csv-editor {
+  display: flex; flex-direction: column; min-height: 0; flex: 1;
+  padding: 6px 22px 12px;
+}
+.csv-editor .banner { margin-bottom: 10px }
+.csv-grid {
+  --line-csv: #e4e8f0;
+  --row-csv: 38px;
+  min-height: 0; isolation: isolate; overflow: auto; overscroll-behavior: contain;
+  scrollbar-color: #d6dbe8 transparent; scrollbar-width: thin;
+  border: 1px solid #dfe4ec; border-radius: 9px;
+  scroll-padding-top: 40px; scroll-padding-left: 46px;
+}
+.csv-grid table {
+  width: 100%; border-spacing: 0; border-collapse: separate; table-layout: fixed;
+  font-size: 13.5px; letter-spacing: -.012em; font-variant-numeric: tabular-nums; color: #303747;
+}
+.csv-grid th, .csv-grid td {
+  font-weight: 430; white-space: nowrap; padding: 0; position: relative; overflow: hidden;
+  box-shadow: inset -1px -1px 0 var(--line-csv); height: var(--row-csv);
+}
+.csv-grid thead th {
+  height: 40px; position: sticky; top: 0; z-index: 3; background: #f6f7fb; text-align: left; color: #414b60;
+}
+.csv-grid th:last-child, .csv-grid td:last-child { box-shadow: inset 0 -1px 0 var(--line-csv) }
+.csv-grid tbody tr:last-child > * { box-shadow: inset -1px 0 0 var(--line-csv) }
+.csv-grid tbody tr:last-child td:last-child { box-shadow: none }
+.csv-grid th:first-child {
+  position: sticky; left: 0; z-index: 2; background: #fafbfc; color: #858ea0; text-align: center; font-size: 12px;
+}
+.csv-grid thead th:first-child { z-index: 4; background: #f6f7fb; color: #8b95a9; font-size: 13px }
+.csv-grid th button {
+  border-radius: 0; width: calc(100% - 1px); height: calc(100% - 1px); gap: 4px; padding: 0;
+}
+.csv-grid button:focus-visible { outline-offset: -2px }
+.csv-grid th button:enabled:hover { background: #edf1fa; color: #374fa7 }
+.csv-grid button.csv-column {
+  justify-content: space-between; font-size: 13px; font-weight: 580; letter-spacing: -.008em; padding: 0 9px 0 13px;
+}
+.csv-column svg { width: 14px; height: 14px; color: #808a9d }
+.csv-column:hover svg { color: var(--blue) }
+.csv-index svg, .csv-index:is(:hover,:focus-visible) span { display: none }
+.csv-index:is(:hover,:focus-visible) svg { display: block }
+.csv-value {
+  padding: 0 13px; height: var(--row-csv); overflow: hidden; white-space: pre; text-overflow: ellipsis; line-height: var(--row-csv);
+}
+.csv-grid td[data-r] { cursor: text; outline: none }
+.csv-grid td[data-r]:hover { background: #f8f9fa }
+.csv-grid td[data-r]:focus-visible {
+  background: #f2f3f5; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #78808d;
+}
+.csv-grid td[data-r]:has(textarea) { background: #fff8e4 }
+.csv-grid textarea {
+  display: block; width: 100%; height: var(--row-csv); padding: calc((var(--row-csv) - 20px) / 2) 13px;
+  resize: none; overflow-y: auto; scrollbar-width: thin; appearance: none;
+  background: transparent; color: inherit; caret-color: #2b3038;
+  border: 0; border-radius: 0; box-shadow: none; outline: none;
+  font: inherit; line-height: 20px; letter-spacing: inherit; text-align: inherit;
+}
+.csv-grid textarea::selection { background: #e2d9be; color: #22252a }
+.csv-tail { background: #fcfdff }
+.csv-add { color: var(--blue) }
+.csv-add svg { width: 18px; height: 18px }
+.csv-more {
+  align-self: start; margin: 5px 0 0 2px; gap: 7px; font-size: 13px;
+  letter-spacing: -.01em; font-weight: 520; color: var(--subtle);
+}
+.csv-more:hover:enabled { color: var(--blue); background: var(--wash) }
+.csv-more svg { width: 16px; height: 16px }
+.csv-empty {
+  margin: auto; display: flex; align-items: center; flex-direction: column; text-align: center;
+  gap: 8px; color: var(--subtle); padding: 10px;
+}
+.csv-empty > svg { width: 32px; height: 32px; color: #6578c6 }
+.csv-empty h2 { color: var(--ink); font-size: 20px; font-weight: 590; letter-spacing: -.03em; margin: 4px 0 0 }
+.csv-empty p { margin: 0 0 7px }
+.csv-menu {
+  position: fixed; margin: 0; width: max-content; min-width: 202px; max-width: calc(100vw - 20px);
+  padding: 5px; border: 1px solid #e0e5ef; border-radius: 10px;
+  box-shadow: 0 8px 26px #16254a1c, 0 2px 5px #2130520a; overflow: auto;
+}
+.csv-menu::backdrop { background: transparent }
+.csv-menu .ellipsis { padding: 7px 10px 6px; font-size: 12px; font-weight: 540; max-width: 230px; color: var(--subtle) }
+.csv-menu button { width: 100%; display: flex; justify-content: start; padding: 5px 10px; min-height: 34px; font-size: 13px; gap: 10px }
+.csv-menu button svg { width: 16px; height: 16px }
+.csv-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 5px }
+.csv-menu .danger:enabled:hover { background: #fff0ee; color: #b32828 }
+.csv-prompt { padding: 22px 24px; width: min(400px,94vw); max-height: 85dvh }
+.csv-prompt h2 { font-size: 18px; letter-spacing: -.025em; font-weight: 610; overflow-wrap: anywhere }
+.csv-prompt p { font-size: 13.5px; margin: 9px 0 0; color: var(--subtle); overflow-wrap: anywhere; max-height: 34dvh; overflow-y: auto }
+.csv-prompt label { display: grid; gap: 4px; margin-top: 14px; font-size: 13px; font-weight: 510; color: #455062 }
+.csv-prompt input {
+  display: block; width: 100%; background: white; color: var(--ink); padding: 8px 10px;
+  border: 1px solid #d6dce7; border-radius: 7px; outline: none; font-size: 14px; font-weight: 430;
+}
+.csv-prompt input:focus { border-color: #6b80e4; box-shadow: 0 0 0 3px #e7ebff }
+.csv-prompt footer { margin-top: 20px }
+.csv-prompt footer button { font-weight: 520; font-size: 13px; padding: 7px 14px }
+.csv-empty button, .csv-accept:enabled { padding: 7px 14px; background: var(--blue); color: white; font-weight: 540 }
+.csv-empty button:hover:enabled, .csv-accept:enabled:hover { color: white; background: #344db6 }
+.csv-prompt .danger { background: #c03932; color: white }
+.csv-prompt .danger:hover:enabled { background: #a62c26; color: white }
+@container (max-width:740px) { .csv-editor { padding-inline: 10px } }

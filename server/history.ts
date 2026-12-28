@@ -3,6 +3,7 @@ import { diffChars, diffLines } from 'diff'
 import { isUtf8 } from 'node:buffer'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
+import { csvPath, csvRecords } from '../shared/csv.ts'
 import { indexedNote } from '../shared/search.ts'
 import { allowed, planMove, reverseSettings, settings, within } from './files.ts'
 import { codeRoot, variants } from './views.ts'
@@ -117,10 +118,35 @@ function reverseTask(from: Content, to: Content, live: Content) {
   return Buffer.from(c.slice(0,start) + replacement + c.slice(end))
 }
 
-function apply(from: Content, to: Content, live: Content) {
+// Character-level undo could turn a later price of 420 into 320 when
+// reversing 32 -> 42. With later edits, require each affected record to
+// remain unique and intact at the same position under the same header.
+function reverseCsv(from: string, to: string, live: string) {
+  try {
+    const [before,desired,current] = [from,to,live].map(csvRecords)
+    if (before.records.length !== desired.records.length ||
+        [desired,current].some(file => file.bom !== before.bom || file.sep !== before.sep)) return
+    const [a,b,c] = [before,desired,current].map(file => file.records.map(row => row.fields.join(file.sep)))
+    if (a[0] !== b[0] || a[0] !== c[0]) return
+    const changes = new Set<string>()
+    for (let i=0;i<a.length;i++) {
+      if (before.records[i].ending !== desired.records[i].ending) return
+      if (a[i] === b[i]) continue
+      if (a[i] !== c[i] || changes.has(a[i])) return
+      changes.add(a[i])
+    }
+    if ([a,c].some(rows => rows.filter(row => changes.has(row)).length !== changes.size)) return
+    const text = current.bom + current.records.map(({ending},i) =>
+      (changes.has(c[i]) ? b[i] : c[i]) + ending).join('')
+    // A blank single-field record can disappear after a later newline edit.
+    if (csvRecords(text).records.length === c.length) return text
+  } catch { /* Leave malformed or unsupported data untouched. */ }
+}
+
+function apply(from: Content, to: Content, live: Content, csv = false) {
   if (equal(from, live)) return to
   if (!readable(from) || !readable(to) || !readable(live)) return
-  const value = patch(String(from), String(to), String(live))
+  const value = (csv ? reverseCsv : patch)(String(from), String(to), String(live))
   return value === undefined ? undefined : Buffer.from(value)
 }
 
@@ -411,7 +437,7 @@ export class History {
         continue
       }
       if (from === null && live !== null) throw new Error('Name already taken: ' + current)
-      const value = row.action === 'task' ? reverseTask(from,to,live) : apply(from, to, live)
+      const value = row.action === 'task' ? reverseTask(from,to,live) : apply(from,to,live,csvPath(path) || csvPath(current))
       if (value === undefined) return kept
       add(current, live, value)
     }
