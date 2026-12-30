@@ -62,9 +62,9 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Purpose | Actions |
 | --- | --- |
 | Discovery, file lists, incoming file references and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
-| Text, file bytes and embedded images | `read`, `resource`, `attachment` |
+| Text, file bytes and local images | `read`, `resource`, `attachment` |
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
-| CSV records and revision-checked data row edits | `csv`, `editCsv` |
+| CSV records, file links and revision-checked row edits | `csv`, `csvLinks`, `editCsv` |
 | Markdown and CSV text, targeted edits, checkboxes, dates and earlier note text | `save`, `patch`, `task`, `restore` |
 | Folders, moves with link repair, deletion, icons and attachments | `mkdir`, `move`, `delete`, `icon`, `upload`, `downloadAttachment` |
 | Read model choices, set a workspace default or change the original chat | `modelSettings`, `setModel`, `chatModel` |
@@ -77,11 +77,15 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 
 Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
 
-By default, `upload` requires an unused path. With `onConflict: "rename"` the service adds a number if needed. Use `change.paths[0]` for the actual path. The note editor uses this option for [pasted images](../product/notes.md#attachments-and-images). The `attachment` query requires a reference from an ordinary note and accepts images under `.space/attachments/` as well as ordinary folders.
+By default, `upload` requires an unused path. With `onConflict: "rename"` the service adds a number if needed. Use `change.paths[0]` for the actual path. The note editor uses this option for [pasted images](../product/notes.md#attachments-and-images). Use `attachment` with `{path}` to read a supported local image up to 20 MiB in an ordinary folder or `.space/attachments/`.
 
 For chat work, `ask` waits for an answer, `transcript` reads a conversation by ID and `pin` sets the destination note or clears it with `null`. The transcript includes the individual messages inside [Activity](../product/codex.md#follow-a-reply), each with its own ID.
 
 ### Editing CSV files
+
+Use `search` with `scope: "csv"` or `"all"` for [record matches](../product/search.md#find-a-csv-record). Each CSV hit includes the path, revision, excerpt and zero-based data row and column of the first matching cell. Read the current table before editing. Add one to each index when describing a position to the user.
+
+The [core instructions](../../guidance/instructions.md) tell Codex to prefix CSV file links with `./` or `../`. Use `csvLinks` to check [these paths](../product/workspace.md#link-files-from-csv) on disk. Pass an exact workspace `source` (the table), a `target` (the linked file), or both. Use `missing: true` to find broken links. Each result includes `source`, `rev`, `row`, `column`, `target` and `missing`. Positions use the same zero-based convention as search. Page through `next` and check `coverage.skipped` for tables that could not be checked. The `references` action includes tables when listing files that refer to a verified target.
 
 Use the usual `read` and `save` or `patch` actions for UTF-8 CSV text. Use the current revision as `base`, or `absent` for creation. Space accepts text writes up to 1 MiB at ordinary CSV paths outside `.space/`. Move a download to such a folder before editing it. The text tools can also repair broken quoting and change headers.
 

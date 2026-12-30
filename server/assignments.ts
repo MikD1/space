@@ -12,9 +12,9 @@ import { modelSettings } from './files.ts'
 type Send = Extract<AgentRequest,{action:'send'}>
 type Answer = Extract<AgentRequest,{action:'answer'}>
 type Run = {
-  entry:Assignment, window:string, controller:AbortController, revoke:()=>void, codex?:ModelChoice,
+  entry:Assignment, window:string, controller:AbortController, revoke:()=>void, codex:ModelChoice,
   pending?:PromiseWithResolvers<string>, timer?:NodeJS.Timeout,
-  items:Map<string|undefined,ChatMessage>, startsGroup:boolean
+  items:Map<string,ChatMessage>, startsGroup:boolean
 }
 const interrupted = 'Interrupted. Review the completed work before retrying.'
 const stale = 'This assignment attempt is no longer active.'
@@ -87,8 +87,8 @@ export class Assignments {
     try {
       const {driver,workspace} = this.hooks
       const models = await driver.connect(workspace.store.root)
-      if (models && !models.length) throw Error('No Codex models available. Check your account and reconnect.')
-      workspace.models = models ?? []
+      if (!models.length) throw Error('No Codex models available. Check your account and reconnect.')
+      workspace.models = models
       this.connected = true
       this.error = undefined
     } catch (error) {
@@ -138,9 +138,8 @@ export class Assignments {
 
   private send(window:string, input:Send) {
     const {id,conversation,text,context,codex} = input
-    // Hash only explicit send arguments. Defaults can change before a lost
-    // acknowledgment is retried and older receipts have no model field.
-    const args = codex ? [conversation,text,context,codex] : [conversation,text,context]
+    // Hash the explicit request. Workspace defaults may change before a retry.
+    const args = [conversation,text,context,codex]
     const hash = createHash('sha256').update(JSON.stringify(args)).digest('hex')
     const prior = this.entries.get(id)
     if (prior) {
@@ -162,8 +161,8 @@ export class Assignments {
     const settings = modelSettings(store)
     if (settings.error && (!settings.invalidScope || settings.invalidScope === scope)) throw Error(settings.error)
     const choice = settings[scope] ?? defaultChoice(models)
-    if (choice) return requireChoice(models,choice)
-    if (models.length) throw Error('No default Codex model. Choose a model in Settings.')
+    if (!choice) throw Error('No default Codex model. Choose a model in Settings.')
+    return requireChoice(models,choice)
   }
 
   private start(window:string, entry:Assignment, first?:ChatMessage, draft?:ModelChoice) {
@@ -246,19 +245,18 @@ export class Assignments {
     }
   }
 
-  private stream(run:Run, text:string, item?:AgentItem, completed=false) {
+  private stream(run:Run, text:string, item:AgentItem, completed=false) {
     if (!this.live(run)) return
     const {job} = run.entry
+    const current = run.items.get(item.id)
+    if (!current && !text) return
     if (!job.conversation) {
       const first = !job.partial
       // The completed text can add a source link. Keep other items (including
       // generated image previews) intact when replacing the streamed draft.
-      const current = run.items.get(item?.id)
-      if (completed) {
-        if (!current || current.text === text) return
-        current.text = text
-      } else if (current) current.text += text
-      else run.items.set(item?.id,message(job.id,'assistant',text))
+      if (completed && current?.text === text) return
+      if (current) current.text = completed ? text : current.text + text
+      else run.items.set(item.id,message(job.id,'assistant',text))
       job.partial = [...run.items.values()].map(part => part.text).join('')
       this.schedule(run,first)
       return
@@ -266,11 +264,9 @@ export class Assignments {
 
     // Keep provider IDs private to the attempt. The public ID stays the same
     // from the first chunk through the checkpoint and the saved transcript.
-    const current = run.items.get(item?.id)
-    if (completed) {
-      if (!current) return
-      run.items.delete(item?.id)
-      const phase = item?.phase ?? current.phase
+    if (completed && current) {
+      run.items.delete(item.id)
+      const phase = item.phase ?? current.phase
       if (!job.stream?.includes(current)) {
         if (this.files.reconcile(job.conversation,current,text,phase)) this.hooks.notify()
         return
@@ -283,15 +279,13 @@ export class Assignments {
     } else if (current) {
       if (!job.stream?.includes(current)) return
       current.text += text
-      if (item?.phase) current.phase = item.phase
+      if (item.phase) current.phase = item.phase
     } else {
-      if (!text) return
-      if (item) run.items.delete(undefined)
       const output = message(job.id,'assistant',text)
       if (run.startsGroup) output.startsGroup = true
       run.startsGroup = false
-      if (item?.phase) output.phase = item.phase
-      run.items.set(item?.id,output)
+      if (item.phase) output.phase = item.phase
+      if (!completed) run.items.set(item.id,output)
       job.stream ??= []
       job.stream.push(output)
     }
@@ -356,7 +350,6 @@ export class Assignments {
     this.refresh(job)
     this.files.save(run.entry,{question,questionId:randomUUID(),status:'waiting',progress:'Waiting for input'},
       {...message(job.id,'assistant',question),question:true})
-    if (job.conversation) run.items.delete(undefined)
     run.pending = Promise.withResolvers<string>()
     this.checkpoint(run)
     return run.pending.promise
@@ -369,7 +362,6 @@ export class Assignments {
     if (!job.question || job.questionId !== request.questionId) throw Error('The pending request changed.')
     this.files.save(run.entry,{status:'running',progress:'Working',question:undefined,questionId:undefined},
       message(job.id,'user',request.text))
-    if (job.conversation) run.items.delete(undefined)
     run.pending = undefined
     pending.resolve(request.text)
     this.hooks.notify()

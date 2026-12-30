@@ -10,6 +10,7 @@ erDiagram
   WORKSPACE ||--o| SETTINGS : configures
   FILE ||--o| PENDING_EDIT : awaits
   FILE ||--o{ CSV_RECORD : contains
+  CSV_RECORD }o--o{ FILE : references
   FILE ||--o{ TASK : defines
   FILE ||--o| SAVED_VIEW : configures
   WORKSPACE o|--o{ IMPLEMENTATION : stores
@@ -36,8 +37,8 @@ erDiagram
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
 | [CSV record](design.md#csv-files) | A positional array of strings derived from the file. The first record gives the header. A data cell is addressed by path, revision, zero-based data row and column. Only the CSV bytes persist |
-| [Attachment](design.md#documents-and-images) | A regular file referenced by a relative Markdown path. Editor uploads and Codex web downloads use `.space/attachments/YYYY-MM/`. Several notes can share one file |
-| Target | Relative Markdown path, `file:<path>` for other files, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
+| [Attachment](design.md#documents-and-images) | A regular file that notes and CSV records can reference. Editor uploads and Codex web downloads use `.space/attachments/YYYY-MM/`. Several notes can share one file |
+| Target | `file:<path>` for all files, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
 | Tab list | Local `.space/tabs.json` stores ordered targets, the active index and a move ID for reconciliation. An empty list has index `-1` |
 | Settings | Tracked `.space/settings.json` holds folder icons and optional `codex.chat` and `codex.overlay` pairs. Each pair stores a model identifier and effort |
 | Task | A GFM checkbox identified by path, revision and UTF-16 bracket offset. A valid final calendar suffix supplies the due date |
@@ -57,13 +58,13 @@ erDiagram
 | Pending note or CSV edit | Excluded `.space/pending/draft-<path digest>.json` holds the latest accepted text, base and resulting revisions, branch, starting commit, original blob and mode, writer, deadline, change ID, window sequence number and request hash. A single `draft.json` stages the next replacement |
 | Pending | Local `.space/pending/write.json` with the original and candidate commits, expected path states and optional initial checkpoint identity and digest. A history-only publication leaves live bytes untouched during recovery |
 
-The [tab codec](../../shared/tabs.ts) preserves literal Markdown paths. It prefixes other files so `file:history` opens the file named `history`, while `history` opens Change history. The saved target contains no preview data.
+The [tab codec](../../shared/tabs.ts) prefixes every file path so `file:history` opens the file named `history`, while `history` opens Change history. The saved target contains no preview data.
 
 The first-parent history supplies the timeline and operation IDs. Merges contribute one combined external change. Space reads completions across reachable branches, including requests that made no edits. A duplicate operation or change ID cannot replace the original undo target. The latest reversal determines the visible state. A `Kept` reversal records an ambiguous edit or a folder with remaining children without altering those files. External content commits have their own rows. Baseline and service bookkeeping stay outside the timeline.
 
 Service commits keep chat messages and assignment state together at send, pause, answer, completion and interruption. Quotes retain their original text. A linked move repairs the pin, quote path and parsed destinations in the latest transcript. Cards use the committed assignment ID even if the final response was lost. Stopped or interrupted work needs an explicit retry. The service never restores a tool capability from disk.
 
-The [model catalog](design.md#model-selection) lives in memory. Only explicit choices travel with the workspace. Older settings and conversations without a pair follow the same defaults as new ones. Conversation metadata stays out of searchable message text.
+The [model catalog](design.md#model-selection) lives in memory. Only explicit choices travel with the workspace. Without an explicit pair, Space follows the current defaults. Conversation metadata stays out of searchable message text.
 
 An unaccepted one-off draft stays in the window while the user corrects the choice in Settings. The browser tab stores only the latest accepted one-off assignment ID in `sessionStorage` to find a failed request after reload. The service keeps its recoverable content in the local checkpoint.
 
@@ -73,4 +74,4 @@ Each browser profile keeps panel preferences in `localStorage` under `space:pane
 
 ## Derived search data
 
-The worker owns six SQLite tables in memory. `files` keys a revision and title by path. `passages` and `messages` hold both original and folded text. Passage offsets and message IDs identify results. `headings` retains source ranges. A `links` row identifies one use of a note link by source path and UTF-16 start offset. It holds the end offset, exact target path, excerpt and label range within that excerpt. A target index supports backlinks, including queries for an unresolved path. The source revision comes from `files`. `tasks` keys each row by path and checkbox offset with indexes for status, date and heading. Removing a file cascades to its dependent rows. Replacements for a Space change share a transaction. The worker reports skipped paths and scan progress separately.
+The worker owns seven SQLite tables in memory. `files` keys a revision and title by path. `passages` and `messages` hold both original and folded text. Passage offsets and message IDs identify results. `records` holds the original and folded cell values of each CSV data row keyed by path and zero-based position. A NUL between cells prevents matches across fields. The first matching cell supplies the column. `headings` retains source ranges. A `links` row identifies one use of a note link by source path and UTF-16 start offset. It holds the end offset, exact target path, excerpt and label range within that excerpt. A target index supports backlinks, including queries for an unresolved path. The source revision comes from `files`. `tasks` keys each row by path and checkbox offset with indexes for status, date and heading. Removing a file cascades to its dependent rows. Replacements for a Space change share a transaction. The worker reports skipped paths and scan progress separately.

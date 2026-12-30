@@ -1,9 +1,10 @@
-import { basename, dirname } from 'node:path'
+import { basename, dirname, relative } from 'node:path'
 import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
-import { diffChars } from 'diff'
+import { diffArrays, diffChars } from 'diff'
 import { personalGuidance } from '../shared/agent.ts'
-import { csvLimit, csvPath } from '../shared/csv.ts'
+import { csvField, csvLimit, csvPath, csvRecords, csvText, parseCsv } from '../shared/csv.ts'
+import { csvLinkPath, csvLinks, csvLinkTarget } from '../shared/csv-links.ts'
 import type { Entry, Edit, Move } from '../shared/model.ts'
 import type { ModelSettings } from '../shared/api.ts'
 import { modelChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
@@ -196,7 +197,9 @@ type ReferenceHandler = {
 // while keeping free text (for example a quoted passage) byte-for-byte intact.
 export const referenceHandlers: ReferenceHandler[] = []
 
-type MoveVersions = (source: string, target: string) => {previous: string, current: string} | undefined
+type MoveVersions = (source: string, target: string) => {
+  previous:string, current:string, previousPath?:string, currentPath?:string
+} | undefined
 
 // An unresolved link can start resolving when another file moves into its path.
 // Undo leaves that original occurrence alone. Map unchanged destination tokens
@@ -225,8 +228,120 @@ export function originalDestinations(versions: MoveVersions, path: string, targe
   return originals
 }
 
-function rewrite(path: string, text: string, targets: Map<string,string>, existing: Set<string>,
+function tryCsvRecords(text:string) {
+  try { return csvRecords(text) }
+  catch { /* Invalid tables can still be moved as ordinary files. */ }
+}
+
+// Match complete records first. A deleted row and a retained row can have
+// identical paths after a move, but different titles and different origins.
+function retainedFields(before:string[][], live:string[][]) {
+  const positions = new Map<string,number[]>()
+  for (let i=before.length-1;i>=0;i--) {
+    const key = JSON.stringify(before[i])
+    const rows = positions.get(key) ?? []
+    rows.push(i)
+    positions.set(key,rows)
+  }
+  const retained = new Map<number,number>()
+  const used = new Set<number>()
+  const unmatched:number[] = []
+  for (const [i,row] of live.entries()) {
+    const prior = positions.get(JSON.stringify(row))?.pop()
+    if (prior === undefined) {
+      for (let c=0;c<row.length;c++) unmatched.push(i*row.length+c)
+    } else {
+      used.add(prior)
+      for (let c=0;c<row.length;c++) retained.set(i*row.length+c,prior*row.length+c)
+    }
+  }
+  // Also recognize intact cells in records whose other values were edited.
+  if (!unmatched.length) return retained
+  const remaining = before.flatMap((row,i) => used.has(i) ? [] : row.map((_,c) => i*row.length+c))
+  const a = before.flat(), b = live.flat()
+  const matches = diffArrays(remaining.map(i => a[i]),unmatched.map(i => b[i]),{maxEditLength:1024})
+  if (!matches) {
+    for (const [i,field] of unmatched.entries())
+      if (a[remaining[i]] === b[field]) retained.set(field,remaining[i])
+    return retained
+  }
+  let source = 0, target = 0
+  for (const part of matches) {
+    const count = part.value.length
+    if (!part.removed && !part.added)
+      for (let i=0;i<count;i++) retained.set(unmatched[target+i],remaining[source+i])
+    if (!part.added) source += count
+    if (!part.removed) target += count
+  }
+  return retained
+}
+
+// A later folder move can change the spelling of both the repaired and
+// originally missing link. Match them by workspace path across directories.
+function originalFields(saved:ReturnType<MoveVersions>, text:string, live:ReturnType<typeof csvRecords>,
+  path:string, destination:string) {
+  if (!saved) return []
+  const before = tryCsvRecords(saved.previous)
+  if (!before || before.sep !== live.sep) return []
+  const fields = (data:typeof live) => data.records.slice(1).map(row => row.fields)
+  const original = fields(before).flat()
+  const historical = saved.currentPath ?? path
+  const moved = dirname(historical) !== dirname(path)
+  const rebase = dirname(saved.previousPath ?? destination) !== dirname(destination)
+  if (!moved && !rebase && saved.current === text) return original
+  const after = tryCsvRecords(saved.current)
+  if (!after || after.sep !== live.sep) return []
+  const old = fields(after).flat(), current = fields(live).flat()
+  if (old.length !== original.length) return []
+  function keys(data:typeof live, source:string) {
+    if (!moved) return fields(data)
+    const keys = fields(data).map(row => row.slice())
+    for (const {row,column,target} of csvLinks(source,parseCsv(data))) keys[row][column] = '\0' + target
+    return keys
+  }
+  const result:(string|undefined)[] = []
+  for (const [i,prior] of retainedFields(keys(after,historical),keys(live,path))) {
+    if (original[prior] === old[prior]) result[i] = current[i]
+    else if (!rebase) result[i] = original[prior]
+  }
+  return result
+}
+
+function rewriteCsv(path:string, text:string, targets:Map<string,string>, existing:Map<string,Entry>,
+  versions?:MoveVersions) {
+  const records = tryCsvRecords(text)
+  const references:string[] = []
+  const source = targets.get(path) ?? path
+  if (!records || !csvPath(source)) return {text,references}
+  const data = parseCsv(records)
+  let originals:ReturnType<typeof originalFields>|undefined
+  let remaining = csvLimit
+  for (const {row,column,value,target} of csvLinks(path,data)) {
+    const file = existing.get(target)
+    if (!file || file.dir || file.rev === 'unreadable') continue
+    references.push(file.path)
+    const next = targets.get(target) ?? target
+    if (next === target && dirname(source) === dirname(path)) continue
+    if (!csvLinkPath(next)) continue
+    if (versions) originals ??= originalFields(versions(path,source),text,records,path,source)
+    const fields = records.records[row+1].fields
+    const original = originals?.[row*fields.length+column]
+    if (original !== undefined) fields[column] = original
+    else {
+      if (csvLinkTarget(source,value) === next) continue
+      const link = relative(dirname(source),next)
+      fields[column] = csvField(link.startsWith('../') ? link : './' + link,records.sep,fields[column])
+    }
+    // Bound the replacements before joining a table with many repeated links.
+    remaining -= fields[column].length
+    if (remaining < 0) throw Error('Link repairs would exceed the CSV size limit for ' + path)
+  }
+  return {text:remaining === csvLimit ? text : csvText(records),references}
+}
+
+function rewrite(path: string, text: string, targets: Map<string,string>, existing: Map<string,Entry>,
   versions?: MoveVersions) {
+  if (csvPath(path)) return rewriteCsv(path,text,targets,existing,versions)
   const handler = referenceHandlers.find(handler => handler.accepts(path))
   if (handler) return handler.repair(path,text,targets,versions)
   const source = targets.get(path) ?? path
@@ -255,12 +370,23 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
 function sourceFile(entry: Entry) {
   if (entry.dir) return false
   if (within(entry.path,'.space/views')) return viewMetadata(entry.path)
-  return referenceHandlers.some(h => h.accepts(entry.path)) || allowed(entry.path) && isNote(entry.path)
+  return csvPath(entry.path) || referenceHandlers.some(h => h.accepts(entry.path)) || allowed(entry.path) && isNote(entry.path)
 }
 
-function brokenVariant(path:string,data:Edit['data']) {
-  return (/\.view\.md$/i.test(path) || viewMetadata(path)) &&
-    Buffer.isBuffer(data) && (!isUtf8(data) || data.includes(0))
+function readForLinks(store:Store, entry:Entry, moving = false) {
+  if (!moving && csvPath(entry.path)) {
+    if (entry.rev === 'unreadable') return
+    const {size,data} = store.readPreview(entry.path,entry.rev,csvLimit)
+    if (size <= csvLimit) return data
+    return
+  }
+  return store.read(entry.path)
+}
+
+function skipSource(path:string,data:Edit['data']) {
+  const csv = csvPath(path)
+  return (csv || /\.view\.md$/i.test(path) || viewMetadata(path)) &&
+    Buffer.isBuffer(data) && (csv && data.length > csvLimit || !isUtf8(data) || data.includes(0))
 }
 
 function readText(data: Edit['data'], path: string) {
@@ -269,12 +395,12 @@ function readText(data: Edit['data'], path: string) {
 }
 
 export function references(store: Store, targets: Set<string>, outside = true) {
-  const tree = store.tree(true), existing = new Set(tree.map(e => e.path)), incoming: string[] = []
+  const tree = store.tree(true), existing = new Map(tree.map(e => [e.path,e])), incoming: string[] = []
   for (const entry of tree) {
     const {path} = entry
     if (!sourceFile(entry) || outside && targets.has(path)) continue
-    const data = store.read(path)
-    if (brokenVariant(path,data)) continue
+    const data = readForLinks(store,entry)
+    if (data === undefined || skipSource(path,data)) continue
     const text = readText(data, path)
     const result = rewrite(path, text, new Map(), existing)
     if (result.references.some(ref => targets.has(ref))) incoming.push(path)
@@ -294,7 +420,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
   if (!root.dir && (isNote(from) !== isNote(to) || /\.view\.md$/i.test(from) !== /\.view\.md$/i.test(to)))
     throw Error('Invalid name: keep the file type')
   const entries = [root, ...tree.filter(e => e.path.startsWith(from + '/'))]
-  const existing = new Set(tree.map(e => e.path))
+  const existing = new Map(tree.map(e => [e.path,e]))
   const moves: Move[] = []
   const targets = new Map<string,string>()
   for (const entry of entries) {
@@ -311,9 +437,10 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
     const { path } = entry
     const target = targets.get(path)
     if (!target && !sourceFile(entry)) continue
-    let data = store.read(path)
+    let data = readForLinks(store,entry,!!target)
+    if (data === undefined) continue
     if (data === null || rev(data) !== entry.rev) throw Error('Stale revision for ' + path)
-    if (sourceFile(entry) && !brokenVariant(path,data)) {
+    if (sourceFile(entry) && !skipSource(path,data)) {
       let body = path === from && text !== undefined ? text : readText(data, path)
       if (target && isNote(path) && stem(path) !== stem(target) && !personalGuidance(path) && !personalGuidance(target)) {
         const heading = firstHeading(body)

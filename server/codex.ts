@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline'
 import { z } from 'zod'
 import { messagePhase } from '../shared/agent.ts'
-import { agentModel, defaultChoice, supportsChoice, type AgentModel } from '../shared/models.ts'
+import { agentModel, supportsChoice, type AgentModel } from '../shared/models.ts'
 import type { AgentItem, Driver, Turn } from './driver.ts'
 import { appServer, Disconnected, isolation, login, privateNames, type Options } from './codex-sandbox.ts'
 import { privateTools } from './mcp.ts'
@@ -52,9 +52,11 @@ export class Codex implements Driver {
   private options:Options
   constructor(options:Options = {}) { this.options = options }
   connect(root:string) { return this.session(root) }
-  async run(turn:Turn) { await this.session(turn.root,turn) }
+  run(turn:Turn) { return this.session(turn.root,turn) }
 
-  private async session(root:string, turn?:Turn) {
+  private session(root:string):Promise<AgentModel[]>
+  private session(root:string, turn:Turn):Promise<void>
+  private async session(root:string, turn?:Turn):Promise<AgentModel[]|void> {
     if (turn?.signal.aborted) throw Error(stopped)
     const tools = await privateTools(root,this.options)
     try {
@@ -66,11 +68,10 @@ export class Codex implements Driver {
       let timedOut = false
       let threadId:string|undefined, turnId:string|undefined
       let phase = '', id = 0
-      const items = new Map<string,{phase?:AgentItem['phase'],streamed?:boolean,done?:boolean}>()
+      const items = new Map<string,{phase?:AgentItem['phase'],done?:boolean}>()
       const images = new Set<string>()
       const models = new Map<string,AgentModel>()
       const cursors = new Set<string>()
-      let choice = turn?.codex
       function send(message:object) {
         if (child.stdin.writable) child.stdin.write(JSON.stringify(message)+'\n')
       }
@@ -88,7 +89,7 @@ export class Codex implements Driver {
       function startTurn() {
         if (!turn || !threadId) throw new Disconnected(incompatible)
         tools.activate(turn,threadId)
-        request('turn/start',{threadId,effort:choice?.effort,input:[{type:'text',text:turn.prompt}]})
+        request('turn/start',{threadId,effort:turn.codex.effort,input:[{type:'text',text:turn.prompt}]})
       }
       child.on('error',() => lines.close())
       child.stdin.on('error',kill)
@@ -136,11 +137,10 @@ export class Codex implements Driver {
                 const catalog = [...models.values()]
                 if (!catalog.length) throw new Disconnected(noModels)
                 if (!turn) return catalog
-                choice ??= defaultChoice(catalog)
-                if (!choice || !supportsChoice(catalog,choice)) throw new Failure(unavailableChoice)
+                if (!supportsChoice(catalog,turn.codex)) throw new Failure(unavailableChoice)
                 turn.progress('Starting Codex')
                 request('thread/start',{
-                  model:choice.model,
+                  model:turn.codex.model,
                   ephemeral:true,cwd:'/space',sandbox:'read-only',approvalPolicy:'never',
                   approvalsReviewer:'user',developerInstructions:coreInstructions()
                 })
@@ -151,7 +151,7 @@ export class Codex implements Driver {
                 if (!threadId || !result.thread.ephemeral || result.sandbox?.type !== 'readOnly' ||
                     result.sandbox.networkAccess !== false || result.modelProvider !== 'openai' ||
                     result.approvalPolicy !== 'never') throw new Disconnected(incompatible)
-                if (result.model !== choice?.model) throw new Failure(unavailableChoice)
+                if (!turn || result.model !== turn.codex.model) throw new Failure(unavailableChoice)
                 request('mcpServerStatus/list',{serverName:'space',threadId,detail:'toolsAndAuthOnly'})
                 break
               case 'mcpServerStatus/list': {
@@ -189,7 +189,7 @@ export class Codex implements Driver {
               const prior = items.get(itemId)
               if (!prior?.done && typeof itemId === 'string' && typeof delta === 'string' && delta) {
                 turn.observed?.('stream')
-                if (!prior?.streamed) items.set(itemId,{phase:prior?.phase,streamed:true})
+                if (!prior) items.set(itemId,{})
                 turn.delta(delta,{id:itemId,phase:prior?.phase})
               }
               break
@@ -221,7 +221,7 @@ export class Codex implements Driver {
                 const text = item.status === 'completed' && !item.failure ? await publishImage(turn,item.result) :
                   item.failure?.type === 'usageLimitExceeded' ? '\n\nImage generation limit reached. Try again later.\n\n' :
                     '\n\nImage generation failed. No image was saved.\n\n'
-                if (!turn.signal.aborted) turn.delta(text,{id:'image-'+item.id,phase:'partial_answer'})
+                if (!turn.signal.aborted) turn.completed(text,{id:'image-'+item.id,phase:'partial_answer'})
                 break
               }
               if (item?.type !== 'agentMessage' || typeof item.id !== 'string' || typeof item.text !== 'string') break
@@ -230,9 +230,7 @@ export class Codex implements Driver {
               if (prior?.done) break
               items.set(item.id,{done:true})
               const phase = messagePhase.safeParse(item.phase).data ?? prior?.phase
-              const output = {id:item.id,phase}
-              if (prior?.streamed) turn.completed?.(item.text,output)
-              else if (item.text) turn.delta(item.text,output)
+              turn.completed(item.text,{id:item.id,phase})
               break
             }
             case 'turn/completed':

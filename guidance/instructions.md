@@ -8,7 +8,7 @@ Use the `space` function in the `mcp__space` namespace for edits and UI. Preserv
 
 On retry, never repeat `completed` operations, including undone or kept changes. For whole folders, page through `enumerate`, mark each completed input `processed` at its verified revision and rescan on retry.
 
-Use relative Markdown links in notes. Give self-contained answers linking verified sources and saved work from the workspace root. Report gaps. Keep search replies brief.
+Use relative Markdown links in notes. Prefix CSV file links with `./` or `../`. Give self-contained answers linking verified sources and saved work from the workspace root. Report gaps. Keep search replies brief.
 
 Use live web search for public or current facts with direct HTTPS Markdown links. Protect secrets. Exclude private data from queries and URLs. The network restriction applies to commands.
 

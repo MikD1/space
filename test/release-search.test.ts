@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test'
 import type { Driver } from '../server/driver.ts'
 import { readTranscript, searchResult, transcript, writeTranscript, type Transcript } from '../shared/search.ts'
 import { releaseTest } from './release.ts'
+import { connectFixture } from './fixture.ts'
 
 const question = 'Which finish did we settle on for the bathroom renovation?'
 const archive:Transcript = {
@@ -21,8 +22,8 @@ function researcher(t:TestContext) {
   const read:string[] = []
   let conversation = ''
   const driver:Driver = {
-    async connect() {},
-    async run({call,delta,prompt}) {
+    connect:connectFixture,
+    async run({call,completed,prompt}) {
       const request = JSON.parse(prompt)
       conversation = request.conversation
       assert.equal(request.messages.length,1)
@@ -60,10 +61,10 @@ function researcher(t:TestContext) {
         const evidence = choice ?? statements.findLast(m => /^I ruled out /.test(m.text))
         if (!evidence) continue
         const gap = choice ? '' : ' I found no final choice.'
-        delta(evidence.text.replace(/^I /,'You ')+gap+' [Source](space:chat/'+source.id+'/'+evidence.id+')')
+        completed(evidence.text.replace(/^I /,'You ')+gap+' [Source](space:chat/'+source.id+'/'+evidence.id+')',{id:'answer'})
         return
       }
-      delta('I found no relevant discussion.')
+      completed('I found no relevant discussion.',{id:'answer'})
     }
   }
   return {driver,hits,read,get conversation(){return conversation}}

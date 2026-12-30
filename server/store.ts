@@ -320,7 +320,7 @@ export class Store {
     return rev(this.contents(path))
   }
 
-  private scan(strict = false) {
+  private scan(strict = false, skipped?:string[]) {
     const listing = new Map<string, string>()
     const walk = (relative: string) => {
       const folder = join(this.root, relative)
@@ -328,6 +328,7 @@ export class Store {
       try { names = readdirSync(folder) }
       catch {
         if (strict) throw Error('Cannot verify links in ' + (relative || '.'))
+        skipped?.push(relative || '.')
         return
       }
       for (const name of names) {
@@ -343,12 +344,19 @@ export class Store {
           }
         } catch (error) {
           if (strict) throw error
+          skipped?.push(path)
           // The next inventory reconciles racing removals.
         }
       }
     }
     walk('')
     return listing
+  }
+
+  // Listing sources for a read-only check does not require hashing every file.
+  filePaths(skipped:string[]) {
+    const listing = this.scan(false,skipped)
+    return [...listing].filter(([,key]) => key !== directory).map(([path]) => path).sort()
   }
 
   tree(strict = false): Entry[] {

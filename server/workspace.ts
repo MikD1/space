@@ -13,6 +13,7 @@ import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { preview } from './file-preview.ts'
+import { csvReferences } from './csv-references.ts'
 import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
   readCsvSource, references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
@@ -128,7 +129,8 @@ export class Workspace {
         const {header,rows} = parseCsv(data.toString())
         return {path:args.path,rev:rev(data),header,rows}
       }
-      case 'attachment': return attachment(this.store,args.path,args.note)
+      case 'csvLinks': return csvReferences(this.store,args)
+      case 'attachment': return attachment(this.store,args.path)
       case 'views': return this.views.list()
       case 'resolveView': return this.views.resolve(args.implementation,this.history.moveEvents())
       case 'example': return this.views.example(args.implementation)

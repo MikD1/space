@@ -7,6 +7,7 @@ import type { Context, AgentRequest } from '../shared/agent.ts'
 import type { Turn } from '../server/driver.ts'
 import type { WindowState } from '../shared/api.ts'
 import { writeTranscript } from '../shared/search.ts'
+import { connectFixture } from './fixture.ts'
 
 test('Chat sends only explicit context, remembers drafts and follows Markdown citations', async t => {
   const calls:Context[] = []
@@ -15,12 +16,12 @@ test('Chat sends only explicit context, remembers drafts and follows Markdown ci
     'Plan.md':'# Plan\n\nConsider the train.','Guide.md':'# Guide\n\n## Rail\n\nThe night train.',
     'A/Kyoto.md':'First city','B/Kyoto.md':'Second city'
   },{timezoneId:'Asia/Tokyo',permissions:['clipboard-read','clipboard-write']},{
-    async connect() { connected++ },
-    async run({delta,prompt,call}) {
+    async connect() { connected++; return connectFixture() },
+    async run({completed,prompt,call}) {
       calls.push(JSON.parse(prompt).context)
       const state = await call({action:'inspect',args:{}}) as WindowState
       await call({action:'command',args:{action:'open',revision:state.revision,args:{path:'Guide.md',newTab:true}}})
-      delta('Take the [train](Guide.md#Rail) from [[B/Kyoto]].')
+      completed('Take the [train](Guide.md#Rail) from [[B/Kyoto]].',{id:'answer'})
     }
   })
   const chat = page.getByRole('complementary',{name:'Chat'})
@@ -78,10 +79,10 @@ test('Chat sends only explicit context, remembers drafts and follows Markdown ci
 test('a blank tab supplies no document, selection or pin to a new conversation', async t => {
   const calls:Context[] = []
   const {page,button,tab,file} = await windowTest(t,{'Plan.md':'Train tickets'},{},{
-    async connect() {},
-    async run({delta,prompt}) {
+    connect:connectFixture,
+    async run({completed,prompt}) {
       calls.push(JSON.parse(prompt).context)
-      delta('Ready.')
+      completed('Ready.',{id:'answer'})
     }
   })
   await file('Plan').click()
@@ -136,13 +137,13 @@ test('Connect and ask, clarify across reload, stream above local results and und
   let starts = 0
   const gate = Promise.withResolvers<void>()
   const {page,file,button,root,service} = await windowTest(t,{'Inbox.md':'Local train'}, {},{
-    async connect() { starts++ },
-    async run({delta,call}) {
-      delta('Checking…')
+    async connect() { starts++; return connectFixture() },
+    async run({delta,completed,call}) {
+      delta('Checking…',{id:'progress'})
       const answer = await call({action:'ask',args:{question:'Which train?'}})
       await gate.promise
       await call({action:'save',args:{path:'Ticket.md',text:String(answer),base:'absent'},op:'ticket'})
-      delta(' Ticket ready.')
+      completed(' Ticket ready.',{id:'answer'})
     }
   })
   t.after(() => gate.resolve())
@@ -194,10 +195,10 @@ test('Search Space deletes a folder immediately and Change history restores its 
   const {page,button,file,read,root} = await windowTest(t,{
     'Archive/Notes.md':'Saved text','Archive/Photos/scan.bin':image
   },{},{
-    async connect() {},
-    async run({call,delta}) {
+    connect:connectFixture,
+    async run({call,completed}) {
       await call({action:'delete',op:'archive',requested:true,args:{path:'Archive',base:'dir'}})
-      delta('Removed the archive.')
+      completed('Removed the archive.',{id:'answer'})
     }
   })
   await file('Archive').waitFor()
@@ -226,7 +227,7 @@ test('Search Space deletes a folder immediately and Change history restores its 
 test('Hidden Chat deletes immediately and keeps activity and group undo across reload', async t => {
   const gate = Promise.withResolvers<void>()
   const {page,button,file,read} = await windowTest(t,{'Old.md':'Old'}, {},{
-    async connect() {},
+    connect:connectFixture,
     async run({call,delta,signal}:Turn) {
       await Promise.race([gate.promise,new Promise(resolve => signal.addEventListener('abort',resolve))])
       for (const name of ['One','Two','Three']) await call({
@@ -279,11 +280,11 @@ test('Hidden Chat deletes immediately and keeps activity and group undo across r
 test('Send captures live task filters, survives a lost reply and retries a stopped question once', async t => {
   const calls:Context[] = []
   const {page,button,service} = await windowTest(t,{'Projects/Kitchen.md':'- [ ] Choose tile'}, {},{
-    async connect() {},
-    async run({call,delta,prompt}) {
+    connect:connectFixture,
+    async run({call,completed,prompt}) {
       calls.push(JSON.parse(prompt).context)
       if (calls.length === 1) await call({action:'ask',args:{question:'Include finished items?'}})
-      else delta('Resumed.')
+      else completed('Resumed.',{id:'answer'})
     }
   })
   await button('Search Space').click()

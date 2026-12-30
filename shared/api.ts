@@ -1,8 +1,9 @@
 import type { AgentState } from './agent.ts'
 import { z } from 'zod'
-import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage } from './search.ts'
+import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage, resultPage } from './search.ts'
 import { taskQuery, taskEdit } from './tasks.ts'
 import { csvPath } from './csv.ts'
+import { csvLinkPath } from './csv-links.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 import { agentModel, modelChoice } from './models.ts'
@@ -15,6 +16,16 @@ const base = z.strictObject({ path, base: key })
 const entry = z.object({ path, dir: z.boolean(), rev: key })
 const size = z.int().nonnegative()
 const csvTarget = z.strictObject({path:path.refine(csvPath)})
+const csvLinksArgs = z.strictObject({
+  source:csvTarget.shape.path.optional(), target:path.refine(csvLinkPath).optional(),
+  missing:z.boolean().optional(), ...resultPage
+})
+const csvLinksResult = z.strictObject({
+  items:z.array(z.strictObject({source:path,rev:key,row:size,column:size,target:path,missing:z.boolean()})),
+  next:size.optional(),coverage
+})
+export type CsvLinksArgs = z.infer<typeof csvLinksArgs>
+export type CsvLinksResult = z.infer<typeof csvLinksResult>
 const csvRecord = z.array(z.string())
 const csvEdit = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('set'),row:size,column:size,value:z.string()}),
@@ -44,7 +55,7 @@ const row = z.looseObject({
 const reversal = z.strictObject({ id: key })
 const group = z.strictObject({ assignment: key })
 const pending = z.looseObject({ token: key, targets: z.array(entry), references: z.array(path) })
-export const tabs = z.strictObject({ targets: z.array(path), active: z.int().min(-1) })
+export const tabs = z.strictObject({ targets: z.array(z.string().min(1).max(4101)), active: z.int().min(-1) })
 const moveEvent = z.object({ id: key, moves: z.array(z.object({ from: path, to: path })) })
 const changed = z.union([z.looseObject({ change: row }), pending])
 export const sessionSchema = z.strictObject({ window: key, session: key, root: key, name: z.string() })
@@ -67,7 +78,7 @@ const toggle = z.strictObject({ show: z.boolean() })
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), args: openArgs, revision }),
   z.strictObject({ action: z.literal('search'), args: z.strictObject({
-    query:z.string(), group:z.enum(['All','Commands','Notes','Chats','Views']).optional()
+    query:z.string(), group:z.enum(['All','Commands','Notes','CSV','Chats','Views']).optional()
   }), revision }),
   z.strictObject({ action: z.literal('view'), args:z.strictObject({
     implementation, settings:settings.optional(), newTab:z.boolean().optional()
@@ -129,7 +140,7 @@ export const catalog = {
     modelSettings.extend({models:z.array(agentModel)})),
   setModel: mutation('Set a Chat or Search Space default at the modelSettings revision, or pass null to follow Codex',
     z.strictObject({scope:z.enum(['chat','overlay']), base:key, choice:modelChoice.nullable()})),
-  search: action('Find note and message passages with coverage and page cursors. Reply links use Note.md#L7 or space:chat/{conversation}/{message}', searchArgs, searchResult),
+  search: action('Find notes, messages and CSV records with coverage and page cursors. CSV row and column are zero-based, excluding headers. Reply links use Note.md#L7 or space:chat/{conversation}/{message}', searchArgs, searchResult),
   links: action('List note links by exact source or target with coverage', linksArgs, linksResult),
   tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),
   retryIndex: action('Retry indexing skipped sources', empty, coverage),
@@ -137,6 +148,7 @@ export const catalog = {
     base.extend({ box:revision, edit:taskEdit })),
   csv: action('Read the header, data rows and revision of an ordinary CSV file',
     csvTarget, csvTarget.extend({rev:key,header:csvRecord,rows:z.array(csvRecord)})),
+  csvLinks: action('Find CSV file links by exact workspace source or target path. Use missing=true for broken links. Zero-based data rows and columns, excluding headers.', csvLinksArgs, csvLinksResult),
   editCsv: mutation('Change one cell or insert or delete a data row at the CSV revision. Use zero-based source positions excluding the header',
     csvTarget.extend({base:key,edit:csvEdit})),
   patch: mutation('Apply one Codex-format Markdown, CSV or shared source patch at an exact revision',
@@ -157,8 +169,8 @@ export const catalog = {
   invokeView: action('Invoke a published action in the active view. Check its bound operation. Opening or refreshing a view never authorizes a write',
     z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
   sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
-  attachment: action('Read an embedded local image by its referring note and exact image path',
-    target.extend({note:path}),z.object({path,base64:z.string(),rev:key,mime:key})),
+  attachment: action('Read a local image by its exact workspace path',
+    target,z.object({path,base64:z.string(),rev:key,mime:key})),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
   references: action('Find verified incoming references for a file or folder', target,
     z.object({ references: z.array(path) })),

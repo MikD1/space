@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { fixture } from './fixture.ts'
+import { fixture, fixtureChoice } from './fixture.ts'
 import { smoke, webLookup } from './live.ts'
 
 test('a web lookup needs both a search attempt in this turn and a release link',async()=>{
@@ -35,9 +35,12 @@ test('offline smoke fixture streams a private read, interrupts and reconnects in
   await smoke({
     async connect(root) {
       sessions.push(root)
-      await driver.connect(root)
+      return driver.connect(root)
     },
-    run:driver.run
+    run(turn) {
+      assert.deepEqual(turn.codex,fixtureChoice)
+      return driver.run(turn)
+    }
   })
   assert.equal(sessions.length,2)
   assert.equal(sessions[0],sessions[1])

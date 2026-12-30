@@ -66,7 +66,7 @@ A variant such as `Want to Read.view.md` takes its name from the filename and us
 | `sources` | `{}` | `{notes, folders}` with arrays of ordinary workspace paths. |
 | `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
 | `csv` | `{path}` | `{path, rev, header, rows}` for an ordinary [CSV file](#csv-files). `header` is a string array and `rows` an array of string arrays. |
-| `attachment` | `{note, path}` | `{path, rev, mime, base64}` for a local image referenced by an ordinary note. Supply the workspace-relative image path. Under `.space/`, only images in `.space/attachments/` qualify. |
+| `attachment` | `{path}` | `{path, rev, mime, base64}` for a local PNG, JPEG, GIF, WebP, AVIF or BMP up to 20 MiB. Supply the exact workspace-relative image path. Only ordinary files and images in `.space/attachments/` qualify. |
 | `search` | `{query, scope?, cursor?, limit?}` | A page of note hits with `path`, `rev`, `title`, `excerpt`, `from`, `to` and highlight information. The only scope is `notes`. |
 | `links` | `{source?, target?, cursor?, limit?}` | One item per note link occurrence with `source`, `rev`, `target`, `from`, `to`, `excerpt`, `highlight` and `length`. |
 | `tasks` | `{filters, timezone, now?, note?, heading?, due?, cursor?, limit?}` | A page of task items with `path`, `rev`, `from`, `to`, `box`, `text`, `heading`, `done`, `due`, `dateFrom` and `dateTo`. |
@@ -123,6 +123,8 @@ Treat every value as text. Use zero-based source positions. Row 0 is the first r
 | `{kind:'set', row, column, value}` | Replace one cell with the string `value`. |
 | `{kind:'insertRow', row, values}` | Insert before `row`, or append at `rows.length`. Supply one string per column. |
 | `{kind:'deleteRow', row}` | Remove the data record immediately. Make the effect clear in the control. |
+
+For a link, write one literal path relative to the table, including `./` or `../` at the start. In `Travel/Trips.csv`, `./Covers/Day 1.webp` tracks `Travel/Covers/Day 1.webp`. Resolve the path from the CSV folder before calling `await Space.ui.imagePreview('Travel/Covers/Day 1.webp', 'Day 1')`. Spaces and `#` are literal. A plain path without the prefix stays text. No column declaration is needed.
 
 Use the file editor for column changes. A view cannot save, move or delete the entire CSV. For a table with columns `Description,Category,Amount`, this example publishes one correction for the most expensive travel item. Use `<main></main>` as the body.
 
@@ -188,7 +190,7 @@ open.onclick = event => Space.invoke(event, 'source').catch(report)
 | `icon(name)`, `iconButton(name, label, click)` | For a visible label, prepend an `icon` to a regular `button`. Use `iconButton` for a compact icon with the label as its accessible name and tooltip. Icons include `book`, `calendar`, `check`, `chevron`, `close`, `filter`, `folder`, `layers`, `note`, `postpone` and `restore`. |
 | `menu(label, options, value, change)`, `filter(label, options, value, change)` | A native select or a select with a visible label. Options are strings or `{value, label}`. The callback receives the new string value. |
 | `heading(text)`, `list(items)`, `card(...children)`, `empty(text)` | Section heading, list of nodes or strings, article, or empty status. |
-| `await imagePreview(note, path, alt)` | An image element for a referenced attachment. |
+| `await imagePreview(path, alt)` | An image element for a workspace image. No referring note is required. |
 | `day(offset = 0)` | Browser-local calendar date as `YYYY-MM-DD`. |
 
 The [theme](theme.css) gives `menu`, `filter` and plain HTML dropdowns the same inset arrow as Space. Use `background-color` to change the fill and leave `padding-inline-end` to the theme. Overriding `background` can remove the arrow image. The browser draws its own arrow in forced colors.

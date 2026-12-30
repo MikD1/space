@@ -9,6 +9,7 @@ import { windowTest } from './browser.ts'
 import { start } from '../server/http.ts'
 import { serializeCustom, serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import type { ViewState } from '../shared/bridge.ts'
+import { connectFixture } from './fixture.ts'
 
 const shelf = 'Books/Reading List.md'
 const books = '# Books\n\n- [ ] Blackbird — Zhou\n- [ ] East — Alice\n- [x] River — Book\n'
@@ -213,12 +214,12 @@ test('one agent-created view outlives both files and reopens offline with its in
   const source = 'Novels.md', implementation = 'novels'
   const settings = {source,filter:'Unread',sort:'Title'}
   const {page,browser,file,button,read,service,restart} = await windowTest(t,{[source]:books},{},{
-    async connect() {},
-    async run({call,delta}) {
+    connect:connectFixture,
+    async run({call,completed}) {
       const sample = readingFixture()
       await call({action:'saveCustom',op:'shelf',requested:true,
         args:{path:first+'.view.md',implementation,source:sample.source,settings}})
-      delta('Added your shelf.')
+      completed('Added your shelf.',{id:'answer'})
     }
   })
   await button('Chat').click()

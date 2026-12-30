@@ -9,6 +9,7 @@ import { appServer } from '../server/codex-sandbox.ts'
 import { privateTools } from '../server/mcp.ts'
 import { rev } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
+import { fixtureChoice } from './fixture.ts'
 
 // Direct mcpServer/tool/call bypasses the approval checks on model calls.
 for (const mode of ['Code Mode','standalone CLI']) test(
@@ -76,7 +77,7 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   await request('mcpServerStatus/list',{threadId,serverName:'space'})
   const prompt = JSON.stringify({text:'Read Signal.md and delegate pwd.',image:{path:'Pixel.png',base:rev(png)}})
   tools.activate({
-    root,prompt,signal:t.signal,progress:()=>{},delta:()=>{},
+    root,prompt,codex:fixtureChoice,signal:t.signal,progress:()=>{},delta:()=>{},completed:()=>{},
     call:async ({action,args,op}) => {
       assert.ok(action==='read' || action==='resource' || action==='save')
       return workspace.execute(action,args,op,{window:'fixture'})

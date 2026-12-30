@@ -271,11 +271,11 @@ test('custom variants follow sources and copy without an absolute path. Missing 
   w.commit('move',{path:a,base:w.app.store.revision(a),to:'Books/Shelf.view.md'})
   const saved = 'Books/Shelf.view.md'
   assert.equal(w.read(saved).name,'Shelf')
-  w.call('saveTabs',{targets:[saved],active:0})
+  w.call('saveTabs',{targets:['file:'+saved],active:0})
   const copy = folder(t)
   cpSync(root,copy,{recursive:true})
   const reopened = open(copy)
-  assert.deepEqual(reopened.call<Snapshot>('snapshot').tabs,{targets:[saved],active:0})
+  assert.deepEqual(reopened.call<Snapshot>('snapshot').tabs,{targets:['file:'+saved],active:0})
   assert.equal(reopened.load().js,source.js)
   assert.equal(reopened.read(saved).implementation,implementation)
   writeFileSync(join(copy,'.space/views/library/view.md'),'- API: 22\n')
@@ -286,10 +286,12 @@ test('custom variants follow sources and copy without an absolute path. Missing 
   assert.equal(String(reopened.app.store.read('Books/Reading.md')),body.replace('Library','Reading'))
 })
 
-test('invalid IDs and failed source storage create no variant. Images require a verified source', t => {
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+
+test('invalid IDs and failed source storage create no variant. Image reads validate paths and content', t => {
   const root = folder(t)
   writeFileSync(join(root,path),body)
-  writeFileSync(join(root,'cover.png'),Buffer.from([1,2]))
+  writeFileSync(join(root,'cover.png'),png)
   writeFileSync(join(root,'other.png'),Buffer.from([2,3]))
   mkdirSync(join(root,'.SPACE','Hidden'),{recursive:true})
   writeFileSync(join(root,'.SPACE','Hidden','Private.md'),'')
@@ -302,15 +304,15 @@ test('invalid IDs and failed source storage create no variant. Images require a 
   assert.throws(() => w.save(a,'All'),/ignored/)
   assert.equal(w.app.store.read(a),null)
   assert.deepEqual(w.call('sources'),{notes:[path],folders:[]})
-  const image = w.call<{mime:string,base64:string}>('attachment',{path:'cover.png',note:path})
+  const image = w.call<{mime:string,base64:string}>('attachment',{path:'cover.png'})
   assert.equal(image.mime,'image/png')
-  assert.equal(image.base64,'AQI=')
-  assert.throws(() => w.call('attachment',{path:'other.png',note:path}))
+  assert.equal(image.base64,png.toString('base64'))
+  assert.throws(() => w.call('attachment',{path:'other.png'}),/supported image/)
   assert.throws(() => w.call('attachment',{path:'cover.png',note:'.space/settings.json'}))
   assert.equal(w.app.history.rows().length,0)
 })
 
-test('views can read shared images only through a matching reference in an ordinary note', t => {
+test('views can read images directly from ordinary folders and shared attachments only', t => {
   const root = folder(t)
   const month = '.space/attachments/2026-12'
   const cover = month + '/cover.png'
@@ -323,16 +325,21 @@ test('views can read shared images only through a matching reference in an ordin
   writeFileSync(join(root,note),`![Cover](../${cover}) ![Old](../${other}) ![Text](../${data})`)
   writeFileSync(join(root,month,'Private.md'),'![Cover](cover.png)')
   writeFileSync(join(root,data),'Private')
-  for (const file of [cover,other,month+'/unused.png']) writeFileSync(join(root,file),Buffer.from([1,2]))
+  for (const file of [cover,other,month+'/unused.png','Books/unused.png','.space/private.png']) writeFileSync(join(root,file),png)
   const w = open(root)
   assert.deepEqual(w.call('sources'),{notes:[note],folders:['Books']})
-  const image = w.call<{mime:string,base64:string}>('attachment',{path:cover,note})
+  const image = w.call<{mime:string,base64:string}>('attachment',{path:cover})
   assert.equal(image.mime,'image/png')
-  assert.equal(image.base64,'AQI=')
-  for (const file of [other,month+'/unused.png',data]) {
-    assert.throws(() => w.call('attachment',{path:file,note}),/Expected an image referenced/)
+  assert.equal(image.base64,png.toString('base64'))
+  for (const file of [month+'/unused.png','Books/unused.png']) {
+    assert.equal(w.call<{base64:string}>('attachment',{path:file}).base64,image.base64)
   }
-  assert.throws(() => w.call('attachment',{path:cover,note:month+'/Private.md'}),/Expected an image referenced/)
+  for (const file of [other,'.space/private.png',data,month+'/Private.md','Books/../Books/unused.png','.git/x.png']) {
+    assert.throws(() => w.call('attachment',{path:file}),/Expected a local workspace image|Protected or invalid path/)
+  }
+  assert.throws(() => w.call('attachment',{path:cover,note}),/Invalid arguments/)
+  writeFileSync(join(root,'large.png'),Buffer.alloc(20*1024*1024+1))
+  assert.throws(() => w.call('attachment',{path:'large.png'}),/20 MiB/)
 })
 
 test('only an active attempt can invoke a published view deletion, once and on the current instance', async t => {

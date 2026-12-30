@@ -14,7 +14,7 @@ function Pair({app,choice,change}:{
   app:SpaceWindow,choice?:ModelChoice,change:(choice:ModelChoice)=>void
 }) {
   const {agent} = app
-  const models = agent.state.models ?? []
+  const models = agent.state.models
   const current = models.find(m => m.model === choice?.model)
   const supported = choice && supportsChoice(models,choice)
   const unavailable = agent.state.connected && choice && !supported
@@ -52,7 +52,7 @@ function Pair({app,choice,change}:{
 function Preferences({app}:Props) {
   const {agent} = app
   const defaults = app.data.codex
-  const recommended = defaultChoice(agent.state.models ?? [])
+  const recommended = defaultChoice(agent.state.models)
   return <>
     <label className="folder-toggle">
       <input type="checkbox" checked={app.space} onChange={e => { app.space = e.target.checked; app.changed() }}/>
@@ -133,7 +133,7 @@ function PickerDialog({app,chat,anchor,close,choice,error}:Props & {
 export function ModelPicker({app,chat}:Props) {
   const {agent} = app
   const [anchor,setAnchor] = useState<HTMLButtonElement>()
-  const models = agent.state.models ?? []
+  const models = agent.state.models
   const defaults = app.data.codex
   const error = chat ? agent.current?.codexError ?? (agent.codex || defaults?.invalidScope === 'overlay' ? undefined : defaults?.error) : undefined
   const choice = chat && !error ? agent.codex ?? app.data.codex?.chat ?? defaultChoice(models) : undefined

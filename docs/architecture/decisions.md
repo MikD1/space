@@ -2,6 +2,14 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-31 · Recognize explicit relative paths in CSV cells
+
+A [CSV link](../product/workspace.md#link-files-from-csv) occupies a single data cell and starts with `./` or `../`. The table stays portable across views without a schema file. Space can report missing targets and repair verified links without guessing which columns contain paths. Existing plain paths require an explicit prefix to participate.
+
+## 2026-12-31 · Let views read workspace images by path
+
+A [custom view](../../sdk/README.md#reads) can show a cover without requiring a second reference in Markdown. Any running view that knows a path can request a supported local image up to 20 MiB from ordinary folders or shared attachments. The host checks paths and image containers. Other service paths stay inaccessible.
+
 ## 2026-12-28 · Address CSV records within a file revision
 
 A [custom view](../../sdk/README.md#csv-files) keeps the source row and column positions from a specific file revision when it filters or sorts a table. This preserves existing CSV files, including repeated records and duplicate headers, without adding identifiers or a separate database. A change anywhere in the file invalidates earlier positions. The view must refresh before editing again.

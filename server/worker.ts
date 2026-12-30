@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setImmediate as yieldBatch } from 'node:timers/promises'
 import { parentPort, workerData } from 'node:worker_threads'
 import { visit } from 'unist-util-visit'
+import { csvLimit, csvPath, parseCsv } from '../shared/csv.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { fold, indexedNote, matchRange, readTranscript, type Coverage, type LinksArgs,
   type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
@@ -35,6 +36,8 @@ db.exec(`
     conversation TEXT, message TEXT, position INTEGER, original TEXT, folded TEXT,
     PRIMARY KEY(conversation, message));
   CREATE INDEX transcript ON messages(path);
+  CREATE TABLE records(path TEXT REFERENCES files ON DELETE CASCADE,
+    position INTEGER, original TEXT, folded TEXT, PRIMARY KEY(path, position));
 `)
 const remove = db.prepare('DELETE FROM files WHERE path=?')
 const file = db.prepare('INSERT INTO files VALUES (?,?,?)')
@@ -43,9 +46,10 @@ const heading = db.prepare('INSERT INTO headings VALUES (?,?,?,?,?)')
 const link = db.prepare('INSERT INTO links VALUES (?,?,?,?,?,?,?)')
 const task = db.prepare('INSERT INTO tasks VALUES (?,?,?,?,?,?)')
 const message = db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?)')
+const record = db.prepare('INSERT INTO records VALUES (?,?,?,?)')
 
 const chat = (path: string) => path.startsWith('.space/chats/')
-const source = (path: string) => indexedNote(path) || /^\.space\/chats\/[A-Za-z0-9_-]{1,160}\.md$/.test(path)
+const source = (path: string) => indexedNote(path) || csvPath(path) || /^\.space\/chats\/[A-Za-z0-9_-]{1,160}\.md$/.test(path)
 
 // Link repair targets a URL or definition. Backlinks point to each use in the
 // document, including repeated uses of a definition declared later in the file.
@@ -66,8 +70,20 @@ function indexLinks(path: string, text: string, parsed: ReturnType<typeof parseM
 }
 
 function prepare(path: string, data: Buffer) {
-  if (data.includes(0) || !isUtf8(data)) throw Error('Unreadable Markdown')
+  if (data.includes(0) || !isUtf8(data)) throw Error('Unreadable text')
   const text = data.toString(), revision = rev(data)
+  if (csvPath(path)) {
+    const {rows} = parseCsv(text)
+    return () => {
+      file.run(path, revision, basename(path))
+      rows.forEach((values,position) => {
+        // Neither CSV values nor search terms can contain NUL. Each record
+        // matches at most once and a match cannot span two cells.
+        const original = values.join('\0')
+        record.run(path,position,original,fold(original))
+      })
+    }
+  }
   if (chat(path)) {
     const conversation = readTranscript(text)
     if (path !== '.space/chats/' + conversation.id + '.md') throw Error('Conversation identity mismatch')
@@ -117,15 +133,15 @@ function notify(progress = false) {
   port.postMessage({ changed:true })
 }
 
-function coverage(scope: 'all'|'notes'|'chats' = 'all', {folder,note}: TasksArgs = {}): Coverage {
+function coverage(scope: SearchArgs['scope'] = 'all', {folder,note}: TasksArgs = {}): Coverage {
   function includes(path: string) {
-    if (scope === 'chats' && !chat(path) || scope === 'notes' && chat(path)) return false
+    if (scope !== 'all' && scope !== (chat(path) ? 'chats' : csvPath(path) ? 'csv' : 'notes')) return false
     return (!folder || path.startsWith(folder + '/')) && (!note || path === note)
   }
   const paths = [...skipped].filter(includes)
   for (const dir of inaccessible) {
     const chats = dir === '.space' || dir === '.space/chats'
-    if (!dir || chats && scope !== 'notes' || !chats && scope !== 'chats' &&
+    if (!dir || chats && (scope === 'all' || scope === 'chats') || !chats && scope !== 'chats' &&
         (!folder || folder === dir || folder.startsWith(dir + '/') || dir.startsWith(folder + '/')) &&
         (!note || note.startsWith(dir + '/'))) paths.push(dir || '.')
   }
@@ -150,7 +166,9 @@ function load(path: string, expected: string) {
   if (realpathSync(name) !== name) throw Error('Unsafe path')
   const fd = openSync(name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
-    if (stamp(fstatSync(fd,{ bigint:true })) !== expected) throw Error('File replaced')
+    const info = fstatSync(fd,{ bigint:true })
+    if (stamp(info) !== expected) throw Error('File replaced')
+    if (csvPath(path) && info.size > csvLimit) throw Error('Oversized CSV')
     return prepare(path,readFileSync(fd))
   } finally { closeSync(fd) }
 }
@@ -299,7 +317,7 @@ function requestScan(visible = false) {
 
 type Match = {
   path:string, rev:string, title:string, rank:number, start:number, original:string,
-  conversation:string, message:string
+  conversation:string, message:string, position:number
 }
 
 function excerpt(row: Match, term: string): SearchHit {
@@ -308,9 +326,17 @@ function excerpt(row: Match, term: string): SearchHit {
   let left = Math.max(0,begin-60), right = Math.min(original.length,end+100)
   if (left && /[\udc00-\udfff]/.test(original[left])) left--
   if (right < original.length && /[\udc00-\udfff]/.test(original[right])) right++
+  const snippet = { path, rev, title, excerpt:original.slice(left,right), highlight:begin-left, length:end-begin }
+  if (csvPath(path)) {
+    const column = original.slice(0,begin).split('\0').length - 1
+    // Keep the offset tied to the visible excerpt when empty cells collapse.
+    const before = original.slice(left,begin).replace(/^\0+/,'').replace(/\0+/g,' · ')
+    const after = original.slice(end,right).replace(/\0+$/,'').replace(/\0+/g,' · ')
+    return { kind:'csv', ...snippet, excerpt:before+original.slice(begin,end)+after,
+      highlight:before.length, row:row.position, column }
+  }
   const from = row.start < 0 ? 0 : row.start + begin
-  const common = { path, rev, title, titleMatch:row.rank === 0, excerpt:original.slice(left,right),
-    highlight:begin-left, length:end-begin, from, to:row.start < 0 ? 0 : from + end-begin }
+  const common = { ...snippet, titleMatch:row.rank === 0, from, to:row.start < 0 ? 0 : from + end-begin }
   return conversation ? { kind:'chat', conversation, message, ...common } : { kind:'note', ...common }
 }
 
@@ -318,13 +344,16 @@ const matches = db.prepare(`
   SELECT f.rev, f.title, m.* FROM (
     SELECT path, 1-title AS rank, start, 0 AS position, original, NULL AS conversation, NULL AS message
     FROM passages p
-    WHERE :scope != 'chats' AND instr(folded,:term)
+    WHERE :scope IN ('all','notes') AND instr(folded,:term)
       AND (start >= 0 OR NOT EXISTS (
         SELECT 1 FROM passages h WHERE h.path=p.path AND h.start>=0 AND h.title AND instr(h.folded,:term)
       ))
     UNION ALL
     SELECT path, 2, 0, position, original, conversation, message
-    FROM messages WHERE :scope != 'notes' AND instr(folded,:term)
+    FROM messages WHERE :scope IN ('all','chats') AND instr(folded,:term)
+    UNION ALL
+    SELECT path, 3, 0, position, original, NULL, NULL
+    FROM records WHERE :scope IN ('all','csv') AND instr(folded,:term)
   ) m JOIN files f ON f.path=m.path
   ORDER BY m.rank, m.path, m.position, m.start LIMIT :limit OFFSET :cursor
 `)

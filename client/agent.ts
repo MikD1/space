@@ -10,7 +10,7 @@ export type Prompt = {
 }
 type Draft = Prompt & {text:string,scroll?:number,pin?:string,codex?:ModelChoice}
 export type Overlay = Prompt & {
-  query:string,group?:'All'|'Commands'|'Notes'|'Chats'|'Views',cursor?:number,selected?:number
+  query:string,group?:'All'|'Commands'|'Notes'|'Chats'|'CSV'|'Views',cursor?:number,selected?:number
 }
 type Match = Extract<SearchHit,{kind:'chat'}>
 export type Results = {overlay:Overlay,hits:Match[],index:number}
@@ -27,7 +27,7 @@ export class Agent {
   private refreshing = false
   private queued = false
   private generation = 0
-  state:AgentState = {connected:false,chats:[],jobs:[]}
+  state:AgentState = {connected:false,models:[],chats:[],jobs:[]}
   id:string = crypto.randomUUID()
   browsing = false
   target?:{message?:string,assignment?:string,results?:Results}

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { writeTranscript } from '../shared/search.ts'
 import { openChangeHistory, windowTest } from './browser.ts'
+import { connectFixture } from './fixture.ts'
 
 test('Chat shows the disclosure, real previews and keyboard controls for reviewing edits', async t => {
   const title = 'Sort these notes and leave the itinerary with the other plans'
@@ -12,12 +13,12 @@ test('Chat shows the disclosure, real previews and keyboard controls for reviewi
       {role:'assistant',id:'reply',text:'Tomorrow.'}
     ]})
   },{viewport:{width:1280,height:900}},{
-    async connect() {},
-    async run({call,delta}) {
+    connect:connectFixture,
+    async run({call,completed}) {
       for (const name of ['Itinerary','Reading']) await call({
         action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
       })
-      delta(answer)
+      completed(answer,{id:'answer'})
     }
   })
   const chat = page.getByRole('complementary',{name:'Chat'})

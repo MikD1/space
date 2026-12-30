@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process'
 import { start } from '../server/http.ts'
 import { SearchIndex } from '../server/search.ts'
 import { Store, rev } from '../server/store.ts'
-import { readTranscript, writeTranscript, type Transcript, type SearchResult } from '../shared/search.ts'
+import { csvLimit } from '../shared/csv.ts'
+import { readTranscript, searchResult, writeTranscript, type Transcript, type SearchResult } from '../shared/search.ts'
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(),'space-search-'))
@@ -63,7 +64,10 @@ test('substring ranking, one excerpt per line or message, Unicode source offsets
     write(path,'- [ ] Kyoto')
   const index = open()
   const all = await settle(index,'kY')
-  assert.deepEqual(all.items.map(hit => [hit.path,hit.titleMatch]),[
+  assert.deepEqual(all.items.map(hit => {
+    assert.ok(hit.kind !== 'csv')
+    return [hit.path,hit.titleMatch]
+  }),[
     ['Kyoto.md',true],['Z.md',true],['A.md',false],['.space/chats/trip.md',false]
   ])
   const first = await index.execute('search',{query:'ky',limit:2})
@@ -74,11 +78,13 @@ test('substring ranking, one excerpt per line or message, Unicode source offsets
   assert.equal(last.next,undefined)
   const osaka = await index.execute('search',{query:'Osaka',scope:'notes'})
   assert.equal(osaka.items.length,1)
+  assert.equal(osaka.items[0].kind,'note')
   assert.equal(osaka.items[0].to,5)
   await assert.rejects(index.execute('search',{query:'ky',limit:201}))
   for (const [query, expected] of [['елка','Ёлка'],['ЗЕЛЁНОЙ','зеленой'],['fauc','Fauc']]) {
     const {items} = await index.execute('search',{query,scope:'notes'})
     assert.equal(items.length,1)
+    assert.equal(items[0].kind,'note')
     const {excerpt,highlight,length,from,to} = items[0]
     assert.equal(source.slice(from,to),expected)
     assert.equal(excerpt.slice(highlight,highlight+length),expected)
@@ -94,6 +100,91 @@ test('substring ranking, one excerpt per line or message, Unicode source offsets
   assert.equal(body.slice(chat.from,chat.to),'Ky')
   await index.close()
   assert.deepEqual(await settle(open(),'kY'),all)
+})
+
+test('CSV search pages through logical records and highlights the first matching decoded cell', async t => {
+  const {write,open} = fixture(t)
+  const path = 'Travel/Trips.CSV'
+  const row = '2026-03-04;"İ 🦉 Ёлка;\n""Kyoto"" Kyoto";Kyoto\r\n'
+  const text = '\ufeffDate;City;Details\r\n' + row + row + '2026-08-03;Nara;Kyoto'
+  write(path,text)
+  write('Places.csv','City,Country\nKyoto,Japan')
+  write('Guide.md','Kyoto')
+  write('.space/chats/trip.md',writeTranscript(discussion))
+  const index = open()
+  const all = searchResult.parse(await settle(index,'kYoTo',6))
+  assert.deepEqual(all.items.map(hit => hit.kind),['note','chat','csv','csv','csv','csv'])
+  const query = {scope:'csv',query:'KYOTO',limit:2} as const
+  const first = searchResult.parse(await index.execute('search',query))
+  assert.equal(first.next,2)
+  const last = searchResult.parse(await index.execute('search',{...query,cursor:first.next}))
+  assert.equal(last.next,undefined)
+  const hits = [...first.items,...last.items]
+  assert.deepEqual(hits,all.items.slice(2))
+  assert.deepEqual(hits.map(hit => {
+    assert.equal(hit.kind,'csv')
+    assert.equal(hit.excerpt.slice(hit.highlight,hit.highlight+hit.length),'Kyoto')
+    return [hit.path,hit.row,hit.column]
+  }),[['Places.csv',0,0],[path,0,1],[path,1,1],[path,2,2]])
+  assert.equal(hits[1].title,'Trips.CSV')
+  assert.equal(hits[1].rev,rev(Buffer.from(text)))
+  assert.equal(hits[1].excerpt,'2026-03-04 · İ 🦉 Ёлка;\n"Kyoto" Kyoto · Kyoto')
+  for (const term of ['елка','"Kyoto"','ёлка;\n"kyoto"']) {
+    const {items} = await index.execute('search',{scope:'csv',query:term})
+    assert.equal(items.length,2)
+    assert.deepEqual(items.map(hit => hit.kind === 'csv' && hit.column),[1,1])
+  }
+  for (const term of ['City','Trips','Kyoto Japan','Kyoto,Japan','KyotoJapan'])
+    assert.deepEqual((await index.execute('search',{scope:'csv',query:term})).items,[])
+  await assert.rejects(index.execute('search',{scope:'csv',query:'Kyoto\0Japan'}))
+})
+
+test('CSV coverage isolates skipped tables and follows edits, retries, moves and deletion', async t => {
+  const {path,write,open} = fixture(t)
+  const file = 'Data/Trips.csv'
+  write(file,'City,Details\nKyoto,- [ ] [[Guide]]')
+  write('Guide.md','Kyoto')
+  write('.space/chats/trip.md',writeTranscript(discussion))
+  write('Bad.csv','City,Details\nKyoto')
+  write('Binary.csv',Buffer.from([0xff]))
+  write('Large.csv','x'.repeat(csvLimit+1))
+  write('Wide.csv',','.repeat(1000))
+  for (const name of ['.git/Skip.csv','.space/attachments/Skip.csv','.space/chats/Skip.csv','.SPACE/Skip.csv'])
+    write(name,'City\nKyoto')
+  symlinkSync(path(file),path('Linked.csv'))
+  const index = open()
+  const {coverage} = await settle(index,'Kyoto',3)
+  const skipped = ['Bad.csv','Binary.csv','Large.csv','Wide.csv']
+  assert.deepEqual(coverage,{partial:true,indexing:false,indexed:3,total:7,skipped})
+  const csv = () => index.execute('search',{scope:'csv',query:'Kyoto'})
+  assert.deepEqual((await csv()).coverage,{...coverage,indexed:1,total:5})
+  for (const scope of ['notes','chats'] as const) {
+    const result = await index.execute('search',{scope,query:'Kyoto'})
+    assert.equal(result.items.length,1)
+    assert.deepEqual(result.coverage,{partial:false,indexing:false,indexed:1,total:1,skipped:[]})
+  }
+  for (const result of [await index.execute('links',{}),await index.execute('tasks',{})]) {
+    assert.deepEqual(result.items,[])
+    assert.equal(result.coverage.partial,false)
+    assert.equal(result.coverage.total,1)
+  }
+  write(file,'City\n"Kyoto')
+  index.update([file])
+  assert.deepEqual((await csv()).items,[])
+  assert.deepEqual((await csv()).coverage.skipped,[...skipped,file].sort())
+  for (const name of skipped) write(name,'City\nNara')
+  write(file,'City\nNara\nKyoto')
+  await index.execute('retryIndex',{})
+  assert.equal((await settle(index,'Kyoto',3)).coverage.partial,false)
+  const [hit] = (await csv()).items
+  assert.equal(hit.kind,'csv')
+  assert.equal(hit.row,1)
+  renameSync(path(file),path('Moved.csv'))
+  index.update([file,'Moved.csv'])
+  assert.equal((await csv()).items[0].path,'Moved.csv')
+  rmSync(path('Moved.csv'))
+  await settle(index,'Kyoto',2)
+  assert.equal((await csv()).coverage.total,4)
 })
 
 test('incomplete coverage is scoped, retry replaces skipped files and stale content disappears', async t => {

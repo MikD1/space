@@ -2,7 +2,7 @@ export const csvLimit = 1024 * 1024
 const fieldLimit = 100_000
 const columnLimit = 1_000
 
-// Use the same ordinary workspace boundary as indexedNote, without indexing CSV.
+// Editable and indexed tables share the ordinary workspace boundary of indexedNote.
 export function csvPath(path: string) {
   return path.length <= 4096 && path.isWellFormed() && /\.csv$/i.test(path) &&
     !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
@@ -103,8 +103,8 @@ function decode(raw:string) {
   return raw.startsWith('"') ? raw.slice(1,-1).replaceAll('""','"') : raw
 }
 
-export function parseCsv(text:string) {
-  const {records} = csvRecords(text)
+export function parseCsv(input:string|ReturnType<typeof csvRecords>) {
+  const {records} = typeof input === 'string' ? csvRecords(input) : input
   return {header:records[0]?.fields.map(decode) ?? [], rows:records.slice(1).map(row => row.fields.map(decode))}
 }
 
@@ -115,6 +115,18 @@ function index(value:number, length:number) {
 
 const quote = (value:string) => '"' + value.replaceAll('"','""') + '"'
 
+export function csvField(value:string, sep:string, previous?:string, heading = false) {
+  if (previous !== undefined && decode(previous) === value) return previous
+  const punctuation = heading ? /[,;]/.test(value) : value.includes(sep)
+  return previous?.startsWith('"') || punctuation || /["\r\n]/.test(value) ? quote(value) : value
+}
+
+export function csvText({bom,sep,records}:ReturnType<typeof csvRecords>) {
+  const next = bom + records.map(row => row.fields.join(sep) + row.ending).join('')
+  checkSize(next)
+  return next
+}
+
 export function editCsv(text:string, edit:CsvEdit) {
   const {bom,sep,records} = csvRecords(text)
   const header = records[0]?.fields ?? []
@@ -124,9 +136,7 @@ export function editCsv(text:string, edit:CsvEdit) {
     if (typeof value !== 'string' || value.length > remaining || value.includes('\0') || !value.isWellFormed())
       throw Error('Expected a valid CSV value within the file size limit.')
     remaining -= value.length
-    if (previous !== undefined && decode(previous) === value) return previous
-    const punctuation = heading ? /[,;]/.test(value) : value.includes(sep)
-    return previous?.startsWith('"') || punctuation || /["\r\n]/.test(value) ? quote(value) : value
+    return csvField(value,sep,previous,heading)
   }
 
   switch (edit.kind) {
@@ -192,7 +202,5 @@ export function editCsv(text:string, edit:CsvEdit) {
       if (!fields[0] && (!ending || (ending === '\n' && records[i-1]?.ending === '\r'))) fields[0] = '""'
     }
   }
-  const next = bom + records.map(row => row.fields.join(sep) + row.ending).join('')
-  checkSize(next)
-  return next
+  return csvText({bom,sep,records})
 }

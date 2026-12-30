@@ -53,6 +53,8 @@
 .csv-grid td[data-r]:focus-visible {
   background: #f2f3f5; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #78808d;
 }
+.csv-link { color: var(--blue) }
+.csv-grid td[data-r][aria-current] { background: #ffeaab }
 .csv-grid td[data-r]:has(textarea) { background: #fff8e4 }
 .csv-grid textarea {
   display: block; width: 100%; height: var(--row-csv); padding: calc((var(--row-csv) - 20px) / 2) 13px;

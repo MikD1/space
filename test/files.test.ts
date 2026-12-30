@@ -44,7 +44,7 @@ test('link and image repairs, icons, tab positions and empty folders follow a si
   })
   w.commit('mkdir',{path:'Inbox/Empty'})
   w.commit('icon',{path:'Inbox',icon:'Palette'})
-  const saved = w.tabs(['Inbox/Paint.md','history','Inbox/Paint.md'],2)
+  const saved = w.tabs(['file:Inbox/Paint.md','history','file:Inbox/Paint.md'],2)
   const backup = join(w.root,'.space','tabs.json')
   const before = w.move('Inbox','Other/Colors')
   assert.equal(before.moves?.length,5)
@@ -54,7 +54,7 @@ test('link and image repairs, icons, tab positions and empty folders follow a si
   assert.equal(String(w.read('Other/Colors/Paint.md')),text.replace('Inbox/', 'Other/Colors/').replace('../Budget','../../Budget'))
   assert.equal(String(w.read('Links.md')),outside.replace('Inbox/Paint','Other/Colors/Paint').replace('Inbox/board','Other/Colors/board'))
   assert.equal(w.snapshot().icons['Other/Colors'],'Palette')
-  const expected = {targets:['Other/Colors/Paint.md','history','Other/Colors/Paint.md'],active:2}
+  const expected = {targets:['file:Other/Colors/Paint.md','history','file:Other/Colors/Paint.md'],active:2}
   assert.deepEqual(w.snapshot().tabs,expected)
   writeFileSync(backup,JSON.stringify({...saved,lastMove:null}))
   w.restart()
@@ -100,31 +100,31 @@ test('synced H1, user edits and exact references change together while invalid n
 
 test('tab state restores surviving duplicates and next or previous position, with no change events', t => {
   const w = setup(t, {'A.md':'a','B.md':'b','C.md':'c'})
-  w.tabs(['A.md','B.md','C.md','C.md'],1)
+  w.tabs(['file:A.md','file:B.md','file:C.md','file:C.md'],1)
   rmSync(join(w.root,'B.md'))
   w.restart()
-  assert.deepEqual(w.snapshot().tabs,{targets:['A.md','C.md','C.md'],active:1})
-  w.tabs(['A.md','C.md'],1)
+  assert.deepEqual(w.snapshot().tabs,{targets:['file:A.md','file:C.md','file:C.md'],active:1})
+  w.tabs(['file:A.md','file:C.md'],1)
   rmSync(join(w.root,'C.md'))
   w.restart()
-  assert.deepEqual(w.snapshot().tabs,{targets:['A.md'],active:0})
-  assert.throws(() => w.tabs(['.space/chats/x.md'],0))
+  assert.deepEqual(w.snapshot().tabs,{targets:['file:A.md'],active:0})
+  assert.throws(() => w.tabs(['file:.space/chats/x.md'],0))
   w.tabs([], -1)
   w.restart()
   assert.deepEqual(w.snapshot().tabs,{targets:[],active:-1})
   assert.equal(w.snapshot().history.length,0)
 })
 
-test('file previews retain distinct targets through moves, undo and recovery of older tab snapshots', t => {
+test('file previews retain distinct targets through moves, undo and recovery of a pending tab update', t => {
   const w = setup(t, {
     'blank':'a', 'history':'b', ':blank':'c', ':history':'d', 'view:tasks':'e', ':view:tasks':'f',
     'file:Note.md':'text', 'view:Note.md':'text', 'Inbox/Expenses.csv':'1,2', 'Map.png':Buffer.from([1,2,3])
   })
   const targets = ['blank','file:blank','file::blank','history','file:history','file::history',
-    'view:tasks','file:view:tasks','file::view:tasks','file:Note.md','view:Note.md',
+    'view:tasks','file:view:tasks','file::view:tasks','file:file:Note.md','file:view:Note.md',
     'file:Inbox/Expenses.csv','file:Map.png']
   const original = w.tabs(targets,11)
-  for (const invalid of ['Expenses.csv','file:','file:.git/config','file:.space/settings.json','file:../escape'])
+  for (const invalid of ['A.md','Daily.view.md','Expenses.csv','file:','file:.git/config','file:.space/settings.json','file:../escape'])
     assert.throws(() => w.tabs([invalid],0),/Invalid tab/)
   w.restart()
   assert.deepEqual(w.snapshot().tabs,original)

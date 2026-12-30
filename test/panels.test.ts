@@ -64,7 +64,7 @@ test('narrow windows restore one overlay without losing desktop panel sizes or v
   await page.reload()
   await file('Plan').click()
   await tab('Plan').waitFor()
-  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['Plan.md']))
+  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:Plan.md']))
   await page.reload()
   await tab('Plan').waitFor()
   assert.equal(await page.locator('.panel').count(),0)
@@ -87,7 +87,7 @@ test('narrow windows restore one overlay without losing desktop panel sizes or v
 test('a browser profile remembers its panel choices while other profiles restore only tabs', async t => {
   const {page,button,file,tab,read,service,browser} = await windowTest(t,{'Plan.md':'Friday'})
   await file('Plan').click()
-  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['Plan.md']))
+  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:Plan.md']))
   const savedTabs = read('.space/tabs.json')
   await button('Hide Files').click()
   await button('Chat').click()
@@ -152,7 +152,7 @@ test('switching workspaces at the same address keeps each layout across restarts
 test('corrupt or blocked local storage leaves panels and tabs usable', async t => {
   const {page,button,file,tab,read} = await windowTest(t,{'Plan.md':'Friday'})
   await file('Plan').click()
-  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['Plan.md']))
+  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:Plan.md']))
   await button('Hide Files').click()
   for (const invalid of [{files:false,chatWidth:'invalid'},{chat:true,filesWidth:30_000_000,chatWidth:30_000_000}]) {
     await page.evaluate(value => {

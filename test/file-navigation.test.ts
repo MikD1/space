@@ -105,7 +105,7 @@ test('Files scrolls a long tree on search, tab activation while hidden, restore 
   await visible('Travel/Transport/Route.md')
   await t.waitFor(() => {
     const tabs = JSON.parse(read('.space/tabs.json'))
-    assert.deepEqual(tabs.targets, ['Travel/Transport/Route.md', 'Overview.md'])
+    assert.deepEqual(tabs.targets, ['file:Travel/Transport/Route.md', 'file:Overview.md'])
     assert.equal(tabs.active, 0)
   })
   await page.reload()

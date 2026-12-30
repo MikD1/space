@@ -53,7 +53,7 @@ function avif(data:Buffer) {
   return brand && metadata && media
 }
 
-function matchesImage(format:string,data:Buffer) {
+export function matchesImage(format:string,data:Buffer) {
   if (format === 'bmp') return bitmap(data)
   if (format === 'avif') return avif(data)
   try { return imageType(data) === (format === 'jpeg' ? 'jpg' : format) }

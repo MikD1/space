@@ -142,7 +142,7 @@ Users may configure a private remote and synchronize the branch themselves. Spac
 
 All ordinary folders follow the same rules. Users can put incoming materials anywhere. Space has no folder designation for sources. Markdown notes and their checkboxes in an ordinary folder participate in note search and task lists, even when Codex uses them as input.
 
-Exclude the root `.space/` tree from the ordinary note and task indexes, including its user-created subfolders. The [folder visibility command](../product/mockup.html#space-folder) changes only the file tree. Showing `.space` leaves search results and task lists unchanged. Hiding it preserves open tabs and edits. Recognize `*.view.md` as view settings in ordinary folders and omit those files from note and task results.
+Exclude the root `.space/` tree from the ordinary note, CSV and task indexes, including its user-created subfolders. The [folder visibility command](../product/mockup.html#space-folder) changes only the file tree. Showing `.space` leaves search results and task lists unchanged. Hiding it preserves open tabs and edits. Recognize `*.view.md` as view settings in ordinary folders and omit those files from note and task results.
 
 The [overlay](../product/search.md) searches actual Space messages separately under `Chats`. Change history and settings also remain available through their own features. Codex can read a folder such as `.space/Sources/` directly when the user requests it. That name is an example. Space never needs to index those files as notes to process them.
 
@@ -166,11 +166,13 @@ The [shared parser](../../shared/csv.ts) treats the first record as a header and
 
 A [view](../../sdk/README.md#csv-files) queries a specific file with `csv` and publishes an `editCsv` action for one cell, row insertion or row deletion. The host checks the invocation and limits the operation to ordinary CSV paths. The service verifies the revision before using the original zero-based data row and column. Reject stale or out-of-range operations. Views cannot replace the file or edit headers. Codex can also use the existing text tools. These edits use the same file and history as direct edits. No conversion or persistent row identifier is required.
 
+The [CSV link resolver](../../shared/csv-links.ts) treats an entire data cell beginning with `./` or `../` as a literal file path relative to the table. Reject paths outside the workspace and service paths other than `.space/attachments/`. Navigation, [Codex link checks](tools.md#editing-csv-files), deletion previews and repairs use this rule. Check current targets on disk independently of the note graph. When the source or target moves, repair verified fields in the same commit, preserving unrelated cells and an explicit prefix. A repair that exceeds the table limit prevents the move.
+
 ### Documents and images
 
 **[File previews](../product/workspace.md#read-files).** Files and local Markdown links use the same tab navigation. Resolve links from the note folder or from the workspace root in Chat. Keep embedded images inline. Open preview files without creating a Markdown buffer. Only the active preview requests content, keyed by path and tree revision. Invalidate stale results when the file changes or the reader leaves. Previews add no task, search or history records.
 
-The browser-only `preview` action requires the workspace session and standard path checks. Bound reads on the service. Check the content revision for a complete read and the tree's file identity for a truncated read. Limit UTF-8 text to a 1 MiB prefix ending on a complete character. Display code literally. Limit supported raster images to 20 MiB and show metadata for other binary files. The [view SDK](../../sdk/README.md#reads) retains its separate reference checks.
+The browser-only `preview` action requires the workspace session and standard path checks. Bound reads on the service. Check the content revision for a complete read and the tree's file identity for a truncated read. Limit UTF-8 text to a 1 MiB prefix ending on a complete character. Display code literally. Limit supported raster images to 20 MiB and show metadata for other binary files. The [view SDK](../../sdk/README.md#reads) accepts image paths and checks the format and size before returning bytes.
 
 The user can keep `Health/Lab Results.pdf` beside `Health/Lab Results.md`. These are independent files. When asked, Codex reads the original in the VM and writes the requested details into the note. It can cite the filename and, when available, the page. A later request can refer to the same original. If the file cannot be read, report the limitation and keep it untouched. Removing the note or undoing the extraction leaves the PDF intact.
 
@@ -184,7 +186,7 @@ On paste or drop from the host, the editor chooses `.space/attachments/YYYY-MM/`
 
 For a requested web attachment, the main agent can [supply a public HTTPS URL and filename](tools.md#saving-a-web-attachment). The service checks history before making a [restricted request](../operations/README.md#public-attachment-downloads). It rechecks the active attempt and saves the file using the same monthly folders and collision rules. The `downloadAttachment` record contains the saved path and a digest covering the URL, filename and assignment. A retry can recover the result even if the source has changed online. A separate note edit can cite the source.
 
-Store a standard Markdown image reference relative to the note. Moving or renaming the note, image or containing folder repairs affected paths in one undoable operation. Removing a reference leaves the file intact. Reading mode resolves images even with `.space` hidden. The [view SDK](../../sdk/README.md#reads) can request an image under `.space/attachments/` only through a matching reference in an ordinary note. Other `.space` paths remain outside that query.
+Store a standard Markdown image reference relative to the note. Moving or renaming the note, image or containing folder repairs affected paths in one undoable operation. Removing a reference leaves the file intact. Reading mode resolves images even with `.space` hidden. A view can request a supported image in an ordinary folder or `.space/attachments/` directly by workspace path. Other `.space` paths remain outside that query.
 
 ### Editing and reading Markdown
 
@@ -237,20 +239,20 @@ The [Tasks view](../product/tasks.md#built-in-tasks-view) filters by folder subt
 
 ## Search at the expected scale
 
-Plan for thousands of notes over several years. The Space service in the VM owns one [in-memory SQLite database](https://www.sqlite.org/inmemorydb.html) for the active workspace. The browser, custom views and Codex query it through the Space API. Opening or closing a browser tab has no effect on the index. Restarting the service rebuilds it from Markdown. The cost is a fresh scan on startup and memory proportional to the indexed text and records.
+Plan for thousands of notes over several years. The Space service in the VM owns one [in-memory SQLite database](https://www.sqlite.org/inmemorydb.html) for the active workspace. The browser, custom views and Codex query it through the Space API. Opening or closing a browser tab has no effect on the index. Restarting the service rebuilds it from Markdown and CSV files. The cost is a fresh scan on startup and memory proportional to the indexed text and records.
 
 ### Building and updating the index
 
 1. A dedicated worker in the Space server process owns one long-lived `:memory:` connection. Start observing filesystem changes before enumerating files. Serve the window and allow direct file access while the worker processes small batches. Interleave interactive queries with these batches.
-2. Record note paths, revisions, titles, text fragments, headings, note link occurrences and task positions with their status and due date. Store chat messages separately by conversation and message ID. Follow the [folder rules](#folder-visibility-and-search). Keep PDF contents, raw exports, Git history and view source code outside the text index.
+2. Record note paths, revisions, titles, text fragments, headings, note link occurrences and task positions with their status and due date. Store chat messages by conversation and message ID. Index decoded CSV data records by source position within the saved revision. Follow the [folder rules](#folder-visibility-and-search). Keep PDF contents, raw exports, Git history and view source code outside the text index.
 3. After a successful Space edit, replace the affected file's records together in a SQLite transaction. Update both sides of a rename and all repaired links together. Refresh the open note, matching task occurrences and active queries. A late scan result for an older revision must never replace a newer edit.
 4. Reconcile changes observed during the scan before declaring it complete. On external edits, replacements, moves and deletions, refresh or remove affected records. Rescan after missed filesystem events or a bulk checkout. The index is disposable. If an update fails after a Git commit, keep the committed edit and repair the index from the files.
 
 ### Search results and coverage
 
-The [overlay](../product/search.md) searches as the user types. Return title matches before text fragments in `Notes` and keep `Chats` separate. Ignore results for superseded queries. Results carry a short excerpt and a source reference so the browser can open the matching line or message and Codex can request more context.
+The [overlay](../product/search.md) searches as the user types. In `All`, return note titles and passages, then chat messages and CSV records. Each type also has its own filter. Ignore results for superseded queries. Results carry a short excerpt and a source reference so the browser can open the matching passage, message or cell and Codex can request more context. Check both the saved CSV revision and the open draft before revealing a cell.
 
-**Search method.** Space uses indexed columns for structured queries such as task status and due date. For substring matching use [SQLite `instr`](https://www.sqlite.org/lang_corefunc.html#instr) over normalized text in memory. Match case-insensitively and treat Cyrillic yo (U+0451) and ye (U+0435) alike. This scans the candidate text, so measure it with actual note and chat volumes before introducing a full-text index.
+**Search method.** Space uses indexed columns for structured queries such as task status and due date. For substring matching use [SQLite `instr`](https://www.sqlite.org/lang_corefunc.html#instr) over normalized text in memory. Match case-insensitively and treat Cyrillic yo (U+0451) and ye (U+0435) alike. This scans the candidate text, so measure it with actual note, CSV and chat volumes before introducing a full-text index.
 
 | Coverage of the requested scope | Browser and API behavior |
 | --- | --- |
@@ -286,7 +288,7 @@ For a request to process **every file** in a folder, enumerate that folder direc
 - Ask about a decision mentioned in an old conversation using different words. Include both a rejected option and a later decision. Check that Codex cites the deciding message. Remove the decision from the test copy and verify that the answer describes the remaining uncertainty.
 - In the [prototype](../product/mockup.html#overlay), check that `KY` finds `Kyoto` and `fauc` finds `faucet`. Separately test Russian text with U+0451 in a note and U+0435 in the query, then reverse the two. Normalize both query and searchable text, retaining the original for display and source highlighting. SQLite's [default LIKE](https://www.sqlite.org/lang_expr.html#like) only folds ASCII case. [FTS5 trigram](https://sqlite.org/fts5.html#the_trigram_tokenizer) full-text queries need a separate path for terms shorter than three characters.
 - Check a Space edit, an external editor replacing a file, a rename, deletion, undo and a Git pull. Refresh affected note text, links and tasks together. A move across the `.space/` boundary must update search membership. A stale search hit must never authorize editing the wrong line.
-- Compare results before and after rebuilding from Markdown. Verify that a chat hit opens the correct message and that a task hit opens the correct source line. Measure startup time, memory use and search latency during bulk changes with representative notes and conversations. See [measurements on the reference VM](../../backlog/vwht-release.md#log).
+- Compare results before and after rebuilding from Markdown and CSV. Verify that hits open the correct chat message, task line or CSV cell. Measure startup time, memory use and search latency during bulk changes with representative notes, tables and conversations. See [measurements on the reference VM](../../backlog/vwht-release.md#log).
 
 ## One Git repository
 
@@ -334,11 +336,13 @@ Open the timeline for a note from Files or with the history window command. Reso
 
 ### Selective undo and redo
 
-Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space applies an inverse operation to the current files and records the result in a new commit linked to the original change. For a task completion, revert only the checkbox and preserve a later date edit. For a move, re-evaluate links against the current files and check that the destination is free. If a fragment is ambiguous, keep the current content and mark it `Kept`.
+Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space applies an inverse operation to the current files and records the result in a new commit linked to the original change. For a task completion, revert only the checkbox and preserve a later date edit. If a text fragment is ambiguous, keep the current content and mark it `Kept`.
+
+For a move, check that the destination is free and re-evaluate links against current files. Follow recorded moves of referring CSV files, stopping at deletion or replacement. Match intact records first, then unchanged fields in edited records. This preserves the spelling of earlier links and distinguishes originally missing targets from paths repaired by the move. Identical records have no persistent identity. Handle new links relative to the table's current folder.
 
 Process group undo in reverse order. Each successful reversal commit records the group action ID and the original change ID. If interrupted after two steps, reconstruct `Redo 2` from those commits. Replay just those actions in their original order. A previous individual undo stays separate. Confirm deletions on manual redo, even for an original Codex change. Neither operation moves the branch back to an earlier commit.
 
-For a CSV with later changes, only reverse records that are still unique and intact in their original positions under the same header. If the original operation changed the table structure or safe reversal is uncertain, keep the current file. When the expected revision is still current, undo can restore the complete original bytes.
+For a direct CSV edit followed by later changes, only reverse records that are still unique and intact in their original positions under the same header. If the original operation changed the table structure or safe reversal is uncertain, keep the current file. When the expected revision is still current, undo can restore the complete original bytes.
 
 ## Tabs and navigation
 
@@ -353,7 +357,7 @@ The main area has one ordered list of tabs and one active tab whenever the list 
 
 ### Restoring tabs
 
-On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store workspace-relative Markdown paths for notes and saved views, `file:<path>` for CSV files and previews, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
+On reload or restart, reopen the ordered list and activate the previously selected position. Two tabs can point to the same target. Store `file:<path>` for every workspace file, `blank` for each start page tab, `history` for change history and `view:<id>` for any catalog entry, including `view:tasks`. Load current data using the file settings or the original view defaults respectively. Per-tab navigation history, transient filters and cursor positions stay in the live session.
 
 The browser restores Files and Chat even with no tabs. Use the [workspace identifier](data-model.md#browser-preferences) from the session to load preferences once. Save changes on a toggle, keyboard resize, reset or completed drag. Existing windows keep their current state until reload. If storage is unavailable or invalid, use the normal defaults and keep the controls usable.
 
@@ -521,7 +525,7 @@ Space supplies one isolated runtime for both built-in and custom views. Using th
 
 **When a view can write.** Opening, restoring, rendering and refreshing a view allow reads, calculations and changes to its temporary display state. Timers and subscriptions have the same limits. For example, a custom reading list can recompute reading statistics whenever a note changes. Only choosing `Mark as read` or asking Codex to do so changes the book's Markdown. The edit is immediately undoable.
 
-1. On opening a view, give the instance its settings, current theme and a channel to the host. Let it query current workspace data, request attachments by reference and subscribe to changes. Close subscriptions and unregister actions when the instance closes.
+1. On opening a view, give the instance its settings, current theme and a channel to the host. Let it query current workspace data, request local images by path and subscribe to changes. Close subscriptions and unregister actions when the instance closes.
 2. The view publishes its selection, filters and named actions with their parameters. A custom timeline can expose `Reschedule task` with a task reference and a new date. Dragging a task and asking Codex to move it invoke the same operation. Codex can inspect the resulting state without interpreting pixels.
 3. Space validates requests and performs edits through the ordinary workspace operations. Keep the originating user action or Codex assignment attached to the request. Return the committed result or an error to the view. Refresh every affected instance, including after undo, redo or a detected file edit.
 4. If implementation files are missing, fail to load or require an unsupported API version, identify the affected view and files in that tab. Keep the settings and source notes readable. Offer to inspect the settings, open the source notes or restore the implementation from Git when available. Opening ordinary notes, indexing files and previewing historical revisions never execute view code.

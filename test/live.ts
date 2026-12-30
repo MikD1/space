@@ -41,8 +41,9 @@ export async function smoke(driver:Driver,streamTimeout=120_000) {
     writeFileSync(join(root,path),marker)
     service = await start(root,0,{
       async connect(folder) {
-        await driver.connect(folder)
+        const models = await driver.connect(folder)
         connections++
+        return models
       },
       async run(turn) {
         let streaming = false
@@ -58,9 +59,9 @@ export async function smoke(driver:Driver,streamTimeout=120_000) {
               if (event==='interrupted' && turn.signal.aborted) interrupted = true
               streaming = event==='stream'
             },
-            delta(chunk) {
-              turn.delta(chunk)
-              // A fallback item/completed can deliver text without streaming.
+            delta(chunk,item) {
+              turn.delta(chunk,item)
+              // Count only deltas confirmed by the App Server stream.
               if (streaming && read) streamed += chunk
               streaming = false
               if (streamed.includes(marker)) ready.resolve()

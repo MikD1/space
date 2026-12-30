@@ -7,9 +7,9 @@ import { connect } from 'node:net'
 import { once } from 'node:events'
 import { Codex } from '../server/codex.ts'
 import { appServer } from '../server/codex-sandbox.ts'
-import type { AgentCall, Turn } from '../server/driver.ts'
+import type { AgentCall, AgentItem, Turn } from '../server/driver.ts'
 import { privateTools } from '../server/mcp.ts'
-import { executable, fixture } from './fixture.ts'
+import { executable, fixture, fixtureChoice } from './fixture.ts'
 
 function disposable(t:TestContext) {
   const dir = mkdtempSync('/tmp/space-codex-test-')
@@ -22,12 +22,14 @@ function disposable(t:TestContext) {
 function capture(root:string,prompt='hello') {
   const controller = new AbortController()
   const deltas:string[] = [], progress:string[] = [], calls:AgentCall[] = []
+  const completed:(AgentItem & {text:string})[] = []
   const turn:Turn = {
-    root,prompt,signal:controller.signal,
+    root,prompt,signal:controller.signal,codex:fixtureChoice,
     progress:status => progress.push(status), delta:text => deltas.push(text),
+    completed:(text,item) => completed.push({...item,text}),
     call:async request => {calls.push(request); return {prompt}}
   }
-  return {controller,deltas,progress,calls,turn}
+  return {controller,deltas,completed,progress,calls,turn}
 }
 
 test('absent CLI, unavailable isolation, expired login and API keys all fail closed', async t => {
@@ -81,6 +83,24 @@ test('model discovery pages through visible entries and each turn checks its mod
     await assert.rejects(driver.connect(root),/could not list available models/)
   }
   assert.deepEqual(deltas,['selected'])
+})
+
+test('completed items keep their ID with or without preceding deltas',async t => {
+  const {root} = disposable(t)
+  const {turn,deltas,completed} = capture(root)
+  const final = {notify:'item/completed',params:{
+    item:{type:'agentMessage',id:'answer',text:'Done.',phase:'final_answer'}
+  }}
+  await fixture([
+    {delta:'Checking…'},
+    {notify:'item/completed',params:{item:{type:'agentMessage',id:'message',text:'Checked.'}}},
+    final,final
+  ]).run(turn)
+  assert.deepEqual(deltas,['Checking…'])
+  assert.deepEqual(completed,[
+    {id:'message',text:'Checked.',phase:undefined},
+    {id:'answer',text:'Done.',phase:'final_answer'}
+  ])
 })
 
 test('stdio streams, reports tools, forwards only attempt-bound calls and redacts unsafe errors', async t => {
@@ -208,7 +228,7 @@ test('abort interrupts a streaming turn and closes its socket before late calls'
   const {root} = disposable(t)
   const {turn,deltas,controller,calls} = capture(root)
   const delta = turn.delta
-  turn.delta = text => { delta(text); controller.abort() }
+  turn.delta = (text,item) => { delta(text,item); controller.abort() }
   await assert.rejects(fixture([
     {delta:'started'},{wait:60_000},{action:'actions',args:{}}
   ]).run(turn),/interrupted/)

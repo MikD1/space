@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 import { serializeCustom, serializeMetadata } from '../shared/views.ts'
 
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 const note = '# Reading list\n\n![Cover](cover.png)\n'
 const shelf = {name:'Shelf',implementation:'shelf',settings:{source:'Books.md',filter:'Unread'}}
 const files = (html:string,js:string) => ({
   'Books.md':note,
-  'cover.png':Buffer.from('cover'),
-  'unreferenced.png':Buffer.from('private'),
+  'cover.png':Buffer.from(png,'base64'),
+  'unreferenced.png':Buffer.from(png,'base64'),
+  '.space/private.png':Buffer.from(png,'base64'),
   'Shelf.view.md':serializeCustom(shelf),
   '.space/views/shelf/view.md':serializeMetadata(shelf),
   '.space/views/shelf/styles.css':'.ready { color: rgb(10 20 30) }',
@@ -41,11 +43,11 @@ test('custom code opens, restores and reads offline without access to the applic
       MessagePort.prototype.postMessage = function(){ failures.push('intercepted port') }
       parent.postMessage({type:'invoke',id:1,name:'overwrite',publication:1},'*')
       const source = await Space.query('read',{path:Space.settings.source})
-      const imageData = await Space.query('attachment',{note:source.path,path:'cover.png'})
-      if (atob(imageData.base64) !== 'cover') failures.push('attachment')
+      const imageData = await Space.query('attachment',{path:'unreferenced.png'})
+      if (imageData.base64 !== '${png}') failures.push('attachment')
       const args = {path:source.path,base:source.rev,text:'Changed'}
       for (const [action,input] of [
-        ['attachment',{note:source.path,path:'unreferenced.png'}],
+        ['attachment',{path:'.space/private.png'}], ['attachment',{path:source.path}], ['csvLinks',{}],
         ['read',{path:'.space/views/shelf/view.md'}], ['read',{path:'Shelf.view.md'}],
         ['resource',{path:'cover.png',base:imageData.rev}], ['snapshot',{}], ['inspect',{}],
         ['save',args], ['confirm',{token:'forged'}], ['startAssignment',{}]

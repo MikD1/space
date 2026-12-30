@@ -104,7 +104,7 @@ test('downloaded documents and archives keep their bytes, revisions and relative
     const base = rev(data)
     assert.deepEqual(await call('resource',{path,base}),{path,rev:base,base64:data.toString('base64')})
     assert.deepEqual(await call('references',{path}),{references:[note]})
-    await assert.rejects(call('attachment',{path,note}),/Expected an image referenced/)
+    await assert.rejects(call('attachment',{path}),/Expected a local workspace image/)
   }
   assert.partialDeepStrictEqual(await call('document',{path:guide,base:rev(pdf),page:1}),{text:'Festival programme'})
   assert.partialDeepStrictEqual(await call('document',{path:list,base:rev(csv)}),{text:csv.toString()})

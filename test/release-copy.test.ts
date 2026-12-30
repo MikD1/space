@@ -192,7 +192,7 @@ test(output !== undefined ? 'Export a generated Space workspace for a separate p
   const pdf = readFileSync(join(root,'Venue.pdf'))
   assert.equal(read(plan),saved + later)
   const {targets,active} = JSON.parse(read(tabs))
-  assert.deepEqual(targets,[plan,'view:tasks','Shelf.view.md'])
+  assert.deepEqual(targets,['file:'+plan,'view:tasks','file:Shelf.view.md'])
   assert.equal(active,1)
   assert.equal(git(root,'ls-files',tabs),'')
   assert.equal(git(root,'status','--porcelain'),'')

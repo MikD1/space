@@ -12,12 +12,14 @@ import { AssignmentFiles, type Assignment } from '../server/assignment-files.ts'
 import { start } from '../server/http.ts'
 import { Store } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
+import { connectFixture } from './fixture.ts'
 
 class Runtime implements Driver {
   turns: (Turn & {finish:()=>void, fail:(error:Error)=>void})[] = []
   error?:Error
   async connect() {
     if (this.error) throw this.error
+    return connectFixture()
   }
   run(turn:Turn) {
     return new Promise<void>((finish,fail) => {
@@ -68,7 +70,7 @@ test('ordered message IDs survive completion, clarification and a second stream'
   assert.deepEqual(initial.map(m => [m.text,m.phase]),[
     ['Looking for travel notes.','commentary'],['Choose ',undefined]
   ])
-  turn.completed!('I found no rankings.',{...second,phase:'commentary'})
+  turn.completed('I found no rankings.',{...second,phase:'commentary'})
   turn.delta('Which folder?',question)
   const stream = (await job(id)).stream!
   assert.deepEqual(stream.slice(0,2).map(m => m.id),initial.map(m => m.id))
@@ -85,7 +87,7 @@ test('ordered message IDs survive completion, clarification and a second stream'
   assert.equal(saved[2].phase,undefined)
   await action({action:'answer',id,attempt,questionId:waiting.questionId!,text:'Trips'})
   assert.equal(await answer,'Trips')
-  turn.completed!('Changed after the question.',question)
+  turn.completed('Changed after the question.',question)
   turn.delta('Saving.',{id:'provider-third',phase:'commentary'})
   turn.delta('Guide ready.',{id:'provider-last',phase:'final_answer'})
   const final = (await job(id)).stream!
@@ -114,7 +116,7 @@ test('late completions correct a paused draft in place and preserve intervening 
   const reply = turn.call({action:'ask',args:{question:'Which city?'}})
   const waiting = await job(id)
   const before = (await chat()).messages
-  turn.completed!('Kyoto is an option.',{id:item.id,phase:'partial_answer'})
+  turn.completed('Kyoto is an option.',{id:item.id,phase:'partial_answer'})
   const corrected = (await chat()).messages
   assert.deepEqual(corrected.map(m => m.id),before.map(m => m.id))
   assert.deepEqual(corrected[1],{...before[1],text:'Kyoto is an option.',phase:'partial_answer'})
@@ -122,7 +124,7 @@ test('late completions correct a paused draft in place and preserve intervening 
   const path = join(root,'.space/chats/chat.md')
   writeFileSync(path,readFileSync(path,'utf8').replace('Original.','Edited.'))
   const head = store.git(['rev-parse','HEAD']).toString()
-  turn.completed!('Replacement.',alternative)
+  turn.completed('Replacement.',alternative)
   assert.equal(store.git(['rev-parse','HEAD']).toString(),head)
   assert.equal((await chat()).messages[2].text,'Edited.')
   await action({action:'answer',id,attempt,questionId:waiting.questionId!,text:'Kyoto'})
@@ -160,7 +162,7 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   for (const text of ['Asia/Tokyo','First paragraph.','Today','"done":false','book-3','Inbox/B.md'])
     assert.ok(turn.prompt.includes(text))
   turn.progress('Reading Inbox')
-  turn.delta('I can merge the lists.')
+  turn.completed('I can merge the lists.',{id:'proposal'})
   assert.equal((await job('inbox')).progress,'Reading Inbox')
   const answer = turn.call({action:'ask',args:{question:'One list or two?'}})
   const waiting = (await action({action:'status'},'replacement')).jobs[0]
@@ -181,7 +183,7 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   assert.equal(ids.length,5)
   assert.deepEqual((await job('inbox')).changes,ids)
   assert.deepEqual((await job('inbox')).unsolicited,[ids[4]])
-  turn.delta('Complete.')
+  turn.completed('Complete.',{id:'summary'})
   turn.finish()
   await setImmediate()
   assert.equal((await job('inbox')).status,'done')
@@ -240,7 +242,7 @@ test('overlapping chats have independent attempts and only the active retry can 
   const answer = {action:'answer',id,attempt,questionId,text:path} as const
   await assert.rejects(action({...answer,questionId:'wrong'}),/changed/)
   await assert.rejects(first.call(deletion),/Waiting/)
-  second.delta('Other chat continues')
+  second.delta('Other chat continues',{id:'ongoing'})
   await action({action:'stop',id,attempt})
   await pending
   assert.ok(first.signal.aborted)
@@ -253,7 +255,7 @@ test('overlapping chats have independent attempts and only the active retry can 
   await assert.rejects(action(answer),/active/)
   await assert.rejects(action({action:'stop',id,attempt}),/active/)
   await assert.rejects(first.call(deletion),/active/)
-  first.delta('stale')
+  first.delta('stale',{id:'late'})
   assert.equal((await job(id)).partial,'')
   assert.equal((await job(id)).stream,undefined)
   assert.equal(workspace.store.read(path)?.toString(),'Keep me')
@@ -393,7 +395,7 @@ test('overlay input survives disconnect and interrupted Retry without appearing 
   const {id,attempt} = pending
   await action({action:'answer',id,attempt,questionId:pending.questionId!,text:'Private answer'},'other')
   assert.equal(await question,'Private answer')
-  first.delta('Private partial')
+  first.delta('Private partial',{id:'draft'})
   const reopened = await restart()
   assert.equal((await job(id)).status,'interrupted')
   assert.equal((await job(id)).partial,'Private partial')
@@ -402,7 +404,7 @@ test('overlay input survives disconnect and interrupted Retry without appearing 
   const retry = driver.turns[1]
   assert.match(retry.prompt,/Private prompt/)
   assert.match(retry.prompt,/Private answer/)
-  retry.delta('Private reply')
+  retry.completed('Private reply',{id:'answer'})
   retry.finish()
   await setImmediate()
   const state = await action()

@@ -9,7 +9,7 @@ import { allowed } from './files.ts'
 const saved = tabs.extend({ lastMove: z.string().nullable() })
 function valid(target: string) {
   const path = tabFilePath(target)
-  if (path !== undefined) return allowed(path)
+  if (path !== undefined) return path.length <= 4096 && allowed(path)
   return target === 'blank' || target === 'history' ||
     target.startsWith('view:') && implementation.safeParse(target.slice(5)).success
 }

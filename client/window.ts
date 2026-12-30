@@ -38,6 +38,7 @@ export type Page = {
   kind: 'file' | 'blank' | 'view' | 'history'
   path: string, id: string, edit: boolean, scroll: number, selection?: [number, number],
   scrollLeft?: number
+  csvMatch?: {row:number,column:number,rev:string}
   actualSize?: boolean
   pdfPage?: number // Initial page. Zero marks a malformed citation.
   settings?: Record<string, unknown>
@@ -82,6 +83,7 @@ function readPanels(key: string): Panels {
 
 type Destination = Extract<Command,{action:'open'}>['args'] & {
   kind?: 'file' | 'view' | 'history'
+  csvMatch?: Page['csvMatch']
   edit?: boolean, searchMatch?: boolean, settings?: CustomView['settings'], scope?: string
 }
 type Confirmation = Extract<Result, {token: string}> & {answer: (allow: boolean) => void}
@@ -669,14 +671,15 @@ export class SpaceWindow {
     await this.navigate({kind:'history',path:':history',scope:path},guard)
   }
 
-  async navigate({kind='file',path,newTab=false,selection,page:pdfPage,edit=false,background=false,searchMatch=false,base,settings,scope}: Destination,
+  async navigate({kind='file',path,newTab=false,selection,page:pdfPage,edit=false,background=false,searchMatch=false,csvMatch,base,settings,scope}: Destination,
     guard?:()=>void) {
     if (!background) await this.finish()
     const page = location(path, kind, edit, selection)
     if (pdfPage !== undefined) page.pdfPage = pdfPage
     if (kind === 'history') page.settings = {scope}
     if (selection) page.reveal = searchMatch ? 'search' : 'passage'
-    await this.load(page,base)
+    if (csvMatch) page.csvMatch = csvMatch
+    await this.load(page,csvMatch?.rev ?? base)
     // The old editor remains live while loading a different note or view.
     if (!background && this.draft && changed(this.draft)) await this.finish()
     guard?.()

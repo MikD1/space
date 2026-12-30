@@ -17,6 +17,17 @@ const request = (id:string, conversation?:string, codex?:ModelChoice) => ({
   action:'send' as const,id,conversation,text:'Read my plan',context:{timezone:'UTC'},codex
 })
 
+test('a catalog without a default needs an explicit choice before a turn starts',async t => {
+  const {agent,control} = await local(t)
+  control.driver.connect = async () => [models[1]]
+  assert.equal((await agent({action:'connect'})).connected,true)
+  await assert.rejects(agent(request('ask')),/No default Codex model/)
+  await assert.rejects(agent(request('chat','thread')),/No default Codex model/)
+  assert.equal(Boolean(control.turn),false)
+  await agent(request('chat','thread',quick))
+  assert.deepEqual(control.turn.codex,quick)
+})
+
 test('attempts capture separate choices, duplicate sends preserve identity and Retry uses current settings',async t => {
   const {agent,app,control,job,chat,root} = await local(t)
   control.driver.connect = async () => models

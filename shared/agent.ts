@@ -45,5 +45,5 @@ export type Job = {
   question?:string,questionId?:string
 }
 export type AgentState = {
-  connected:boolean,error?:string,models?:AgentModel[],chats:ChatHeader[],jobs:Job[]
+  connected:boolean,error?:string,models:AgentModel[],chats:ChatHeader[],jobs:Job[]
 }

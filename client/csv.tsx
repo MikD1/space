@@ -4,6 +4,7 @@ import {
   ChevronDown, Ellipsis, Pencil, Plus, TableProperties, Trash2
 } from 'lucide-react'
 import {editCsv, joinCsvText, parseCsv, type CsvEdit} from '../shared/csv.ts'
+import {csvLinkTarget} from '../shared/csv-links.ts'
 import type {Draft, Page, SpaceWindow} from './window.ts'
 import {CsvSource} from './csv-source.tsx'
 import './csv.css'
@@ -94,7 +95,10 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
   const {rows,header} = table
   const text = draft.text
   const grid = useRef<HTMLDivElement>(null)
-  const [focus,setFocus] = useState<Cell>()
+  const match = page.csvMatch?.rev === draft.rev && text === draft.saved && draft.conflict === undefined
+    ? page.csvMatch : undefined
+  // A return to this tab restores its scroll position, even after a search.
+  const [focus,setFocus] = useState<Cell|undefined>(page.scrollLeft === undefined ? match : undefined)
   const placed = useRef<Cell>(undefined)
   const [session,setSession] = useState<Session>()
   const [popup,setPopup] = useState<Popup>()
@@ -134,6 +138,12 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
   },[session,active,popup,text,focus,top,bottom,left,right])
 
   useLayoutEffect(() => {
+    // A replacement may put an unrelated record under the search focus.
+    if (focus && focus === page.csvMatch && !match) {
+      grid.current?.querySelector<HTMLElement>('td:focus')?.blur()
+      setFocus(undefined)
+      return
+    }
     // A row added at the end of a long file mounts after scrolling. Once
     // focus is placed, normal scrolling must not pull the editor back.
     if (!focus || placed.current===focus) return
@@ -153,7 +163,7 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
       element.scrollIntoView({block:'nearest',inline:'nearest'})
       if (!session) element.focus({preventScroll:true})
     }
-  },[focus,top,bottom,left,right])
+  },[focus,match,top,bottom,left,right])
 
   function show(action:Menu|Prompt) { setPopup({text,action}) }
   function apply(edit:CsvEdit, editing?:Session) {
@@ -268,9 +278,20 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
               {cells.slice(left,right).map((value,k) => {
                 const column = left + k
                 const editing = same(active,row,column) ? active : undefined
+                const target = csvLinkTarget(draft.path,value)
                 return <td data-r={row+1} data-c={column} key={column} tabIndex={same(stop,row,column) ? 0 : -1}
+                  aria-current={same(match,row,column) || undefined}
                   style={{textAlign:numeric[column] ? 'right' : 'left'}}
                   onClick={e => {
+                    if ((e.ctrlKey || e.metaKey) && (value.startsWith('./') || value.startsWith('../'))) {
+                      e.preventDefault()
+                      app.run(async () => {
+                        if (!target || !app.data.tree.some(file => !file.dir && file.path === target))
+                          throw Error('File unavailable: '+value)
+                        await app.open(target,true)
+                      })
+                      return
+                    }
                     if (!editing) begin({row,column},cellOffset(e.currentTarget,e.clientX,e.clientY))
                   }}
                   onBlur={e => {
@@ -281,7 +302,10 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
                   onKeyDown={e => keydown(e,row,column)}>
                   {editing ? <CellEditor session={editing} value={value} label={'Edit '+columnName(table,column)+' in row '+(row+1)}
                     change={next => apply({kind:'set',row,column,value:cellText(value,next)},editing)}/> :
-                    <div className="csv-value" title={value}>{value.replace(/\r\n?|\n/g,' ↵ ')}</div>}
+                    <div className={'csv-value'+(target ? ' csv-link' : '')}
+                      title={target ? value+'\nCtrl or Cmd + click to open in a new tab' : value}>
+                      {value.replace(/\r\n?|\n/g,' ↵ ')}
+                    </div>}
                 </td>
               })}
               {right < header.length && <td aria-hidden="true" colSpan={header.length-right}/>}

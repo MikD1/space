@@ -130,7 +130,7 @@ function NameField({app}: {app: SpaceWindow}) {
       <button type="button" title="Cancel (Esc)" aria-label={entry ? 'Cancel' : 'Cancel new ' + kind} onClick={cancel}><X/></button>
     </div>
     <div id="file-name-info">
-      {count !== undefined && <div role="status">{count} {count === 1 ? 'note needs' : 'notes need'} link updates</div>}
+      {count !== undefined && <div role="status">{count} {count === 1 ? 'file needs' : 'files need'} link updates</div>}
       {app.error && <div role="alert">{app.error}</div>}
     </div>
   </form>

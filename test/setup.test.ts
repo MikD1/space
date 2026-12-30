@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { ChatMessage, Context } from '../shared/agent.ts'
 import { windowTest } from './browser.ts'
+import { connectFixture } from './fixture.ts'
 
 test('a narrow start page offers note actions and supports writing without Codex', async t => {
   let connections = 0
@@ -42,13 +43,13 @@ test('workspace setup starts with a user message in Chat and an agreed preferenc
   const rule = 'Use YYYY-MM-DD in filenames.'
   const requests:{mode:string,context:Context,messages:ChatMessage[]}[] = []
   const {root,page,button,read,file,service} = await windowTest(t,{'Plan.md':'Existing plan'},{},{
-    async connect() {},
-    async run({call,delta,prompt}) {
+    connect:connectFixture,
+    async run({call,completed,prompt}) {
       requests.push(JSON.parse(prompt))
       const answer = await call({action:'ask',args:{question:'Save this date format for all filenames?'}})
       if (answer !== 'Yes') return
       await call({action:'save',op:'preference',requested:true,args:{path,base:'absent',text:rule}})
-      delta('Saved your [preference](.space/instructions.md).')
+      completed('Saved your [preference](.space/instructions.md).',{id:'answer'})
     }
   })
   const chat = page.getByRole('complementary',{name:'Chat'})

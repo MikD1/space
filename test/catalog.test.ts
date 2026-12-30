@@ -34,7 +34,11 @@ test('the private catalog controls every browser command with an acknowledgment 
   },{},control.driver)
   let window = ''
   page.on('request',req => { if (req.url().endsWith('/api')) window = req.postDataJSON().window })
+  // The reader renders before navigation finishes saving the active tab.
+  const saved = page.waitForResponse(res => res.url().endsWith('/api') &&
+    res.request().postDataJSON().action === 'saveTabs')
   await file('Plan').click()
+  await (await saved).finished()
   await button('Edit Markdown').waitFor()
   const {send} = helpers(service,()=>window)
   await send('commands')
@@ -188,7 +192,7 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('mkdir',{path:'Images'},'images')
   await use('icon',{path:'Images',icon:'Book'},'icon')
   const image = 'Images/Cover.png'
-  await use('upload',{path:image,base64:'AQID'},'cover')
+  await use('upload',{path:image,base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='},'cover')
   const poster = await use('downloadAttachment',{url:'https://example.invalid/art',name:'Poster.gif'},'poster') as {change:Row}
   assert.match(poster.change.paths[0],/\/Poster\.gif$/)
   await use('resource',{path:image,base:revision(image)})
@@ -200,7 +204,8 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('editCsv',{path:csv,base:table.rev,edit:{kind:'set',row:0,column:0,value:'010'}},'amount')
   assert.equal((await use('read',{path:csv}) as Note).text,'Amount\n010')
   await use('save',{path:note,text:'![Cover]('+image+')',base:'absent'},'story')
-  await use('attachment',{path:image,note})
+  await use('attachment',{path:image})
+  await use('csvLinks',{source:csv,missing:true})
   await use('move',{path:note,to:'Book.md',base:revision(note)},'title')
   const current = await use('read',{path}) as Note
   const change = await use('task',{path,base:current.rev,box:current.text.indexOf('['),edit:{done:true}},'done') as {change:Row}

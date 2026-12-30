@@ -14,18 +14,18 @@ export const coverage = z.strictObject({
   indexed: offset, total: offset, skipped: z.array(z.string())
 })
 export const searchArgs = z.strictObject({
-  query: z.string().max(256).regex(/^[^\0]*$/), scope: z.enum(['notes','chats','all']).optional(), ...resultPage
+  query: z.string().max(256).regex(/^[^\0]*$/), scope: z.enum(['notes','chats','csv','all']).optional(), ...resultPage
 })
 const reference = { path, rev: z.string() }
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
-const passage = {
-  ...reference, title: z.string(), titleMatch: z.boolean(),
-  excerpt: z.string(), highlight: offset, length: offset,
-  from: offset, to: offset
+const snippet = {
+  ...reference, title: z.string(), excerpt: z.string(), highlight: offset, length: offset
 }
+const passage = { ...snippet, titleMatch: z.boolean(), from: offset, to: offset }
 const hit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('note'), ...passage }),
-  z.strictObject({ kind: z.literal('chat'), ...passage, conversation: id, message: id })
+  z.strictObject({ kind: z.literal('chat'), ...passage, conversation: id, message: id }),
+  z.strictObject({ kind: z.literal('csv'), ...snippet, row: offset, column: offset })
 ])
 export const searchResult = z.strictObject({ items: z.array(hit), coverage, next: offset.optional() })
 

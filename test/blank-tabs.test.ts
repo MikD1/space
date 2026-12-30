@@ -74,13 +74,13 @@ test('a folder matching the internal start page identifier cannot select or rena
   await button('New tab').click()
   await tab('New tab').waitFor()
   assert.equal(await page.locator('.tree-item[aria-current]').count(),0)
-  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,[':blank/Route.md','blank']))
+  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file::blank/Route.md','blank']))
   await file(':blank').press('F2')
   const name = page.getByLabel('Rename',{exact:true})
   await name.fill('Travel')
   await name.press('Enter')
   await file('Travel').waitFor()
-  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['Travel/Route.md','blank']))
+  await t.waitFor(() => assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:Travel/Route.md','blank']))
   await page.reload()
   await tab('New tab').waitFor()
   assert.equal(await tab('New tab').getAttribute('aria-selected'),'true')
@@ -177,7 +177,7 @@ test('save and picker failures keep the current tab ready for a retry', async t 
 test('restoration keeps blank tabs distinct from workspace names across reorder, resize and moves', async t => {
   const {page,button,tab,service,read,restart,browser} = await windowTest(t,{
     'blank/New tab.md':'Real note', 'Map.md':'Map',
-    '.space/tabs.json':JSON.stringify({targets:['blank/New tab.md','Map.md'],active:0,lastMove:null})
+    '.space/tabs.json':JSON.stringify({targets:['file:blank/New tab.md','file:Map.md'],active:0,lastMove:null})
   })
   await page.getByText('Real note').waitFor()
   const plus = page.getByRole('main').getByRole('button',{name:'New tab',exact:true})
@@ -199,7 +199,7 @@ test('restoration keeps blank tabs distinct from workspace names across reorder,
   })
   await t.waitFor(() => {
     const {targets,active} = JSON.parse(read('.space/tabs.json'))
-    assert.deepEqual(targets,['blank/New tab.md','blank','Map.md','blank'])
+    assert.deepEqual(targets,['file:blank/New tab.md','blank','file:Map.md','blank'])
     assert.equal(active,3)
   })
   await page.reload()

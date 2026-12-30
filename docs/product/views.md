@@ -35,6 +35,8 @@ The view writes to the original CSV. Correcting a fare changes that record in pl
 
 A view can change one cell, insert a row or remove a row per action. Removing a row takes effect immediately and can be [undone](history.md#undo-one-change-or-a-group). The [view API](../../sdk/README.md#csv-files) limits changes to data rows.
 
+A view can show a local cover image directly by path, even if the record has no note. A [file link in the CSV](workspace.md#link-files-from-csv) keeps the path up to date when you move the image. Displaying an image alone creates no link.
+
 ## Saving a view
 
 Changing a filter affects the current tab. To keep those settings in **Files**, choose **Save view** on the right of the navigation row. Select a folder and enter an unused name. Each save creates a new `*.view.md` settings file and opens it in the same tab. **Back** returns to the previous view. Rename the file to change the variant’s name.
@@ -51,7 +53,7 @@ Even after deleting the last file and restarting Space, you can reopen the view 
 
 ## What runs when you open a view
 
-Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete a note from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
+Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. A view can read ordinary notes, CSV tables and supported images, including shared attachments. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete a note from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
 
 Updating shared custom code or undoing an update affects every file that uses it. Moving a note, CSV file or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 

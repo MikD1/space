@@ -56,7 +56,7 @@ test('CSV tabs share autosaved edits and local undo across the table and source'
   await page.getByRole('tab',{name:path}).nth(1).waitFor()
   await button('Amount EUR').waitFor()
   await file('Trip').click()
-  await t.waitFor(()=>assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:'+path,'Trip.md']))
+  await t.waitFor(()=>assert.deepEqual(JSON.parse(read('.space/tabs.json')).targets,['file:'+path,'file:Trip.md']))
   await page.reload()
   await page.getByRole('tab',{name:path}).click()
   await button('Amount EUR').waitFor()

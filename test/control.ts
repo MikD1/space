@@ -6,12 +6,13 @@ import type { TestContext } from 'node:test'
 import type { Driver, Turn } from '../server/driver.ts'
 import type { AgentRequest, AgentState, Chat } from '../shared/agent.ts'
 import { start } from '../server/http.ts'
+import { connectFixture } from './fixture.ts'
 
 // Hold a model turn open so tests can drive the same capability passed to MCP.
 export function controller() {
   let turn!:Turn
   const driver:Driver = {
-    connect:async () => {},
+    connect:connectFixture,
     async run(value) {
       turn = value
       await once(turn.signal,'abort')

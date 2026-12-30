@@ -6,6 +6,7 @@ import type { ViewState } from '../shared/bridge.ts'
 import { readTranscript } from '../shared/search.ts'
 import { serializeCustom, type LoadedSource } from '../shared/views.ts'
 import { releaseTest } from './release.ts'
+import { connectFixture } from './fixture.ts'
 
 const source = 'Books/Reading List.md'
 const books = `# Reading List
@@ -86,30 +87,30 @@ test('release · Codex chooses three live unread books and marks one through the
     [source]:books,'All Books.view.md':all,'Want to Read.view.md':unread,
     ...files
   },{
-    async connect() {},
-    async run({prompt,call,delta}) {
+    connect:connectFixture,
+    async run({prompt,call,completed}) {
       const request:Request = JSON.parse(prompt)
       const text = request.messages.at(-1)!.text
       const {revision,custom} = await call({action:'inspect',args:{}}) as {revision:number,custom:Shelf}
       turns.set(text,{...request,custom})
       if (text===open) {
         await call({action:'command',args:{action:'open',revision,args:{path:'All Books.view.md'}}})
-        delta('Opened All Books.')
+        completed('Opened All Books.',{id:'answer'})
       } else if (text===sort || text===redraw) {
         const {api,html,css,js,rev} = await call({action:'loadSource',args:{implementation}}) as LoadedSource
         const source = text===sort?{api,html,css,js:js.replace("['Title']","['Title', 'Author']")}:plain
         await call({action:'updateSource',op:'layout',requested:true,args:{implementation,base:rev,source}})
-        delta(text===sort?'Added author sorting.':'Replaced the covers.')
+        completed(text===sort?'Added author sorting.':'Replaced the covers.',{id:'answer'})
       } else if (text===choose) {
         const selected = custom.selection!.title
         const titles = custom.actions.filter(action=>action.name.endsWith('.read'))
           .map(action=>action.description.split(' · ')[1])
-        delta([selected,...titles.filter(title=>title!==selected).slice(0,2)].join(', '))
+        completed([selected,...titles.filter(title=>title!==selected).slice(0,2)].join(', '),{id:'answer'})
       } else {
         assert.equal(text,mark)
         const {name,args} = custom.actions.find(action=>action.action==='task' && action.args.box===custom.selection!.box)!
         await call({action:'invokeView',op:'read',requested:true,args:{revision,instance:custom.instance,name,args}})
-        delta('Marked '+custom.selection!.title+' as read.')
+        completed('Marked '+custom.selection!.title+' as read.',{id:'answer'})
       }
     }
   })

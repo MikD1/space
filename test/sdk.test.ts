@@ -169,10 +169,9 @@ test('a live update outside the task folder preserves the focused row and its ke
   await page.locator('.source-hit').filter({hasText:'Order a sink'}).waitFor()
 })
 
-test('icon buttons and a referenced image work in a custom card', async t => {
-  const gallery = {name:'Gallery',implementation:'gallery',settings:{source:'Photos.md'}}
+test('icon buttons and a standalone image work in a custom card', async t => {
+  const gallery = {name:'Gallery',implementation:'gallery',settings:{}}
   const {page,file} = await windowTest(t, {
-    'Photos.md':'# Photos\n![Photo](one.gif)',
     'one.gif':Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'),
     'Gallery.view.md':serializeCustom(gallery),
     '.space/views/gallery/index.html':'<main></main>',
@@ -180,7 +179,7 @@ test('icon buttons and a referenced image work in a custom card', async t => {
     '.space/views/gallery/view.md':serializeMetadata(gallery),
     '.space/views/gallery/view.js':`
       const {ui} = Space
-      ui.imagePreview(Space.settings.source, 'one.gif', 'A photo').then(img => {
+      ui.imagePreview('one.gif', 'A photo').then(img => {
         const hide = ui.iconButton('close', 'Hide photo', () => img.hidden = true)
         document.querySelector('main').append(ui.card(img, hide))
       })`

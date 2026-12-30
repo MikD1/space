@@ -56,8 +56,11 @@ function Confirm() {
       </li>)}</ul>
     </details>}
     {references.length ? <>
-      <p>Links from these notes will stop working</p>
-      <ul>{references.map(path => <li key={path}><FileText/>{path}</li>)}</ul>
+      <p>Links from these files will stop working</p>
+      <ul>{references.map(path => {
+        const Glyph = fileIcon(path)
+        return <li key={path}><Glyph/>{path}</li>
+      })}</ul>
     </> : <p>No incoming references found.</p>}
     <footer>
       <button onClick={() => answer(false)}>Cancel</button>

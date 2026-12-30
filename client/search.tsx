@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileText, History,
+import { ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileSpreadsheet, FileText, History,
   MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import type { SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
@@ -10,10 +10,11 @@ import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
 import { Quotation, useMentions } from './prompt.tsx'
 import './search.css'
 
-const groups = ['All','Notes','Chats','Views','Commands'] as const
+const groups = ['All','Notes','Chats','CSV','Views','Commands'] as const
+const sections = ['Commands','Notes','Chats','CSV','Views'] as const
 type Choice = {
   title:string, meta?:string, icon:LucideIcon, hit?:SearchHit,
-  group:'Commands'|'Chats'|'Notes'|'Views', run:(newTab:boolean) => Promise<void> | void
+  group:typeof sections[number], run:(newTab:boolean) => Promise<void> | void
 }
 type View = {implementation:string,name:string,icon:string}
 
@@ -78,7 +79,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     if (group === 'Commands' || browsingViews || !app.link.connected) return
     if (term.length > 256) { setHint('Use up to 256 characters for local search.'); return }
     let live = true
-    const scope = group === 'Notes' ? 'notes' : group === 'Chats' ? 'chats' : 'all'
+    const scope = group.toLowerCase()
     const timer = setTimeout(() => {
       void app.link.call<SearchResult>('search',{query:term,scope,limit:40,cursor}).then(result => {
         if (!live) return
@@ -93,6 +94,32 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   function close() {
     app.overlay = undefined
     app.changed()
+  }
+  function openRecord({path,rev,row,column}:Extract<SearchHit,{kind:'csv'}>,newTab:boolean) {
+    const current = () => app.overlay === overlay && overlay.query === query && overlay.group === group
+    app.run(async () => {
+      if (!current()) return
+      // Check before navigation can flush a different version of this table.
+      const draft = app.drafts.get(path)
+      if (draft && (draft.text !== draft.saved || draft.pending || draft.conflict !== undefined)) {
+        setHint('Finish editing '+path+' before searching again.')
+        return
+      }
+      try {
+        await app.navigate({path,newTab,csvMatch:{row,column,rev}},() => {
+          if (!current()) throw Error('Search closed.')
+          close()
+        })
+      } catch (error) {
+        if (!current()) return
+        if (app.draft?.failure || app.draft?.conflict !== undefined) { close(); throw error }
+        // The snapshot refresh after this action runs the query again.
+        update(undefined)
+        select(0)
+        page(0)
+        setHint('The table changed or is unavailable. Choose a result again.')
+      }
+    })
   }
   function change(text:string,filter = group) {
     if (filter !== group) mentions.clear()
@@ -148,12 +175,18 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
   command(app.space ? 'Hide .space folder' : 'Show .space folder',app.space ? EyeOff : Eye,'space',{show:!app.space})
   command(app.files ? 'Hide Files' : 'Show Files',PanelLeft,'files',{show:!app.files})
   command(app.chat ? 'Hide Chat' : 'Open chat',MessageSquareText,'chat',{show:!app.chat})
-  for (const kind of ['note','chat']) {
+  for (const kind of ['note','chat','csv']) {
     for (const hit of result?.items ?? []) {
       if (hit.kind !== kind) continue
+      const folder = hit.path.split('/').slice(0,-1).join('/')
+      if (hit.kind === 'csv') {
+        choices.push({group:'CSV',title:hit.title,icon:FileSpreadsheet,hit,
+          meta:'Row '+(hit.row+1)+(folder ? ' · '+folder : ''),run:newTab => openRecord(hit,newTab)})
+        continue
+      }
       const chat = kind === 'chat'
       choices.push({group:chat?'Chats':'Notes',title:hit.title,icon:chat?MessageSquareText:FileText,hit,
-        meta: chat ? 'Message' : hit.path.split('/').slice(0,-1).join('/'),
+        meta: chat ? 'Message' : folder,
         run:newTab => {
           if (hit.kind === 'chat') {
             const hits = result!.items.filter(h => h.kind === 'chat')
@@ -215,7 +248,7 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
     {(hint || error || !app.link.connected) && <div className="banner" role="status">{error || hint || 'Disconnected'}</div>}
     {result && <Coverage app={app} coverage={result.coverage}/>}
     <div id="choices" role="listbox" aria-label="Results" className="scroll">
-      {(['Commands','Notes','Chats','Views'] as const).map(section => {
+      {sections.map(section => {
         const rows = choices.map((c,i) => ({...c,i})).filter(c => c.group === section)
         if (!rows.length) return null
         return <section role="group" aria-label={section} key={section}><h3>{section} <span>{rows.length}</span></h3>
@@ -223,9 +256,9 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
             <button type="button" className="match" key={i} id={'choice-'+i} role="option" aria-selected={position===i}
               ref={position === i ? active : undefined} onClick={e => choose(i,e.ctrlKey || e.metaKey)} tabIndex={-1}>
               <Glyph/><span><span className="match-title">
-                <strong>{hit || browsingViews ? highlightedTitle(title,term) : title}</strong>
+                <strong>{browsingViews || hit && hit.kind !== 'csv' ? highlightedTitle(title,term) : title}</strong>
                 <small>{meta}</small></span>
-                {hit && !(hit.titleMatch && hit.to === 0) &&
+                {hit && (hit.kind === 'csv' || !hit.titleMatch || hit.to !== 0) &&
                   <span className="excerpt">{highlight(hit.excerpt,hit.highlight,hit.length)}</span>}</span>
             </button>)}
         </section>

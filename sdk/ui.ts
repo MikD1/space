@@ -101,8 +101,8 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
     return status
   }
 
-  async function imagePreview(note: string, path: string, alt: string) {
-    const {mime, base64} = await Space.query('attachment', {note, path}) as Preview
+  async function imagePreview(path: string, alt: string) {
+    const {mime, base64} = await Space.query('attachment', {path}) as Preview
     const img = element('img', 'image')
     img.alt = alt
     img.src = 'data:' + mime + ';base64,' + base64

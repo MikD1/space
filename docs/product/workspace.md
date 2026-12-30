@@ -21,7 +21,7 @@ The paired chevrons collapse all folders, including nested ones. When every visi
 Opening a note or file preview, following a link or switching tabs expands the file’s parent folders, highlights the row and scrolls it into view. Other branches stay as you left them. You can collapse the branch while reading or editing. It stays closed until you expand it or navigate into it again. If **Files** is hidden, the new location appears when you reopen the panel.
 
 - Open a row’s menu with **…**, right-click or `Shift+F10`. Choose **Note history** on a note to [compare or restore its text](history.md#recover-note-text). **New folder** on a folder creates a subfolder.
-- Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many notes reference its contents.
+- Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many files reference its contents.
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
 - Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
 
@@ -48,11 +48,19 @@ Open `Data/Expenses.csv` from **Files** or a link. Space treats the first record
 - Choose **+** at the right of the header to add a column. Open a column name to rename it, insert a column on either side or delete it. New cells start empty. A table needs at least one column.
 - The pencil opens the original CSV text. The book returns to the table. Both modes and all tabs for that file share one draft. Use the undo and redo arrows for recent edits.
 
-Space [saves automatically and checks for conflicts](notes.md#save-and-resolve-conflicts). Use `Ctrl+S` or `Cmd+S` to write immediately. A [custom view](views.md#work-with-csv-data) reads the saved file. [Change history](history.md) records saved versions. CSV files stay outside note search and task lists.
+Space [saves automatically and checks for conflicts](notes.md#save-and-resolve-conflicts). Use `Ctrl+S` or `Cmd+S` to write immediately. A [custom view](views.md#work-with-csv-data) reads the saved file. [Change history](history.md) records saved versions. [Search Space](search.md#find-a-csv-record) finds saved records in **All** and **CSV**. Task lists use Markdown only.
 
 Use ordinary UTF-8 `.csv` files up to 1 MiB outside `.space/`. Move a downloaded CSV into a workspace folder to edit it. Larger text files show a read-only prefix. Space recognizes comma or semicolon separators, double quotes and multiline values. It keeps leading zeros and displays formulas as text.
 
 Tables support up to 1,000 columns and 100,000 fields including the header. If rows have different widths, quotes are broken or the table exceeds these limits, Space opens the source for editing. For quoting or row errors, **Go to error** jumps to the affected record. Correct the text and choose the book to view the table again.
+
+## Link files from CSV
+
+Put a single path starting with `./` or `../` in a data cell. Start from the folder containing the table. For example, in `Travel/Trips.csv`, `./Trips/Day 1.md` points to `Travel/Trips/Day 1.md` and `../.space/attachments/2026-12/cover.webp` points to a shared image. Use literal spaces and `#` characters. Plain values like `Trips/Day 1.md` stay text.
+
+Click to edit. Hold `Ctrl` or `Cmd` and click to open the file in a new tab. Links work in any column, independently of views. They can point to ordinary workspace files or shared attachments.
+
+Move or rename the table, a linked file or a folder in Space to update verified paths. **Undo** reverses the move and repairs together. Before deleting a file in **Files**, check the list of affected tables and notes. Space leaves missing targets as written. Ask [Codex](skills.md#what-codex-receives) to find broken links.
 
 ## Settings
 

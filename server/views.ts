@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { imageMime } from './file-preview.ts'
-import { parseMarkdown } from '../shared/markdown.ts'
+import { matchesImage } from './attachments.ts'
 import { indexedNote } from '../shared/search.ts'
 import { defaultIcon, implementation, parseMetadata, parseView, serializeCustom, serializeMetadata,
   viewName, viewPath, type CustomView, type Source } from '../shared/views.ts'
@@ -26,14 +26,14 @@ export function sources(store:Store) {
   }
 }
 
-export function attachment(store:Store,path:string,note:string) {
+export function attachment(store:Store,path:string) {
   const mime = imageMime(path)
   const readable = path.startsWith('.space/attachments/') ? allowed(path) : ordinary(path)
-  if (!readable || !mime || !indexedNote(note) ||
-      !parseMarkdown(readText(store,note),note).links.some(link => link.path === path && link.kind !== 'wiki'))
-    throw Error('Expected an image referenced in an ordinary note')
-  const data = store.read(path)
-  if (!Buffer.isBuffer(data)) throw Error('Image unavailable')
+  if (!readable || !mime) throw Error('Expected a local workspace image')
+  const limit = 20*1024*1024
+  const data = store.read(path,limit+1)
+  if (!Buffer.isBuffer(data) || data.length > limit || !matchesImage(mime.slice(6),data))
+    throw Error('Expected a supported image up to 20 MiB')
   return {path,mime,rev:rev(data),base64:data.toString('base64')}
 }
 

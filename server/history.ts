@@ -403,10 +403,30 @@ export class History {
         if (!Buffer.isBuffer(result)) return kept
         text = result.toString()
       }
+      // The most recent reversal also contains the original spelling of CSV
+      // links added since the first move. Redo must restore those cells too.
+      const events = [...this.records.values()]
+      const lastMove = events.findLast(r => r.inverse === id && r.moves?.length)
       const plan = planMove(this.store, from, to, text, undefined, (source,target) => {
-        const previous = this.version(row,target,!redo), changed = this.version(row,source,redo)
+        const event = csvPath(source) && lastMove ? lastMove : row
+        const forward = event === row && redo
+        let currentPath = source, previousPath = target
+        if (csvPath(source)) {
+          // A separate rename, including a parent folder move, can change the
+          // table's path without changing which cells belonged to this move.
+          for (let i=events.length-1;events[i] !== event;i--) {
+            const move = events[i].moves?.find(m => m.to === currentPath)
+            if (move) currentPath = move.from
+          }
+          if (!csvPath(currentPath)) return
+          try { if (this.checkIdentity(event,currentPath) !== source) return }
+          catch { return } // A new table at a reused path has no original cells.
+          previousPath = event.moves?.find(m => m.to === currentPath)?.from ?? currentPath
+          if (!csvPath(previousPath)) return
+        }
+        const previous = this.version(event,previousPath,!forward), changed = this.version(event,currentPath,forward)
         return Buffer.isBuffer(previous) && Buffer.isBuffer(changed)
-          ? {previous:previous.toString(), current:changed.toString()} : undefined
+          ? {previous:previous.toString(), current:changed.toString(), previousPath,currentPath} : undefined
       })
       if (plan.edits.find(e => e.path === from)?.base !== rev(live)) throw Error('Move source changed')
       return plan

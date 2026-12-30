@@ -148,7 +148,7 @@ test('folder icons, F2 and drag moves follow every duplicate tab and repair link
   await page.reload()
   await tab('Tokyo').nth(1).waitFor()
   const restored = JSON.parse(read('.space/tabs.json'))
-  assert.deepEqual(restored.targets, ['Ideas/Tokyo.md', 'Ideas/Tokyo.md'])
+  assert.deepEqual(restored.targets, ['file:Ideas/Tokyo.md', 'file:Ideas/Tokyo.md'])
   assert.equal(restored.active, 1)
   assert.equal(read('Intro.md'), '# Intro\n\n[[Ideas/Tokyo]]')
   await page.locator('.tree .lucide-heart').waitFor()

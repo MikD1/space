@@ -4,12 +4,13 @@ import { once } from 'node:events'
 import type { Turn } from '../server/driver.ts'
 import { writeTranscript } from '../shared/search.ts'
 import { windowTest } from './browser.ts'
+import { connectFixture } from './fixture.ts'
 
 test('Narrow Chat previews only the latest update and folds activity as the answer streams', async t => {
   const started = Promise.withResolvers<Turn>()
   const finish = Promise.withResolvers<void>()
   const {page,button} = await windowTest(t,{},{viewport:{width:375,height:680}},{
-    async connect() {},
+    connect:connectFixture,
     run(turn) {
       turn.signal.addEventListener('abort',() => finish.resolve())
       started.resolve(turn)
@@ -119,7 +120,7 @@ test('Chat keeps questions, unclassified text, partial answers and edits outside
   const question = 'What should I name the file?'
   const ready = Promise.withResolvers<void>()
   const {page,button} = await windowTest(t,{},{},{
-    async connect() {},
+    connect:connectFixture,
     async run({call,delta,signal}) {
       delta('I found your travel notes.',{id:'one',phase:'commentary'})
       const path = await call({action:'ask',args:{question}})

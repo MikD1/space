@@ -24,13 +24,13 @@ model {
       actions = component 'Workspace actions' 'Validates edits, previews manual deletions and applies Codex changes directly' {
         technology 'TypeScript, Zod'
       }
-      documents = component 'Document operations' 'Reads view definitions and CSV records, plans linked moves and validates edits' {
+      documents = component 'Document operations' 'Reads views, images and CSV records, checks file links and plans edits' {
         technology 'TypeScript, mdast'
       }
       history = component 'History' 'Resolves note versions, restores text and plans selective reversals' {
         technology 'TypeScript, Git CLI'
       }
-      queries = component 'Search worker' 'Scans Markdown and serves paged queries with coverage' {
+      queries = component 'Search worker' 'Indexes notes, chat messages and CSV records for paged search with coverage' {
         technology 'Node.js worker_threads, node:sqlite'
       }
       store = component 'Store' 'Saves drafts, records timed versions and recovers interrupted writes' {
@@ -55,7 +55,7 @@ model {
     web -> frame 'opens built-in and custom views and revokes their channels' { technology 'MessageChannel' }
     frame -> web 'queries data and requests a named operation' { technology 'MessageChannel' }
     web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
-    http -> queries 'queries text, messages, tasks and note links'
+    http -> queries 'queries text, CSV records, messages, tasks and note links'
     actions -> queries 'invalidates affected paths'
     queries -> files 'observes and indexes current files'
     http -> jobs 'connects, sends, answers and stops'

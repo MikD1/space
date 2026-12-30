@@ -14,11 +14,11 @@ const models:AgentModel[] = [
 ]
 
 test('Settings separates mode defaults, Chat saves a draft choice and reset follows changes', async t => {
-  const calls:(ModelChoice|undefined)[] = []
+  const calls:ModelChoice[] = []
   let connected = 0
   const {page,button,root,file} = await windowTest(t,{'Plan.md':'Friday'}, {},{
     async connect() { connected++; return models },
-    async run({codex,delta}) { calls.push(codex); delta('Reply '+calls.length) }
+    async run({codex,completed}) { calls.push(codex); completed('Reply '+calls.length,{id:'answer'}) }
   })
   const settings = page.getByRole('dialog',{name:'Settings'})
   const chat = settings.getByRole('group',{name:'Chat'})
@@ -106,7 +106,7 @@ test('Settings separates mode defaults, Chat saves a draft choice and reset foll
 
 test('Unavailable choices preserve the text and narrow pickers close before the side panel', async t => {
   const old = {model:'former',effort:'medium'}
-  const calls:(ModelChoice|undefined)[] = []
+  const calls:ModelChoice[] = []
   const requests:string[] = []
   let promptText = ''
   const {page,button} = await windowTest(t,{
@@ -117,11 +117,11 @@ test('Unavailable choices preserve the text and narrow pickers close before the 
     ]})
   },{viewport:{width:320,height:470}},{
     async connect() { return models },
-    async run({codex,delta,prompt}) {
+    async run({codex,completed,prompt}) {
       calls.push(codex)
-      if (calls.length === 1) { promptText = prompt; delta('Found the plan.'); return }
+      if (calls.length === 1) { promptText = prompt; completed('Found the plan.',{id:'answer'}); return }
       if (calls.length === 2) throw Error('Try a different model.')
-      delta('Ready')
+      completed('Ready',{id:'answer'})
     }
   })
   page.on('request',req => {
@@ -192,13 +192,13 @@ test('Unavailable choices preserve the text and narrow pickers close before the 
 })
 
 test('Search Space can retry its last failed model request after reloading or dismiss it', async t => {
-  const calls:(ModelChoice|undefined)[] = []
+  const calls:ModelChoice[] = []
   const {page,button} = await windowTest(t,{}, {}, {
     async connect() { return models },
-    async run({codex,delta}) {
+    async run({codex,completed}) {
       calls.push(codex)
       if (calls.length !== 2) throw Error('Model unavailable. Choose a replacement.')
-      delta('Completed.')
+      completed('Completed.',{id:'answer'})
     }
   })
   const query = page.getByRole('combobox',{name:'Search Space'})

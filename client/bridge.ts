@@ -19,12 +19,11 @@ function query(host: Host, name: string, args: unknown) {
   const request = validate(name,args)
   switch (request.action) {
     case 'read': ordinaryNote(request.args.path); break
-    case 'attachment': ordinaryNote(request.args.note); break
     case 'search':
       if (request.args.scope && request.args.scope !== 'notes') throw Error('Only note search is available.')
       request.args.scope = 'notes'
       break
-    case 'sources': case 'links': case 'tasks': case 'csv': break
+    case 'sources': case 'links': case 'tasks': case 'csv': case 'attachment': break
     default: throw Error('Unsupported view query.')
   }
   return host.query(request.action,request.args)

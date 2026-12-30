@@ -1,10 +1,11 @@
 // The parent owns a disposable workspace. Kill the service process without
 // unwinding a single finally block, just as a VM shutdown would.
 import { start } from '../server/http.ts'
+import { connectFixture } from './fixture.ts'
 
 const [root,phase] = process.argv.slice(2)
 const service = await start(root,0,{
-  async connect() {},
+  connect:connectFixture,
   async run(turn) {
     const store = service.workspace.store
     store['fault'] = point => {

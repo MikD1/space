@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { appServer } from '../server/codex-sandbox.ts'
 import { privateTools } from '../server/mcp.ts'
 import { Workspace } from '../server/workspace.ts'
+import { fixtureChoice } from './fixture.ts'
 
 for (const [title,token] of [
   ['reads GitHub history and saves an undoable project note','github_pat_fixture'],
@@ -74,7 +75,7 @@ for (const [title,token] of [
   const prompt = expired ? 'Add local notes to Project.md.' : 'Summarize demo/maps and its history in Project.md.'
   const actor = {window:'test',assignment:'project',attempt:'first'}
   tools.activate({
-    root,prompt,signal:t.signal,progress:()=>{},delta:()=>{},
+    root,prompt,codex:fixtureChoice,signal:t.signal,progress:()=>{},delta:()=>{},completed:()=>{},
     call:async ({action,args,op}) => {
       assert.ok(action==='read' || action==='save')
       return workspace.execute(action,args,op,actor)
