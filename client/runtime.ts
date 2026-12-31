@@ -1,5 +1,6 @@
 import './fonts.ts'
 import { createUI } from '../sdk/ui.ts'
+import { createData, type Refresh } from '../sdk/watch.ts'
 import css from '../sdk/theme.css?raw'
 import type { ViewContext, ViewState } from '../shared/bridge.ts'
 import type { Source } from '../shared/views.ts'
@@ -20,7 +21,8 @@ const keyName = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Key
 const repeat = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'repeat')!.get!)
 const keyModifier = Function.prototype.call.bind(KeyboardEvent.prototype.getModifierState)
 const pointerModifier = Function.prototype.call.bind(MouseEvent.prototype.getModifierState)
-const listeners = new Set<() => void>()
+const listeners = new Set<(changes:Refresh) => void>()
+const drafts = new Set<() => void>()
 const pending = new Map<number,{resolve:(value:unknown)=>void, reject:(error:Error)=>void}>()
 let state: ViewState, context: ViewContext, serial = 0, publication = 0, closed = false
 let input: Event | undefined, inputVersion = 0, keyboard = false, consumedKey = false, consumedAt = -1
@@ -124,6 +126,10 @@ function start(source: Source, initial: ViewState, scroll: number) {
   const root = getComputedStyle(document.documentElement)
   const tokens = ['ink','subtle','dim','line','hover','blue','wash','focus','paper','space','font']
   const theme = Object.fromEntries(tokens.map(key => [key,root.getPropertyValue('--' + key).trim()]))
+  function subscribe(callback:(changes:Refresh)=>void) {
+    listeners.add(callback)
+    return () => listeners.delete(callback)
+  }
   const api = {
     version:1, theme,
     get name() { return context.name },
@@ -141,12 +147,21 @@ function start(source: Source, initial: ViewState, scroll: number) {
     },
     invoke,
     subscribe(callback: () => void) {
-      listeners.add(callback)
-      return () => listeners.delete(callback)
+      return subscribe(() => callback())
     }
   }
-  const ui = createUI(api,() => actionsVersion)
-  Object.defineProperty(window,'Space',{value:Object.freeze(Object.assign(api,{ui}))})
+  const helpers = createData(api.query,subscribe)
+  function holdDraft(disable:()=>void) {
+    drafts.add(disable)
+    if (drafts.size === 1) send({type:'editing',payload:true})
+    return () => {
+      if (drafts.delete(disable) && !drafts.size) send({type:'editing',payload:false})
+    }
+  }
+  const ui = createUI(api,() => closed ? -1 : actionsVersion,holdDraft,listener => subscribe(({paths,reset}) => {
+    if (reset || paths.length) listener(reset ? undefined : new Set(paths))
+  }))
+  Object.defineProperty(window,'Space',{value:Object.freeze(Object.assign(api,helpers,{ui}))})
   document.body.innerHTML = source.html
   const script = document.createElement('script')
   script.textContent = source.js
@@ -159,6 +174,8 @@ function close() {
   closed = true
   send({type:'close'})
   listeners.clear()
+  for (const disable of drafts) disable()
+  drafts.clear()
   for (const request of pending.values()) request.reject(new NativeError('The view was closed.'))
   pending.clear()
 }
@@ -184,7 +201,7 @@ channel.port1.onmessage = event => {
       case 'close': return close()
       case 'refresh':
         context = message.context
-        for (const callback of listeners) callback()
+        for (const callback of [...listeners]) callback(message.changes)
         return
       case 'response': {
         const request = pending.get(message.id)

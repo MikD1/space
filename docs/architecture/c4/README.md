@@ -53,8 +53,8 @@ graph TB
   PublicWeb@{ shape: rectangle, label: "Public web" }
   User -. "`uses Space`" .-> Space.Web
   User -. "`edits files externally`" .-> Space.Files
-  Space.Web -. "`opens built-in and custom views
-and revokes their channels`" .-> Space.Frame
+  Space.Web -. "`opens views, reports source
+changes and closes channels`" .-> Space.Frame
   Space.Web -. "`requests actions and
 receives updates`" .-> Space.Api
   Space.Frame -. "`queries data and requests
@@ -157,7 +157,7 @@ operation metadata`" .-> SpaceGit
 
 ### How a view updates a CSV record
 
-Filtering or sorting a view preserves the data row position from its last read. A user interaction invokes one published edit. A stale revision stops the edit before it can affect a different row.
+The SDK maps named fields to their original positions after filtering or sorting. One interaction applies all changes to a single row. A stale revision rejects the entire edit.
 
 ```mermaid
 ---
@@ -175,16 +175,17 @@ graph TB
   SpaceFiles -. "`Supplies the original bytes`" .-> SpaceApi
   SpaceApi -. "`Returns header, rows and revision`" .-> SpaceWeb
   SpaceWeb -. "`Delivers source positions and values`" .-> SpaceFrame
-  User -. "`Chooses a correction in the view`" .-> SpaceWeb
+  SpaceFrame -. "`Publishes the fields to update`" .-> SpaceWeb
+  User -. "`Chooses Save in the view`" .-> SpaceWeb
   SpaceFrame -. "`Invokes a published edit`" .-> SpaceWeb
-  SpaceWeb -. "`Sends revision and source cell`" .-> SpaceApi
-  SpaceApi -. "`Checks the revision and saves the edit`" .-> SpaceFiles
-  SpaceApi -. "`Records the change for undo`" .-> SpaceGit
+  SpaceWeb -. "`Sends revision, row and fields`" .-> SpaceApi
+  SpaceApi -. "`Checks revision and saves one row`" .-> SpaceFiles
+  SpaceApi -. "`Records one change for undo`" .-> SpaceGit
   SpaceApi -. "`Reports the saved revision`" .-> SpaceWeb
-  SpaceWeb -. "`Notifies the view to refresh`" .-> SpaceFrame
+  SpaceWeb -. "`Identifies the changed table for refresh`" .-> SpaceFrame
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceFrame,SpaceWeb,SpaceFiles,SpaceApi,SpaceGit primary
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### What Codex receives on each attempt
@@ -324,8 +325,8 @@ graph TB
     LocalVm.Installation@{ shape: disk, label: "Space installation" }
     LocalVm.Files@{ shape: disk, label: "Workspace" }
   end
-  LocalHost.Web -. "`opens built-in and custom views
-and revokes their channels`" .-> LocalHost.Frame
+  LocalHost.Web -. "`opens views, reports source
+changes and closes channels`" .-> LocalHost.Frame
   LocalHost.Frame -. "`queries data and requests
 a named operation`" .-> LocalHost.Web
   LocalVm.Api -. "`lists models and sends the core

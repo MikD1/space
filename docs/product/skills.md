@@ -49,9 +49,9 @@ Space sends its [installed core](../../guidance/instructions.md) as developer in
 
 The catalog lists each skill’s folder name and path. Space checks the first 4 KiB for a summary of up to 240 characters. It uses the single-line `description:` field between the `---` lines above or falls back to a leading `# Title`. Both are optional. Keep secrets out of instructions and skills.
 
-Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. For view development, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md` and inspect example views.
+Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. When creating a view, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md` and inspect the [expense editor](../../sdk/recipes/expenses/view.js). The example shows how to follow a CSV file and save several fields together.
 
-A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read`, `save` or `patch`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
+A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read`, `save` or `patch`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. Ask for changes to one record together to get a single undo step. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
 
 Try “Which records use this cover?” or “Find broken links in Travel/Trips.csv.” Codex can [check CSV links](../architecture/tools.md#editing-csv-files) and report the table, row and column, including when a view is closed.
 

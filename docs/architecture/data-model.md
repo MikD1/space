@@ -36,7 +36,7 @@ erDiagram
 |---|---|
 | Workspace | Selected directory and repository rooted there |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
-| [CSV record](design.md#csv-files) | A positional array of strings derived from the file. The first record gives the header. A data cell is addressed by path, revision, zero-based data row and column. Only the CSV bytes persist |
+| [CSV record](design.md#csv-files) | A positional array of strings derived from the file. The first record gives the header. The SDK maps names to original column positions. One edit can address several columns in the same path, revision and zero-based data row. Only the CSV bytes persist |
 | [Attachment](design.md#documents-and-images) | A regular file that notes and CSV records can reference. Editor uploads and Codex web downloads use `.space/attachments/YYYY-MM/`. Several notes can share one file |
 | Target | `file:<path>` for all files, `blank` for the start page, `history` or `view:<id>` for a catalog entry such as `view:tasks`. Duplicates are allowed |
 | Tab list | Local `.space/tabs.json` stores ordered targets, the active index and a move ID for reconciliation. An empty list has index `-1` |

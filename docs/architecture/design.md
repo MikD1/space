@@ -164,7 +164,9 @@ An [editable CSV](../product/workspace.md#edit-csv-files) is an ordinary workspa
 
 The [shared parser](../../shared/csv.ts) treats the first record as a header and counts its unquoted commas and semicolons to infer the separator. Ties use comma. Keep values as strings, including repeated or empty headers. Limit tables to 1,000 columns and 100,000 fields including the header. Require equal record widths. Preserve the UTF-8 byte order mark, original field spelling and record endings where possible. Quote changed fields when needed. A source edit can change the structure or repair a broken file.
 
-A [view](../../sdk/README.md#csv-files) queries a specific file with `csv` and publishes an `editCsv` action for one cell, row insertion or row deletion. The host checks the invocation and limits the operation to ordinary CSV paths. The service verifies the revision before using the original zero-based data row and column. Reject stale or out-of-range operations. Views cannot replace the file or edit headers. Codex can also use the existing text tools. These edits use the same file and history as direct edits. No conversion or persistent row identifier is required.
+A [view](../../sdk/README.md#csv-files) reads a table with `csv` and publishes one `editCsv` action. It can insert or delete a data row or update one or more cells in one row. The SDK maps exact header names to original column positions and retains the source row and revision through sorting and filtering. Required names must occur exactly once. Other columns may appear in any order.
+
+The host checks the invocation and limits the operation to ordinary CSV paths. The service verifies the file revision and all positions before committing the change. An empty change list, duplicate target column, invalid value or stale revision rejects the whole update. One undo covers every changed field. A view cannot replace the file or edit headers. No persistent row identifier is required.
 
 The [CSV link resolver](../../shared/csv-links.ts) treats an entire data cell beginning with `./` or `../` as a literal file path relative to the table. Reject paths outside the workspace and service paths other than `.space/attachments/`. Navigation, [Codex link checks](tools.md#editing-csv-files), deletion previews and repairs use this rule. Check current targets on disk independently of the note graph. When the source or target moves, repair verified fields in the same commit, preserving unrelated cells and an explicit prefix. A repair that exceeds the table limit prevents the move.
 
@@ -536,6 +538,14 @@ Reject writes that lack a matching invocation, including attempts to start a new
 
 **View isolation.** Space runs each instance in a [sandboxed iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe#sandbox) with scripts enabled and a separate opaque origin. Use a dedicated [message channel](https://developer.mozilla.org/en-US/docs/Web/API/Channel_Messaging_API/Using_channel_messaging) for that instance. The host checks the caller, action and arguments and owns the service connection. Keep credentials, raw filesystem access and confirmation controls outside the frame. Verify isolation, resource loading rules and rejected calls from stale instances in the target browsers. The [VS Code webview design](https://code.visualstudio.com/api/extension-guides/webview) provides a reference for messaging and theme variables. Serve the frame with a restrictive [content security policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy). Supply local assets and approved attachments through the host. Block direct network requests and access to the browser's application session. Close the channel and invalidate pending calls when the instance is replaced.
 
+### View updates
+
+The [host](../../client/view-updates.ts) compares window snapshots for the active frame. It tracks validated file queries before dispatch, including missing targets. It reports changed paths previously queried by that frame. After a `sources` request it also reports additions and removals among ordinary notes and folders. Index notifications invalidate index queries. A reconnect refreshes the data even if the latest snapshot looks unchanged.
+
+A [watch](../../sdk/watch.ts) caches query results within one subscription. Each load records the files, folder queries and index reads it uses. Subsequent loads reuse unchanged reads, discard superseded results and release unused entries. Connected covers share image requests by path. Keep active forms separate from replaced lists. When the edited file changes, revoke the pending save and retain the entered values for review. Closing the frame releases the subscriptions.
+
+The SDK tells the host when a CSV form opens and when the last one closes. This flag grants no actions. A source move revokes the old instance immediately. If a form is still open, the host keeps the disconnected frame visible for copying until the user reloads the repaired view. A save acknowledgment can close a form only if its current proposal still matches the submitted values.
+
 ### Optional Space UI SDK
 
 Space includes the [SDK, working examples and review checks](../../sdk/README.md). A saved view must work offline with the VM running, including when Codex is disconnected. The installed Space release provides a versioned API reference and the matching component library locally. Codex can read the reference at `/sdk/README.md` through an offline command.
@@ -543,8 +553,8 @@ Space includes the [SDK, working examples and review checks](../../sdk/README.md
 | What Space provides | How a view can use it |
 | --- | --- |
 | Theme and icons | Use the same CSS variables for text, backgrounds, dividers, focus, typography and spacing as built-in views. A custom drawing can read the theme without importing any components. |
-| Basic controls | Reuse buttons, icon buttons with accessible names and tooltips, checkboxes, menus, filters, section headings, lists, cards and empty states. Share keyboard behavior and focus styling with the [prototype](../product/mockup.html). |
-| Workspace controls | Compose a task row with completion, due date, postponement and source navigation, or use a note link and image preview in a custom card. Built-in and custom views share the controls and their underlying actions. |
+| Basic controls | Use tabs, segmented buttons, search fields and filter bars alongside buttons, checkboxes, menus, headings, lists, cards and empty states. |
+| Workspace controls | Compose task rows, note links and local covers. Bind a form's Save button to one published CSV edit. Built-in and custom views share the controls and underlying actions. |
 | Authoring reference | Start with the installed API reference and a working example. Prefer shared controls where they fit. Show how to mix custom rendering with the theme, expose actions, report selection and handle updates. |
 | [Review checks](../../sdk/README.md#check-a-view) | Check keyboard navigation, empty data, narrow windows, action discovery and undo. Use the same checks for a view built entirely from custom controls. |
 

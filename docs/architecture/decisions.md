@@ -2,6 +2,14 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2026-12-31 · Keep view dependencies local to each watch
+
+The browser compares snapshots it already receives and tells the frame when queried files or the list of ordinary sources change. A [watch](../../sdk/README.md#watch-data) tracks reads through its own loader and reuses unchanged results. This avoids separate server subscriptions and keeps the full workspace inventory outside the frame. Independent watches can read the same file twice. Reconnecting reloads watched data to cover missed updates.
+
+## 2026-12-31 · Commit a form edit as one CSV row change
+
+The [SDK](../../sdk/README.md#csv-files) resolves named fields to column positions at the original file revision. Publishing the complete set of edits for one row gives the user one Save and one Undo. A concurrent change anywhere in the file invalidates the entire proposal, so the form keeps its draft for review.
+
 ## 2026-12-31 · Recognize explicit relative paths in CSV cells
 
 A [CSV link](../product/workspace.md#link-files-from-csv) occupies a single data cell and starts with `./` or `../`. The table stays portable across views without a schema file. Space can report missing targets and repair verified links without guessing which columns contain paths. Existing plain paths require an explicit prefix to participate.

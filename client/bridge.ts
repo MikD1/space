@@ -1,21 +1,24 @@
 import { validate } from '../shared/api.ts'
 import { ordinaryNote, viewOperation, viewState, type Binding, type ViewContext, type ViewState } from '../shared/bridge.ts'
 import type { Source } from '../shared/views.ts'
+import { viewUpdates } from './view-updates.ts'
 
 type Host = {
   current: () => boolean
+  snapshot: () => Parameters<typeof viewUpdates>[0]
   context: () => ViewContext
   shortcut: (command:'search'|'back'|'forward') => void
   initialScroll?: number
   scroll?: (y:number) => void
   publish: (state: ViewState) => void
+  editing: (active:boolean) => void
   query: (action: string, args: object) => Promise<unknown>
   perform: (operation: ReturnType<typeof viewOperation>,
     alive: () => boolean, newTab: boolean) => Promise<unknown>
   failed: (message: string) => void
 }
 
-function query(host: Host, name: string, args: unknown) {
+function query(host: Host, name: string, args: unknown, observe:(action:string,args:object)=>void) {
   const request = validate(name,args)
   switch (request.action) {
     case 'read': ordinaryNote(request.args.path); break
@@ -26,6 +29,7 @@ function query(host: Host, name: string, args: unknown) {
     case 'sources': case 'links': case 'tasks': case 'csv': case 'attachment': break
     default: throw Error('Unsupported view query.')
   }
+  observe(request.action,request.args)
   return host.query(request.action,request.args)
 }
 
@@ -41,6 +45,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
   let closed = false, loaded = false, latest = 0, version = 0
   let channel: MessagePort | undefined
   const alive = () => !closed && frame.isConnected && host.current()
+  const updates = viewUpdates(host.snapshot())
   const timeout = setTimeout(() => fail('The view did not start.'),10000)
 
   function close() {
@@ -82,6 +87,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
     if (!alive()) return close()
     const {type,id,name,payload,publication,newTab,y} = event.data
     if (type === 'ready') return clearTimeout(timeout)
+    if (type === 'editing') return host.editing(payload === true)
     if (type === 'shortcut' && (name === 'search' || name === 'back' || name === 'forward'))
       return host.shortcut(name)
     if (type === 'scroll' && Number.isFinite(y)) return host.scroll?.(Math.max(0,y))
@@ -97,7 +103,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
         result = await host.perform(operation,alive,operation.action === 'open' && newTab === true)
       } else {
         if (typeof payload !== 'string' || oversized(payload)) throw Error('Invalid or oversized view request.')
-        if (type === 'query') result = await query(host,name,JSON.parse(payload))
+        if (type === 'query') result = await query(host,name,JSON.parse(payload),updates.observe)
         else if (type === 'publish') result = publish(id,JSON.parse(payload))
         else throw Error('Unsupported view request.')
       }
@@ -123,6 +129,8 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
   frame.src = '/frame.html'
   return {
     close,
-    refresh() { if (alive()) channel?.postMessage({type:'refresh',context:host.context()}) }
+    refresh() {
+      if (alive()) channel?.postMessage({type:'refresh',context:host.context(),changes:updates.changes(host.snapshot())})
+    }
   }
 }

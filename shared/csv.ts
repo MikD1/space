@@ -1,6 +1,6 @@
 export const csvLimit = 1024 * 1024
 const fieldLimit = 100_000
-const columnLimit = 1_000
+export const csvColumnLimit = 1_000
 
 // Editable and indexed tables share the ordinary workspace boundary of indexedNote.
 export function csvPath(path: string) {
@@ -11,6 +11,7 @@ export function csvPath(path: string) {
 
 export type CsvEdit =
   | {kind:'set', row:number, column:number, value:string}
+  | {kind:'updateRow', row:number, changes:{column:number, value:string}[]}
   | {kind:'insertRow', row:number, values:string[]}
   | {kind:'deleteRow', row:number}
   | {kind:'insertColumn', column:number, name:string}
@@ -37,7 +38,7 @@ function checkSize(text:string) {
 }
 
 function checkShape(height:number, width:number) {
-  if (width > columnLimit || height * width > fieldLimit)
+  if (width > csvColumnLimit || height * width > fieldLimit)
     throw Error('CSV tables can have up to 1,000 columns and 100,000 fields including the header.')
 }
 
@@ -140,10 +141,19 @@ export function editCsv(text:string, edit:CsvEdit) {
   }
 
   switch (edit.kind) {
-    case 'set': {
+    case 'set':
+    case 'updateRow': {
       const row = records[index(edit.row,records.length-1)+1]
-      const c = index(edit.column,width)
-      row.fields[c] = encode(edit.value,row.fields[c])
+      const changes = edit.kind === 'set' ? [edit] : edit.changes
+      if (!Array.isArray(changes) || !changes.length || changes.length > width)
+        throw Error('Expected changes to one or more columns in the row.')
+      const seen = new Set<number>()
+      for (const {column,value} of changes) {
+        const c = index(column,width)
+        if (seen.has(c)) throw Error('A CSV edit can change each column only once.')
+        seen.add(c)
+        row.fields[c] = encode(value,row.fields[c])
+      }
       break
     }
     case 'insertRow': {

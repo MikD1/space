@@ -45,5 +45,5 @@ The default suite uses disposable data and simulated model responses. Run `npm r
 
 - [Product overview](docs/product/README.md) links to the guides for each workflow. The [interactive prototype](docs/product/mockup.html) uses simulated data.
 - [Architecture](docs/architecture/README.md) explains the running system and links to the [technical design](docs/architecture/design.md).
-- [View SDK](sdk/README.md) explains how to build interactive views over your notes.
+- [View SDK](sdk/README.md) shows how to follow notes, tasks and CSV files, build a toolbar and [edit a record](sdk/README.md#csv-files).
 - [Backlog](backlog/) holds open tasks and outcomes. Use `bk ls` for open work or `bk ls --all` for the full list.

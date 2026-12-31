@@ -27,13 +27,17 @@ In **Chat** or a [one-off request](codex.md#one-off-requests), tell [Codex](code
 
 To adapt Tasks or Knowledge Graph, ask Codex to use the original as a starting point for a custom view. The built-in view stays available with its original behavior.
 
+Ask for tabs, switches, a search field, filters with a reset button or local covers. For example, “Show my Health records by year, with a search field and a tab for tasks in Health.” A view can [watch a folder](../../sdk/README.md#watch-data) for new records and update a changed note without rereading the others. If some notes could not be read or the task index is incomplete, check the warning before relying on an empty list.
+
 ## Work with CSV data
 
 Ask Codex, “Create a view of `Data/Expenses.csv`. Show travel expenses sorted by amount. Let me correct the amount, add an expense, delete a row or open the file.”
 
-The view writes to the original CSV. Correcting a fare changes that record in place, even when the view lists it first. Open the [file editor](workspace.md#edit-csv-files) to change columns or check the source. When the file changes, a view can refresh its data. Space rejects an edit based on an older version. Refresh and check the row before trying again.
+The view writes to the original CSV. Correcting a fare changes that record in place, even when the view lists it first. Change both the description and amount in one form and choose **Save**. One **Undo** restores both values. If the file changes while you edit, Space rejects the entire stale edit. The [example form](../../sdk/recipes/expenses/view.js) keeps your draft visible so you can copy it and check the latest record.
 
-A view can change one cell, insert a row or remove a row per action. Removing a row takes effect immediately and can be [undone](history.md#undo-one-change-or-a-group). The [view API](../../sdk/README.md#csv-files) limits changes to data rows.
+If you keep typing while Space saves, the example reports that the earlier values were saved and leaves the newer text visible. If someone moves a configured source in Space while you have a CSV form open, the old view disconnects. Copy your edits before choosing **Reload view**. Check the record at the new location before editing it again.
+
+A view can update fields within one row, insert a row or remove a row per action. Removing a row takes effect immediately and can be [undone](history.md#undo-one-change-or-a-group). Use the [file editor](workspace.md#edit-csv-files) to change columns. A view that uses [column names](../../sdk/README.md#csv-files) can still find the right fields after you reorder columns or add new ones.
 
 A view can show a local cover image directly by path, even if the record has no note. A [file link in the CSV](workspace.md#link-files-from-csv) keeps the path up to date when you move the image. Displaying an image alone creates no link.
 

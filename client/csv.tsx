@@ -182,7 +182,7 @@ function Grid({app,page,draft,table}:Props & {table:Table}) {
     setSession(next)
     if (replace !== undefined) apply({...cell,kind:'set',value:replace},next)
   }
-  function perform(edit:Exclude<CsvEdit,{kind:'set'}>) {
+  function perform(edit:Exclude<CsvEdit,{kind:'set'|'updateRow'}>) {
     setPopup(undefined)
     if (!apply(edit)) return
     if (edit.kind === 'insertRow') {

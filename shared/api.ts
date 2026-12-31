@@ -2,7 +2,7 @@ import type { AgentState } from './agent.ts'
 import { z } from 'zod'
 import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage, resultPage } from './search.ts'
 import { taskQuery, taskEdit } from './tasks.ts'
-import { csvPath } from './csv.ts'
+import { csvColumnLimit, csvPath } from './csv.ts'
 import { csvLinkPath } from './csv-links.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
@@ -29,6 +29,10 @@ export type CsvLinksResult = z.infer<typeof csvLinksResult>
 const csvRecord = z.array(z.string())
 const csvEdit = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('set'),row:size,column:size,value:z.string()}),
+  z.strictObject({kind:z.literal('updateRow'),row:size,
+    changes:z.array(z.strictObject({column:size,value:z.string()})).min(1).max(csvColumnLimit)
+      .refine(items => new Set(items.map(item=>item.column)).size === items.length)
+      .describe('One value per changed column. Each column index must be unique.')}),
   z.strictObject({kind:z.literal('insertRow'),row:size,values:csvRecord}),
   z.strictObject({kind:z.literal('deleteRow'),row:size})
 ])
@@ -149,7 +153,7 @@ export const catalog = {
   csv: action('Read the header, data rows and revision of an ordinary CSV file',
     csvTarget, csvTarget.extend({rev:key,header:csvRecord,rows:z.array(csvRecord)})),
   csvLinks: action('Find CSV file links by exact workspace source or target path. Use missing=true for broken links. Zero-based data rows and columns, excluding headers.', csvLinksArgs, csvLinksResult),
-  editCsv: mutation('Change one cell or insert or delete a data row at the CSV revision. Use zero-based source positions excluding the header',
+  editCsv: mutation('Change one cell, update several fields in one row together, insert or delete a row at the CSV revision. Use zero-based source positions excluding the header',
     csvTarget.extend({base:key,edit:csvEdit})),
   patch: mutation('Apply one Codex-format Markdown, CSV or shared source patch at an exact revision',
     z.strictObject({base:key,patch:z.string().min(1)})),

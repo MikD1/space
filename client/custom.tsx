@@ -35,12 +35,15 @@ function Recovery({page,app,message}:Props & {message:string}) {
   </div>
 }
 
-function Instance({app,page,version}:Props & {version:string}) {
+function Instance({app,page,version,editing,retired}:Props & {
+  version:string, editing:(active:boolean)=>void, retired:boolean
+}) {
   const holder = useRef<HTMLDivElement>(null)
   const session = useRef<ReturnType<typeof connectFrame>>(undefined)
   const [error,fail] = useState('')
   const view = page.custom!
   useLayoutEffect(() => {
+    editing(false)
     const instance = crypto.randomUUID()
     const frame = document.createElement('iframe')
     frame.title = pageTitle(page)
@@ -66,7 +69,8 @@ function Instance({app,page,version}:Props & {version:string}) {
       if (!current()) return
       if (api !== 1) throw Error('Unsupported Space API version. Expected 1.')
       session.current = connectFrame(frame,{api,html,css,js},page.live!,{
-        current, failed, initialScroll:page.scroll, scroll(y) {page.scroll = y},
+        current, failed, editing, initialScroll:page.scroll, scroll(y) {page.scroll = y},
+        snapshot:() => ({tree:app.data.tree,index:app.link.indexVersion,connected:app.link.connected}),
         context() {
           const definition = page.custom!
           frame.title = pageTitle(page)
@@ -121,15 +125,29 @@ function Instance({app,page,version}:Props & {version:string}) {
     void start().catch(e => failed(e.message))
     return revoke
   },[version])
+  useLayoutEffect(() => {if (retired) session.current?.close()},[retired])
   useEffect(() => {session.current?.refresh()},[app.data,app.link.indexVersion,app.link.connected])
   if (error) return <Recovery app={app} page={page} message={error}/>
   return <div className="view-host" ref={holder}/>
 }
 
 export function CustomPane({app,page}:Props) {
+  const [draft,setDraft] = useState<{version:string,move?:string}>()
   if (page.viewError || !page.custom) return <Recovery app={app} page={page} message={page.viewError ?? 'Invalid settings'}/>
   const root = '.space/views/' + page.custom.implementation + '/'
   const version = JSON.stringify([root,page.movedSource,page.viewRevision,page.custom.source ? 'bundled' :
     app.data.tree.filter(f => f.path.startsWith(root)).map(f => [f.path,f.rev])])
-  return <Instance app={app} page={page} key={version} version={version}/>
+  // A move repairs the settings and revokes the old instance in SpaceWindow.
+  // Keep the disconnected document visible until the user can copy the draft.
+  const move = page.movedSource
+  const retired = !!draft && draft.move !== move
+  const active = retired ? draft.version : version
+  return <>
+    {retired && <div role="alert" className="banner">
+      A source moved. This view is disconnected. Copy your edits before reloading.{' '}
+      <button onClick={() => setDraft(undefined)}>Reload view</button>
+    </div>}
+    <Instance app={app} page={page} key={active} version={active} retired={retired}
+      editing={open => setDraft(open ? {version:active,move} : undefined)}/>
+  </>
 }

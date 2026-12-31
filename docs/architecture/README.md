@@ -8,7 +8,7 @@ One Node.js service runs in a Linux VM and serves one workspace. The browser con
 
 The browser sends the text after a second of quiet or about two seconds of typing. The service writes the file and a local recovery record. Other windows can read those changes immediately. Markdown updates also reach search. The service records one Git version per changed five-minute interval and any remaining changes when editing ends. Each version appears in Change history. Restoring a Markdown version adds a new commit at the note’s current path.
 
-The [CSV editor](design.md#csv-files) shares a single text draft between the table and source. [A view edits a record](c4/README.md#how-a-view-updates-a-csv-record) against a saved revision and the service records the result immediately.
+The [CSV editor](design.md#csv-files) shares a single text draft between the table and source. [A view edits a record](c4/README.md#how-a-view-updates-a-csv-record) against a saved revision. The service commits all changed fields in that row together. One undo restores the edit.
 
 ## How Codex works
 
@@ -32,7 +32,7 @@ For a [project timeline from GitHub](c4/README.md#how-github-history-reaches-a-p
 | Browser | React and CodeMirror hold drafts, tabs and navigation. The active [file preview](design.md#documents-and-images) reads bounded content at the current revision. PDF.js renders PDF pages locally. Each window receives a fresh snapshot on reconnect and live updates over WebSocket. |
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links and explicit CSV paths. Operation IDs prevent a lost reply from causing a duplicate write. |
 | Search worker | Rebuilds an in-memory SQLite index from notes, chat transcripts and CSV records. Reports incomplete coverage while indexing. Links and tasks point to occurrences in a specific note revision. |
-| [Views](design.md#view-files) | The service lists one entry per implementation. Files can supply independent settings. Tasks, Knowledge Graph and custom views all run in isolated frames and the host checks each named action against the input or agent request. |
+| [Views](design.md#view-files) | Each isolated frame has its own SDK. The browser reports changes to queried sources and checks named actions against the input or agent request. [Watches](../../sdk/README.md#watch-data) reuse unchanged reads while the view stays open. |
 | Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images through the normal upload action and owns change records. |
 
 ## Further reading

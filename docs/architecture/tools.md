@@ -89,7 +89,9 @@ The [core instructions](../../guidance/instructions.md) tell Codex to prefix CSV
 
 Use the usual `read` and `save` or `patch` actions for UTF-8 CSV text. Use the current revision as `base`, or `absent` for creation. Space accepts text writes up to 1 MiB at ordinary CSV paths outside `.space/`. Move a download to such a folder before editing it. The text tools can also repair broken quoting and change headers.
 
-For structured data, Codex shares the [record operations](../../sdk/README.md#csv-files) used by views. Call `csv` with `{path}`. Pass that revision and zero-based source positions to `editCsv` with one cell update, insertion or removal. Use a fresh operation ID for each change. The file editor, view and Codex all use the same revision and history.
+For structured data, Codex shares the [record operations](../../sdk/README.md#csv-files) used by views. Call `csv` with `{path}`. Pass the returned revision as `base` and use zero-based source positions. The `editCsv` action can set a cell, update several fields in one row, insert a row or delete a row. Use a fresh operation ID for each change.
+
+For example, `edit: {kind:'updateRow', row:2, changes:[{column:0,value:'Train'},{column:2,value:'130'}]}` updates the third data record. Supply each changed column once. Space checks the entire edit before committing it and records one change for undo. If the revision is stale, read the current file and verify the record again before proposing an edit.
 
 ### Saving a web attachment
 

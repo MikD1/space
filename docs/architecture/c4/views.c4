@@ -13,20 +13,21 @@ views {
   }
   dynamic view csvEdit {
     title 'How a view updates a CSV record'
-    description 'Filtering or sorting a view preserves the data row position from its last read. A user interaction invokes one published edit. A stale revision stops the edit before it can affect a different row.'
+    description 'The SDK maps named fields to their original positions after filtering or sorting. One interaction applies all changes to a single row. A stale revision rejects the entire edit.'
     autoLayout TopBottom
     space.frame -> space.web 'Queries the CSV path'
     space.web -> space.api 'Requests current records'
     space.files -> space.api 'Supplies the original bytes'
     space.api -> space.web 'Returns header, rows and revision'
     space.web -> space.frame 'Delivers source positions and values'
-    user -> space.web 'Chooses a correction in the view'
+    space.frame -> space.web 'Publishes the fields to update'
+    user -> space.web 'Chooses Save in the view'
     space.frame -> space.web 'Invokes a published edit'
-    space.web -> space.api 'Sends revision and source cell'
-    space.api -> space.files 'Checks the revision and saves the edit'
-    space.api -> space.git 'Records the change for undo'
+    space.web -> space.api 'Sends revision, row and fields'
+    space.api -> space.files 'Checks revision and saves one row'
+    space.api -> space.git 'Records one change for undo'
     space.api -> space.web 'Reports the saved revision'
-    space.web -> space.frame 'Notifies the view to refresh'
+    space.web -> space.frame 'Identifies the changed table for refresh'
   }
   dynamic view requestContext {
     title 'What Codex receives on each attempt'

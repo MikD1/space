@@ -31,6 +31,9 @@ test('edits retain unmodified spelling, mixed record endings, BOM and duplicate 
   const next = editCsv(csv,{kind:'set',row:1,column:1,value:'"x";y\nz'})
   assert.equal(next,head+raw+'\nTrain;"""x"";y\nz";1,20\r\n')
   assert.equal(parseCsv(next).rows[1][1],'"x";y\nz')
+  assert.equal(editCsv(csv,{kind:'updateRow',row:1,changes:[
+    {column:0,value:'Book; "A"'},{column:1,value:'"x";y\nz'}
+  ]}),head+raw+'\n"Book; ""A""";"""x"";y\nz";1,20\r\n')
   assert.equal(editCsv(csv,{kind:'insertRow',row:1,values:['Tea','one;two','9,50']}),
     head+raw+'\nTea;"one;two";9,50\n'+raw+'\r\n')
   assert.equal(editCsv(csv,{kind:'insertRow',row:2,values:['','','']}),csv+';;\r\n')
@@ -94,6 +97,10 @@ test('reject invalid syntax, edits outside the source and broken Unicode', () =>
     assert.throws(()=>editCsv(text,{kind:'insertColumn',column:0,name:'X'}))
   }
   const rejected:CsvEdit[] = [
+    {kind:'updateRow',row:0,changes:[]},
+    {kind:'updateRow',row:0,changes:[{column:0,value:'x'},{column:0,value:'y'}]},
+    {kind:'updateRow',row:1,changes:[{column:0,value:'x'}]},
+    {kind:'updateRow',row:0,changes:[{column:0,value:'x'},{column:2,value:'y'}]},
     {kind:'set',row:-1,column:0,value:'oops'}, {kind:'set',row:1,column:0,value:'oops'},
     {kind:'set',row:0,column:2,value:'oops'}, {kind:'set',row:0,column:0,value:'\0'},
     {kind:'deleteRow',row:0.5}, {kind:'deleteRow',row:NaN}, {kind:'insertRow',row:0,values:['only one']},

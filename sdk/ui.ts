@@ -1,4 +1,5 @@
 import { taskControls, type TaskItem } from './task.ts'
+import { createCsvSave } from './csv.ts'
 import type { Binding, ViewState } from '../shared/bridge.ts'
 
 type Bridge = {
@@ -8,12 +9,15 @@ type Bridge = {
 }
 type Click = (event: MouseEvent) => void
 type Option = string | {value: string, label: string}
+type Filter = {label: string, options: Option[], value?: string, initial?: string}
+type SubscribeFiles = (callback: (paths: ReadonlySet<string> | undefined) => void) => () => void
 type Child = string | Node
 type Preview = {base64: string, mime: string}
 
 // DOM controls are optional. The only connection to the host is the same public
 // API available to hand-written components.
-export function createUI(Space: Bridge, actionsVersion: () => number) {
+export function createUI(Space: Bridge, actionsVersion: () => number,
+  holdDraft:(disable:()=>void)=>()=>void, subscribeFiles: SubscribeFiles) {
   function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string, ...content: Child[]) {
     const node = document.createElement(tag)
     node.className = 'space-' + name
@@ -75,11 +79,13 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
     return control
   }
 
+  const choice = (option: Option) => typeof option === 'string' ? {value: option, label: option} : option
+
   function menu(label: string, options: Option[], selected: string, change: (value: string) => void) {
     const control = element('select', 'menu')
     control.setAttribute('aria-label', label)
     for (const option of options) {
-      const {value, label} = typeof option === 'string' ? {value: option, label: option} : option
+      const {value, label} = choice(option)
       control.add(new Option(label, value))
     }
     control.value = selected
@@ -89,6 +95,77 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
 
   function filter(...args: Parameters<typeof menu>) {
     return element('label', 'filter', args[0], menu(...args))
+  }
+
+  function choices(tabs: boolean, label: string, options: Option[], value: string, change: (value: string) => void) {
+    const group = element('div', tabs ? 'tabs' : 'segments')
+    group.setAttribute('role', tabs ? 'tablist' : 'group')
+    group.setAttribute('aria-label', label)
+    const items = options.map(choice)
+    let active = Math.max(0, items.findIndex(item => item.value === value))
+    function select(index: number) {
+      for (const [i, control] of buttons.entries()) {
+        control.setAttribute(tabs ? 'aria-selected' : 'aria-pressed', String(i === index))
+        if (tabs) control.tabIndex = i === index ? 0 : -1
+      }
+      if (index !== active) {
+        active = index
+        change(items[index].value)
+      }
+    }
+    const buttons = items.map((item, index) => {
+      const control = button(item.label, () => select(index))
+      if (tabs) control.setAttribute('role', 'tab')
+      return control
+    })
+    if (tabs && buttons.length) group.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const last = buttons.length - 1
+      let next
+      if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = last
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const forward = (event.key === 'ArrowRight') !== (getComputedStyle(group).direction === 'rtl')
+        next = (active + (forward ? 1 : last)) % buttons.length
+      } else return
+      event.preventDefault()
+      buttons[next].focus()
+      select(next)
+    })
+    group.append(...buttons)
+    select(active)
+    return group
+  }
+
+  function search(label: string, value: string, change: (value: string) => void) {
+    const field = element('input', 'search')
+    field.type = 'search'
+    field.setAttribute('aria-label', label)
+    field.placeholder = label
+    field.value = value
+    field.addEventListener('input', () => change(field.value))
+    return field
+  }
+
+  function filterBar(fields: Record<string, Filter>, change: (values: Record<string, string>) => void,
+    resetLabel = 'Reset filters') {
+    const bar = element('div', 'filter-bar')
+    const controls = Object.entries(fields).map(([name, field]) => {
+      const initial = field.initial ?? (field.options.length ? choice(field.options[0]).value : '')
+      const group = filter(field.label, field.options, field.value ?? initial, emit)
+      const select = group.querySelector('select')!
+      if (select.selectedIndex < 0) select.value = initial
+      bar.append(group)
+      return {name, initial, select}
+    })
+    function emit() {
+      change(Object.fromEntries(controls.map(({name, select}) => [name, select.value])))
+    }
+    bar.append(button(resetLabel, () => {
+      for (const {initial, select} of controls) select.value = initial
+      emit()
+    }))
+    return bar
   }
 
   function list(children: Child[]) {
@@ -107,6 +184,79 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
     img.alt = alt
     img.src = 'data:' + mime + ';base64,' + base64
     return img
+  }
+
+  async function loadCover(path: string) {
+    const image = await imagePreview(path, '')
+    await image.decode()
+    return image
+  }
+
+  // Share each image only as long as a card displaying it is mounted.
+  const covers = new Map<string, {image: Promise<HTMLImageElement>, users: Set<Cover>}>()
+  class Cover extends HTMLElement {
+    #path: string
+    alt = ''
+    fallback = ''
+
+    constructor(path = '') {
+      super()
+      this.#path = path
+    }
+    connectedCallback() {
+      if (!this.#path) return
+      let entry = covers.get(this.#path)
+      if (!entry) {
+        entry = {image: loadCover(this.#path), users: new Set()}
+        covers.set(this.#path, entry)
+      }
+      entry.users.add(this)
+      void this.show(entry.image)
+    }
+    disconnectedCallback() {
+      const entry = covers.get(this.#path)
+      if (!entry?.users.delete(this) || entry.users.size) return
+      // Reusing the same cover during replaceChildren should not load it again.
+      queueMicrotask(() => { if (!entry.users.size) covers.delete(this.#path) })
+    }
+    async show(request: Promise<HTMLImageElement>) {
+      const current = () => this.isConnected && covers.get(this.#path)?.image === request
+      try {
+        const preview = await request
+        if (!current()) return
+        const image = preview.cloneNode() as HTMLImageElement
+        image.alt = this.alt
+        this.replaceChildren(image)
+      } catch {
+        if (current()) this.problem('Cover unavailable: ' + this.#path)
+      }
+    }
+    problem(message: string) {
+      this.replaceChildren(this.fallback, element('small', 'cover-error', message))
+    }
+  }
+  customElements.define('space-cover', Cover)
+  subscribeFiles(paths => {
+    for (const [path, entry] of covers) {
+      if (paths && !paths.has(path)) continue
+      entry.image = loadCover(path)
+      for (const card of entry.users) void card.show(entry.image)
+    }
+  })
+
+  function cover(source: string | undefined | (() => string | undefined), alt: string, fallback = alt) {
+    let path, problem
+    try {
+      path = typeof source === 'function' ? source() : source
+    } catch (error) {
+      problem = error instanceof Error ? error.message : 'Invalid cover link.'
+    }
+    const card = new Cover(path)
+    card.className = 'space-cover'
+    card.alt = alt
+    card.textContent = card.fallback = fallback
+    if (problem) card.problem(problem)
+    return card
   }
 
   function day(offset = 0) {
@@ -135,6 +285,7 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
   // Create one registry per render. Repeated rows may share a declaration,
   // but a different operation must always have its own name.
   function controls(onError: (error: unknown) => void) {
+    const initialVersion = actionsVersion()
     const actions = new Map<string, Binding>()
     let published: number | undefined
     const stale = () => Error('These controls have changed. Use the refreshed view.')
@@ -281,11 +432,16 @@ export function createUI(Space: Bridge, actionsVersion: () => number) {
       return element('div', 'task', check, link, calendar)
     }
 
-    return {bind, noteLink, taskRow, publish}
+    const csvSave = createCsvSave({
+      actions, publish, current:() => (published ?? initialVersion) === actionsVersion(),
+      invoke:Space.invoke, query:Space.query, onError, subscribeFiles, holdDraft
+    })
+    return {bind, noteLink, taskRow, publish, csvSave}
   }
 
   return {
     button, checkbox, filter, menu, icon, iconButton, list, empty, controls, imagePreview, day,
+    tabs: choices.bind(null, true), segments: choices.bind(null, false), search, filterBar, cover,
     heading: (label: string) => element('h2', 'heading', label),
     card: (...children: Child[]) => element('article', 'card', ...children)
   }

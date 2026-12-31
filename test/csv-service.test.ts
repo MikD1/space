@@ -50,6 +50,43 @@ test('views read strings and write one exact CSV operation, recover a reply and 
   assert.equal(String(store.read(path)),changed)
 })
 
+test('one row update keeps untouched fields and undo restores the entire edit',async t=>{
+  const original = '\ufeffDate;Cash;Deposit;Note\r\n2026-02-01;"010";001;"keep me"\n2026-02-02;100;500;last'
+  const {app} = await local(t,{[path]:original})
+  const {store,history} = app.workspace
+  const base = store.revision(path)
+  const edit = {kind:'updateRow',row:0,changes:[{column:2,value:'19,50'},{column:1,value:'20'}]}
+  const operation = binding('editCsv',{path,base,edit})
+  const apply = (id:string) => app.execute('window',operation.action,operation.args,id) as Promise<{change:Row}>
+  const {change} = await apply('save')
+  const updated = original.replace('"010";001','"20";19,50')
+  assert.equal(String(store.read(path)),updated)
+  assert.deepEqual(await apply('save'),{change})
+  await assert.rejects(apply('stale'),/Stale revision/)
+  assert.equal(history.rows().length,1)
+  assert.deepEqual(history.detail(change.id),[{path,before:original,after:updated}])
+  await app.execute('window','undo',{id:change.id},'undo')
+  assert.equal(String(store.read(path)),original)
+  await app.execute('window','redo',{id:change.id},'redo')
+  assert.equal(String(store.read(path)),updated)
+})
+
+test('invalid changes reject the whole row before any cell is written',async t=>{
+  const {app} = await local(t,{[path]:text})
+  const {store,history} = app.workspace
+  const cell = {column:0,value:'new name'}
+  const request = (changes:unknown[]) => ({path,base,edit:{kind:'updateRow',row:0,changes}})
+  for (const changes of [[],[cell,cell],[{...cell,row:1}],[{...cell,column:-1}],Array(1001).fill(cell)]) {
+    assert.throws(()=>binding('editCsv',request(changes)))
+  }
+  for (const change of [{column:2,value:'bad index'},{column:1,value:'\0'},{column:1,value:'💡'.repeat(csvLimit/4)},
+    {column:0,value:'duplicate'}]) {
+    await assert.rejects(app.execute('window','editCsv',request([cell,change]),'rejected'))
+  }
+  assert.equal(String(store.read(path)),text)
+  assert.equal(history.rows().length,0)
+})
+
 test('a view cannot replace a CSV, change its shape, escape ordinary paths or target a stale row',async t=>{
   const files = {[path]:text,'Data.md':text,'.space/attachments/Table.csv':text}
   const {app,put} = await local(t,files)

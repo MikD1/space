@@ -7,7 +7,7 @@ model {
     web = webapp 'Browser window' 'Edits notes and CSV files, renders previews and tracks local interaction state' {
       technology 'React, Vite, CodeMirror 6, Mermaid, PDF.js'
     }
-    frame = webapp 'View runtime' 'Runs built-in and workspace views through the same isolated SDK' {
+    frame = webapp 'View runtime' 'Tracks view reads, reuses unchanged data and prepares named actions in the isolated SDK' {
       technology 'HTML, CSS, JavaScript'
     }
     api = container 'VM service' 'Serves one folder and reconciles each window' {
@@ -52,7 +52,7 @@ model {
     git = database 'Repository' 'File versions, change records and completed assignments' {
       technology 'Git'
     }
-    web -> frame 'opens built-in and custom views and revokes their channels' { technology 'MessageChannel' }
+    web -> frame 'opens views, reports source changes and closes channels' { technology 'MessageChannel' }
     frame -> web 'queries data and requests a named operation' { technology 'MessageChannel' }
     web -> http 'requests actions and receives updates' { technology 'HTTP, WebSocket' }
     http -> queries 'queries text, CSV records, messages, tasks and note links'
