@@ -262,7 +262,7 @@ test('invalid citations and unavailable PDFs show errors and cannot leave stale 
   await alert.filter({hasText:'password-protected'}).waitFor()
 })
 
-test('Chat and window commands can open PDF pages while custom views stay limited to notes',async t => {
+test('Chat and window commands can open specific PDF pages while views open the whole file',async t => {
   const control = controller()
   const app = await windowTest(t,{'Home.md':'Start',[chat]:transcript},{},control.driver)
   const {page,file,button,service} = app
@@ -287,6 +287,8 @@ test('Chat and window commands can open PDF pages while custom views stay limite
   assert.equal((await command('open',{path,page:4})).error,undefined)
   await (await current(page,4)).getByText('Sheet 4').waitFor()
   assert.doesNotMatch(JSON.stringify(await inspect()),/Sheet 4/)
-  for (const args of [{path},{path,page:2},{path:'Home.md',page:2}])
+  assert.deepEqual(viewOperation({action:'open',name:'Open',description:'Open',args:{path}}),
+    {action:'open',args:{path}})
+  for (const args of [{path,base:'stale'},{path,selection:[0,1]},{path,page:2},{path:'Home.md',page:2}])
     assert.throws(() => viewOperation({action:'open',name:'Open',description:'Open',args}))
 })

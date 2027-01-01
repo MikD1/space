@@ -57,7 +57,7 @@ Space sends its [installed core](../../guidance/instructions.md) as developer in
 
 The catalog lists each skill’s folder name and path. Space checks the first 4 KiB for a summary of up to 240 characters. It uses the single-line `description:` field between the `---` lines above or falls back to a leading `# Title`. Both are optional. Keep secrets out of instructions and skills.
 
-Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. When creating a view, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md` and inspect the [expense editor](../../sdk/recipes/expenses/view.js). The example shows how to follow a CSV file and save several fields together.
+Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. When creating a view, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md`. The [gallery](../../sdk/recipes/gallery/view.js) shows how to follow a folder and open a photo. The [expense editor](../../sdk/recipes/expenses/view.js) follows a CSV file and saves several fields together.
 
 A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read`, `save` or `patch`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. Ask for changes to one record together to get a single undo step. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
 

@@ -1,9 +1,12 @@
 import { createCollections, type Query } from './collections.ts'
 import { createCsv } from './csv.ts'
 
-export type Refresh = { paths:string[], notes:boolean | string[], index:boolean, reset:boolean }
+export type Refresh = {
+  paths:string[], notes:boolean | string[], index:boolean, reset:boolean
+  folders?:{direct:Set<string>, recursive:Set<string>}
+}
 type Subscribe = (callback:(event:Refresh)=>void) => () => void
-type Entry = {name:string, path?:string, result:Promise<unknown>}
+type Entry = {name:string, path?:string, folder?:string, recursive?:boolean, result:Promise<unknown>}
 type Watch<T> = {
   load:(data:ReturnType<typeof readers>, signal:AbortSignal)=>T | Promise<T>
   render:(value:T, signal:AbortSignal)=>void | Promise<void>
@@ -22,7 +25,7 @@ export function createData(query:Query, subscribe:Subscribe) {
   function watch<T>({load,render,error = console.error}:Watch<T>) {
     const cache = new Map<string,Entry>()
     let used = new Set<string>()
-    let folders:((path:string)=>boolean)[] = []
+    let noteFolders:((path:string)=>boolean)[] = []
     let controller:AbortController|undefined
     let stopped = false
 
@@ -34,18 +37,20 @@ export function createData(query:Query, subscribe:Subscribe) {
       previous?.abort()
       if (signal.aborted) return
       used = new Set()
-      folders = []
+      noteFolders = []
       // Register reads before waiting. A source may change while its first
       // request is in flight, or be created after the request was rejected.
       const tracked:Query = async (name,args,includes) => {
         signal.throwIfAborted()
-        if (name === 'sources') folders.push(includes ?? (()=>true))
+        if (name === 'sources') noteFolders.push(includes ?? (()=>true))
         const key = JSON.stringify([name,args])
         used.add(key)
         let entry = cache.get(key)
         if (!entry) {
           const path = typeof args.path === 'string' ? args.path : undefined
-          entry = {name,path,result:query(name,args)}
+          // Raw data.query('files') can omit the same defaults as files.list().
+          const folder = name === 'files' ? (typeof args.folder === 'string' ? args.folder : '') : undefined
+          entry = {name,path,folder,recursive:args.recursive !== false,result:query(name,args)}
           cache.set(key,entry)
         }
         const value = await entry.result
@@ -70,17 +75,22 @@ export function createData(query:Query, subscribe:Subscribe) {
       return run()
     }
 
-    const unsubscribe = subscribe(({paths,notes,index,reset}) => {
+    const unsubscribe = subscribe(({paths,notes,index,reset,folders}) => {
       if (reset) return void refresh()
       const membership = Array.isArray(notes) ? notes.length > 0 : notes
-      if (!paths.length && !membership && !index) return
+      if (!paths.length && !membership && !index && !folders) return
       const changed = new Set(paths)
-      let reload = folders.some(includes => Array.isArray(notes) ? notes.some(includes) : notes)
+      let reload = noteFolders.some(includes => Array.isArray(notes) ? notes.some(includes) : notes)
       for (const [key,entry] of cache) {
         if (entry.name === 'sources') {
           // A future load may request a different folder.
           if (membership) cache.delete(key)
-        } else if (entry.path !== undefined ? changed.has(entry.path) : index) {
+          continue
+        }
+        const stale = entry.folder !== undefined
+          ? folders?.[entry.recursive ? 'recursive' : 'direct'].has(entry.folder)
+          : entry.path !== undefined ? changed.has(entry.path) : index
+        if (stale) {
           cache.delete(key)
           if (used.has(key)) reload = true
         }
@@ -96,7 +106,7 @@ export function createData(query:Query, subscribe:Subscribe) {
         controller?.abort()
         cache.clear()
         used.clear()
-        folders = []
+        noteFolders = []
         unsubscribe()
       }
     }

@@ -1,0 +1,22 @@
+main { max-width:1100px; margin:auto; padding:clamp(16px, 4vw, 40px); overflow-wrap:anywhere }
+header, nav:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+header { justify-content:space-between }
+h1 { margin:0; font-size:28px; line-height:1.2; letter-spacing:-.035em }
+p { margin:0; color:var(--subtle); font-size:13px }
+#folder { margin-top:4px }
+nav { font-size:13px; font-variant-numeric:tabular-nums }
+nav button { color:var(--blue) }
+[role=status] { border-top:1px solid var(--line); margin:18px 0 10px; padding-top:14px }
+[role=alert]:not(:empty) { color:#9c4527; margin-bottom:12px }
+section { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 200px), 1fr)); align-items:start; gap:18px 12px }
+@media (min-width:300px) and (max-width:480px) {
+  section { grid-template-columns:repeat(2, minmax(0, 1fr)) }
+}
+section button.space-button { display:grid; justify-content:stretch; gap:7px; padding:0; text-align:left }
+.space-cover { aspect-ratio:4 / 3; background:var(--hover); min-width:0 }
+.space-cover-error { position:absolute; inset:0; align-content:center; overflow:auto }
+section button span { font-size:13px; font-weight:500; padding-inline:2px }
+section button:enabled:hover { color:var(--blue) }
+section button[aria-current] { color:var(--blue); background:var(--wash) }
+section button[aria-current] .space-cover { outline:2px solid var(--blue); outline-offset:-2px }
+:focus-visible { outline-offset:3px }

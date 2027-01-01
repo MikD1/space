@@ -1,4 +1,7 @@
-export type Entry = { path: string, dir: boolean, rev: string }
+export type Entry = {
+  path:string, dir:boolean, rev:string,
+  size?:number, mtimeMs?:number, unavailable?:boolean
+}
 export type Edit = { path: string, base: string, data: Buffer | null | 'dir' }
 export type Move = { from: string, to: string }
 export type Change = {

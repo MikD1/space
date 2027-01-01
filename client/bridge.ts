@@ -26,7 +26,7 @@ function query(host: Host, name: string, args: unknown, observe:(action:string,a
       if (request.args.scope && request.args.scope !== 'notes') throw Error('Only note search is available.')
       request.args.scope = 'notes'
       break
-    case 'sources': case 'links': case 'tasks': case 'csv': case 'attachment': break
+    case 'sources': case 'files': case 'links': case 'tasks': case 'csv': case 'attachment': break
     default: throw Error('Unsupported view query.')
   }
   observe(request.action,request.args)

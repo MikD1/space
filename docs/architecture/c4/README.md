@@ -126,8 +126,8 @@ saves progress and conversations`" .-> SpaceApi.Store
   SpaceApi.Inputs -. "`saves selected copies`" .-> SpaceApi.Actions
   SpaceApi.Inputs -. "`checks Git exclusions
 and keeps local receipts`" .-> SpaceApi.Store
-  SpaceApi.Actions -. "`reads view definitions
-and plans edits`" .-> SpaceApi.Documents
+  SpaceApi.Actions -. "`lists files, reads view
+definitions and plans edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations and
 requests restore or undo`" .-> SpaceApi.History
   SpaceApi.Actions -. "`invalidates affected paths`" .-> SpaceApi.Queries
@@ -160,6 +160,39 @@ operation metadata`" .-> SpaceGit
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class PublicWeb gray
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How a gallery follows a folder
+
+The view chooses the folder, depth and page of photos. The browser tracks the query and opens a chosen original in its own viewer.
+
+```mermaid
+---
+title: "How a gallery follows a folder"
+---
+graph TB
+  SpaceFrame@{ shape: rounded, label: "View runtime" }
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceApi@{ shape: rectangle, label: "VM service" }
+  User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceFrame -. "`Queries a folder`" .-> SpaceWeb
+  SpaceWeb -. "`Requests file details`" .-> SpaceApi
+  SpaceApi -. "`Checks ordinary paths and reads metadata`" .-> SpaceFiles
+  SpaceApi -. "`Returns items and skipped entries`" .-> SpaceWeb
+  SpaceWeb -. "`Delivers the scoped listing`" .-> SpaceFrame
+  SpaceFrame -. "`Requests covers and binds actions`" .-> SpaceWeb
+  SpaceWeb -. "`Reads images by path`" .-> SpaceApi
+  SpaceWeb -. "`Supplies the images`" .-> SpaceFrame
+  User -. "`Adds a photo`" .-> SpaceFiles
+  SpaceApi -. "`Reports the workspace change`" .-> SpaceWeb
+  SpaceWeb -. "`Identifies the folder query to repeat`" .-> SpaceFrame
+  User -. "`Chooses a photo`" .-> SpaceFrame
+  SpaceFrame -. "`Invokes the published open action`" .-> SpaceWeb
+  SpaceWeb -. "`Requests the current preview`" .-> SpaceApi
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceFrame,SpaceWeb,SpaceApi,SpaceFiles primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### How a view updates a CSV record

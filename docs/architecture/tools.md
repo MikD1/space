@@ -61,7 +61,7 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 
 | Purpose | Actions |
 | --- | --- |
-| Discovery, file lists, incoming file references and history | `actions`, `snapshot`, `sources`, `references`, `detail` |
+| Discovery, file lists, incoming file references and history | `actions`, `snapshot`, `sources`, `files`, `references`, `detail` |
 | Text, file bytes and local images | `read`, `resource`, `attachment` |
 | Find passages, note links and tasks or retry skipped files | `search`, `links`, `tasks`, `retryIndex` |
 | CSV records, file links and revision-checked row edits | `csv`, `csvLinks`, `editCsv` |
@@ -77,6 +77,8 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Live window | `inspect`, `command`, `invokeView` |
 
 Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
+
+Use `files` with `{"folder":"Travel/Italy","recursive":false}` for the [metadata](../../sdk/README.md#files-in-a-folder) of direct files in an ordinary folder. By default it lists all ordinary files under the workspace root, including subfolders. Check `errors` for skipped entries. For a [processing assignment](#working-through-a-folder), use `enumerate` to get revisions, pages and progress, including temporary inputs.
 
 By default, `upload` requires an unused path. With `onConflict: "rename"` the service adds a number if needed. Use `change.paths[0]` for the actual path. The note editor uses this option for [pasted images](../product/notes.md#attachments-and-images). Use `attachment` with `{path}` to read a supported local image up to 20 MiB in an ordinary folder or `.space/attachments/`.
 
@@ -121,7 +123,7 @@ Space instructs Codex to change [model or reasoning preferences](../product/code
 `inspect` returns the live revision, tabs, paths with unsaved drafts, selections, panels, filters and custom controls. Both calls below use this `revision`.
 
 - **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries task data. Use `view` with `implementation` set to `tasks` to open Tasks.
-- **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note, restore settings, return to a view’s defaults, retry indexing or request an edit once per instance and revision in an attempt.
+- **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note, CSV file or attachment, restore settings, return to a view’s defaults, retry indexing or request an edit once per instance and revision in an attempt. A published attachment open takes only `{path}` and displays the file in Space.
 
 | Window operation | Nested `command` actions |
 | --- | --- |
@@ -137,7 +139,7 @@ Changes to Files and Chat visibility and width [survive reload in this browser](
 
 Use `setFolders` with `expand` set to true to expand all available folders or false to collapse the tree. The action preserves panel visibility. `expandedFolders` counts remembered expansions, including nested folders under a closed parent. Use `folder` with a path to show and select one folder.
 
-Use `open` with a workspace path such as `Maps/Route.png` or `Trip/Ticket.pdf` for a [read-only preview](../product/workspace.md#read-files). The browser reads the file on demand. Inspecting the window returns tab information without the preview content. Opening `Data/Costs.csv` starts the [CSV editor](../product/workspace.md#edit-csv-files). The window commands `edit` and `read` switch between source and table. Pinning and passage selections require notes. Views can open ordinary notes and CSV files.
+Use `open` with a workspace path such as `Maps/Route.png` or `Trip/Ticket.pdf` for a [read-only preview](../product/workspace.md#read-files). The browser reads the file on demand. Inspecting the window returns tab information without the preview content. Opening `Data/Costs.csv` starts the [CSV editor](../product/workspace.md#edit-csv-files). The window commands `edit` and `read` switch between source and table. Pinning and passage selections require notes.
 
 For a specific PDF page, pass `{"path":"Trip/Ticket.pdf","page":2}` to the window's `open` command. Count from one and keep the path separate from the page. A Markdown citation in Chat uses `[Ticket](Trip/Ticket.pdf#page=2)`. Inside a note, make the link relative to the note folder.
 

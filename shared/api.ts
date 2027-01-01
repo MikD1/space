@@ -4,6 +4,7 @@ import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage
 import { taskQuery, taskEdit } from './tasks.ts'
 import { csvColumnLimit, csvPath } from './csv.ts'
 import { csvLinkPath } from './csv-links.ts'
+import { validFileFolder, ordinaryViewFile } from './view-files.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 import { agentModel, modelChoice } from './models.ts'
@@ -13,8 +14,22 @@ const path = z.string().min(1).max(4096)
 const empty = z.strictObject({})
 const target = z.strictObject({ path })
 const base = z.strictObject({ path, base: key })
-const entry = z.object({ path, dir: z.boolean(), rev: key })
 const size = z.int().nonnegative()
+const entry = z.object({ path, dir: z.boolean(), rev: key,
+  size:size.optional(), mtimeMs:z.number().optional(), unavailable:z.boolean().optional() })
+const fileListArgs = z.strictObject({
+  folder:z.string().max(4096).refine(validFileFolder).optional(),
+  recursive:z.boolean().optional()
+})
+const fileList = z.strictObject({
+  items:z.array(z.strictObject({
+    path:path.refine(ordinaryViewFile), name:path, extension:z.string(),
+    type:z.enum(['image','pdf','note','csv','other']), size, mtimeMs:z.number()
+  })),
+  errors:z.array(z.strictObject({path:path.refine(validFileFolder),message:z.string()}))
+})
+export type FileListArgs = z.infer<typeof fileListArgs>
+export type FileListResult = z.infer<typeof fileList>
 const csvTarget = z.strictObject({path:path.refine(csvPath)})
 const csvLinksArgs = z.strictObject({
   source:csvTarget.shape.path.optional(), target:path.refine(csvLinkPath).optional(),
@@ -173,6 +188,7 @@ export const catalog = {
   invokeView: action('Invoke a published action in the active view. Check its bound operation. Opening or refreshing a view never authorizes a write',
     z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
   sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
+  files: action('List file metadata in an ordinary folder. Defaults to the workspace root with subfolders. Check errors for skipped entries.',fileListArgs,fileList),
   attachment: action('Read a local image by its exact workspace path',
     target,z.object({path,base64:z.string(),rev:key,mime:key})),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),

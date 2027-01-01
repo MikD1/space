@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 import { controller, helpers, local } from './control.ts'
 import type { ViewState } from '../shared/bridge.ts'
-import type { Command, Note, Result } from '../shared/api.ts'
+import type { Command, FileListResult, Note, Result } from '../shared/api.ts'
 import { serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import type { Row } from '../shared/model.ts'
 import { writeTranscript } from '../shared/search.ts'
@@ -202,6 +202,9 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('icon',{path:'Images',icon:'Book'},'icon')
   const image = 'Images/Cover.png'
   await use('upload',{path:image,base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='},'cover')
+  const album = await use('files',{folder:'Images'}) as FileListResult
+  assert.deepEqual(album.errors,[])
+  assert.deepEqual(album.items.map(item => [item.path,item.type]),[[image,'image']])
   const poster = await use('downloadAttachment',{url:'https://example.invalid/art',name:'Poster.gif'},'poster') as {change:Row}
   assert.match(poster.change.paths[0],/\/Poster\.gif$/)
   await use('resource',{path:image,base:revision(image)})

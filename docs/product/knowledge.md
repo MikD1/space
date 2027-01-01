@@ -11,11 +11,13 @@ Choose which materials belong in your collection. Use ordinary folders for files
 
 ## Choose photos for a gallery
 
+If you already have the photos you want, keep them in an ordinary folder and [create a gallery that follows it](views.md#follow-files-in-a-folder). For a selection from a larger shoot, use temporary copies first.
+
 Copy the event photos into `Incoming/Birthday/` on disk. Keep separate originals. Open **Chat** and try this request.
 
 > Review all 300 photos in Incoming/Birthday. Pick 30 that tell the story of the day. Save them in Events/Birthday/Photos and make a gallery in Events/Birthday/Gallery.md. Tell me what you skipped.
 
-Codex can inspect originals or use an offline script to prepare previews. [Images it views reach the model](codex.md#search-the-web-analyze-files-and-work-with-images). The gallery should link only to saved copies. Check that the links work, review the [changes](history.md#applying-and-undoing-edits) and check the reported counts. With no cleanup instruction, all 300 inputs remain.
+Codex can inspect originals or use an offline script to prepare previews. [Images it views reach the model](codex.md#search-the-web-analyze-files-and-work-with-images). The Markdown gallery should link only to saved copies. For a gallery that also picks up later additions, ask for a custom view of `Events/Birthday/Photos`. Review the [changes](history.md#applying-and-undoing-edits), open a few originals and check the counts. With no cleanup instruction, all 300 inputs remain.
 
 For permanent cleanup, add “After saving and verifying the gallery and every selection, clear all processed inputs.” A [skill](skills.md#working-with-incoming) can give the same instruction. If saving or verification fails, the set stays available for retry. If all 300 were processed and the gallery and copies verified, Codex can remove all 300 inputs, including the 270 it left out. A file it could not process stays in Incoming. Undoing the gallery or saved photos cannot bring the inputs back.
 

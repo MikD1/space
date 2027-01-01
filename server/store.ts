@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { csvLimit, csvPath } from '../shared/csv.ts'
 import { incoming } from '../shared/incoming.ts'
+import { ordinaryViewFile } from '../shared/view-files.ts'
 import type { Change, Edit, Entry } from '../shared/model.ts'
 import { changeMessage, readRecord } from './change-record.ts'
 import type { CompletedAssignment } from './completion.ts'
@@ -130,8 +131,8 @@ export class Store {
   private tip = ''
   private zero = ''
   private fault?: (point: string) => void
-  private observed = new Map<string, string>()
-  private cache = new Map<string, { key: string, rev: string, state: State }>()
+  private observed: {files:Map<string,string>, skipped:string[]}
+  private cache = new Map<string, { key: string, rev: string, state: State, size:number, mtimeMs:number }>()
   private incomingConflict = ''
   private blocked = false
   private drafts = new Map<string,Draft>()
@@ -166,7 +167,7 @@ export class Store {
     } catch (e) {
       this.block(e)
     }
-    this.observed = this.scan()
+    this.observed = this.inventory()
   }
 
   private block(e: unknown) {
@@ -424,7 +425,7 @@ export class Store {
       const {rev,blob} = hashes(fd,entry.size,this.zero.length === 64 ? 'sha256' : 'sha1')
       check(fileKey(lstatSync(this.file(path),{bigint:true})) === key, 'File changed: ' + path)
       const state = (entry.mode & 0o100n ? '100755 ' : '100644 ') + blob
-      const value = {key,rev,state}
+      const value = {key,rev,state,size:Number(entry.size),mtimeMs:Number(entry.mtimeMs)}
       this.cache.set(path,value)
       return value
     } finally { closeSync(fd) }
@@ -477,8 +478,10 @@ export class Store {
     const walk = (relative: string) => {
       const folder = join(this.root, relative)
       let names: string[]
-      try { names = readdirSync(folder) }
-      catch {
+      try {
+        accessSync(folder,constants.X_OK)
+        names = readdirSync(folder)
+      } catch {
         if (strict && !incoming(relative)) throw Error('Cannot verify links in ' + (relative || '.'))
         if (incoming(relative)) unreadableInputs?.push(relative)
         else skipped?.push(relative || '.')
@@ -513,9 +516,11 @@ export class Store {
     return [...listing].filter(([path,key]) => !incoming(path) && key !== directory).map(([path]) => path).sort()
   }
 
-  tree(strict = false, unreadableInputs?:string[]): Entry[] {
+  tree(strict = false, unreadableInputs?:string[], metadata = false): Entry[] {
     const entries: Entry[] = []
-    const listing = this.scan(strict,undefined,unreadableInputs)
+    const skipped:string[]|undefined = metadata ? [] : undefined
+    const listing = this.scan(strict,skipped,unreadableInputs)
+    const unavailable = new Set(skipped)
     for (const [path, key] of listing) {
       const dir = key === directory
       let rev:string = directory
@@ -530,7 +535,18 @@ export class Store {
           }
         } catch { rev = 'unreadable' }
       }
-      entries.push({ path, dir, rev })
+      const entry:Entry = {path, dir, rev}
+      if (metadata) {
+        if (unavailable.has(path) || rev === 'unreadable') entry.unavailable = true
+        else if (!dir && ordinaryViewFile(path)) {
+          const cached = this.cache.get(path)
+          if (cached?.rev === rev) {
+            entry.size = cached.size
+            entry.mtimeMs = cached.mtimeMs
+          }
+        }
+      }
+      entries.push(entry)
     }
     for (const path of this.cache.keys()) if (!listing.has(path)) this.cache.delete(path)
     return entries.sort((a, b) => Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path))
@@ -818,13 +834,21 @@ export class Store {
     this.cadence.clear()
   }
 
+  // An empty directory can become unreadable without any file revisions changing.
+  private inventory() {
+    const skipped:string[] = []
+    return {files:this.scan(false,skipped),skipped}
+  }
+
   observe(): boolean {
-    const next = this.scan()
-    const paths = new Set([...this.observed.keys(), ...next.keys()])
-    const changed = [...paths].filter(path => this.observed.get(path) !== next.get(path))
+    const next = this.inventory()
+    const paths = new Set([...this.observed.files.keys(), ...next.files.keys()])
+    const changed = [...paths].filter(path => this.observed.files.get(path) !== next.files.get(path))
+    const availability = this.observed.skipped.length !== next.skipped.length ||
+      next.skipped.some((path,i) => path !== this.observed.skipped[i])
     if (this.blocked) {
       this.observed = next
-      return !!changed.length
+      return availability || !!changed.length
     }
     const previous = this.tip
     const active = this.drafts.size
@@ -854,7 +878,7 @@ export class Store {
     } catch (e) {
       this.warning = message(e)
     }
-    return !!changed.length || previous !== this.tip || warning !== this.warning || active !== this.drafts.size
+    return availability || !!changed.length || previous !== this.tip || warning !== this.warning || active !== this.drafts.size
   }
 
   private copyBlob(change:Change,path:string,base:string) {

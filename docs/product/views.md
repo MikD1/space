@@ -31,6 +31,20 @@ To adapt Tasks or Knowledge Graph, ask Codex to use the original as a starting p
 
 Ask for tabs, switches, a search field, filters with a reset button or local covers. For example, “Show my Health records by year, with a search field and a tab for tasks in Health.” A view can [watch a folder](../../sdk/README.md#watch-data) for new records and update a changed note without rereading the others. If some notes could not be read or the task index is incomplete, check the warning before relying on an empty list.
 
+## Follow files in a folder
+
+Put photos in an ordinary folder such as `Travel/Italy`. Ask Codex in Chat to create a custom view.
+
+> Make a photo gallery of Travel/Italy, including subfolders. Use the SDK gallery example. Open the original when I select a photo.
+
+The [gallery example](../../sdk/recipes/gallery/view.js) loads up to eight images per page. **Next** and **Previous** switch pages. Select a photo to open it in Space. **Back** returns to the page with that photo highlighted. Hold `Ctrl` or `Cmd` while clicking to open a separate tab. If a cover fails, the filename and an explanation stay visible.
+
+Add a photo on disk or move one into the folder in Space. The open view follows additions, replacements, renames, moves, deletions and undo. After creation it works offline without Codex, a CSV or links from notes.
+
+The same [folder source](../../sdk/README.md#files-in-a-folder) can list files of any type, including notes, tables and attachments. Try “List the files directly in Receipts by modification date. Show the file size and let me open each one.” The usual [file viewer](workspace.md#read-files) shows PDFs, images and text, or details for other binary files. Check any warning about skipped files before relying on a count.
+
+Folder lists exclude saved views, the root `Incoming/` and `.space/` trees, Git internals and filesystem links. To include a photo from [Incoming](workspace.md#temporary-files-in-incoming), save a copy in the chosen folder.
+
 ## Work with CSV data
 
 Ask Codex, “Create a view of `Data/Expenses.csv`. Show travel expenses sorted by amount. Let me correct the amount, add an expense, delete a row or open the file.”
@@ -59,7 +73,7 @@ Even after deleting the last file and restarting Space, you can reopen the view 
 
 ## What runs when you open a view
 
-Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. A view can read ordinary notes, CSV tables and supported images, including shared attachments. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete a note from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
+Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. A view can list ordinary files and read ordinary notes, CSV tables and supported images, including shared images. Opening an attachment in Space keeps the preview in the main window. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete a note from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
 
 Updating shared custom code or undoing an update affects every file that uses it. Moving a note, CSV file or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 

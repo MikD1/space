@@ -9,7 +9,7 @@ In **Search Space**, open **Views**. Space ships two implementations. Both use t
 
 Opening a view leaves your files unchanged. **Save view** creates a settings file. Updates to Space apply to every saved variant of a built-in view. For an independent implementation, read either example and create a new view with your own ID.
 
-For a custom view, start with [Watch data](#watch-data). Read [notes and tasks](#notes-and-tasks) from a folder or work with [CSV columns by name](#csv-files). Add [controls](#optional-controls) as needed. The [expense editor](recipes/expenses/view.js) shows how to keep an open form separate from a changing list.
+For a custom view, start with [Watch data](#watch-data). List [files in a folder](#files-in-a-folder), read [notes and tasks](#notes-and-tasks) or work with [CSV columns by name](#csv-files). Add [controls](#optional-controls) as needed. The [expense editor](recipes/expenses/view.js) shows how to keep an open form separate from a changing list.
 
 When a subscription refreshes a list, restore keyboard focus only if the same control and source item still exist. Identify a row by source path, revision and checkbox offset. Include the group if the row appears twice. A list position alone can refer to a different action after sorting.
 
@@ -66,10 +66,46 @@ const shelf = Space.watch({
 })
 ```
 
-- **Read through the loader argument.** Calls to `data.csv.open`, `data.notes.list`, `data.tasks.list` and `data.query` track dependencies for this watch. Their counterparts on `Space` are one-off reads. Use `Space.settings` for paths so moves can repair them.
+- **Read through the loader argument.** Calls to `data.files.list`, `data.csv.open`, `data.notes.list`, `data.tasks.list` and `data.query` track dependencies for this watch. Their counterparts on `Space` are one-off reads. Use `Space.settings` for paths so moves can repair them.
 - **Keep loading separate from drawing.** Return the data from `load(data, signal)`. The SDK runs `render(value, signal)` for the latest successful load. Both callbacks receive an AbortSignal. Check `signal.aborted` after your own asynchronous work before changing the DOM. Keep an editor with unsaved input outside the part you replace.
 - **Handle errors.** Provide `error` to show a failure. Catch failures of optional sources inside `load` so other data remains available. A missing file can appear later. A changed file, folder membership or index can trigger a new load. Unchanged file reads are reused within this watch. Connected covers track their images separately.
 - **Manage lifetime.** Call `shelf.refresh()` to force a fresh load, for example after changing a query parameter. A reconnect refreshes all watched data. Call `shelf.stop()` when replacing the watch. Closing the frame ends all subscriptions.
+
+### Files in a folder
+
+Use `await Space.files.list({folder:'Travel/Italy'})` for a single read. For a live list, put `<main></main>` in the view and set `settings.folder` to an ordinary workspace folder. This example opens each of the ten most recently modified files in Space.
+
+```js
+const main = document.querySelector('main')
+const {ui} = Space
+function report(error) { main.prepend(ui.empty(error.message)) }
+Space.watch({
+  load: data => data.files.list({folder:Space.settings.folder, recursive:false}),
+  async render({items, errors}, signal) {
+    const actions = ui.controls(report)
+    const recent = items.sort((a,b) => b.mtimeMs - a.mtimeMs).slice(0,10)
+    const buttons = recent.map(({name,path}, i) => ui.button(name, actions.bind({
+      name:'file' + i, description:'Open ' + name, action:'open', args:{path}
+    })))
+    await actions.publish()
+    if (signal.aborted) return
+    main.replaceChildren(...errors.map(e => ui.empty(e.path + ' · ' + e.message)), ...buttons)
+    if (!items.length && !errors.length) main.append(ui.empty('This folder is empty.'))
+  },
+  error(error) { main.replaceChildren(ui.empty(error.message)) }
+})
+```
+
+`files.list({folder, recursive})` defaults to the workspace root (`''`) and all subfolders. Use forward slashes without a leading or trailing slash. Set `recursive:false` for direct children. The result contains all eligible files in workspace path order. Folders, saved views, root `Incoming/`, root `.space/`, Git internals, symlinks and hard links are excluded.
+
+| Result | Meaning |
+| --- | --- |
+| `items[].path`, `name` | Exact workspace-relative path and filename with extension. Use the path to distinguish namesakes and to open a file. |
+| `extension`, `type` | Lowercase last suffix without the dot or `''`. The filename gives a type hint of `image`, `pdf`, `note`, `csv` or `other`. An image can still fail to decode. |
+| `size`, `mtimeMs` | Bytes and last modification time in Unix milliseconds. Use `new Date(item.mtimeMs)` for the file date. |
+| `errors[]` | Skipped descendants with `path` and `message`. A missing or inaccessible source folder rejects the request. A watch retries when the folder becomes available. |
+
+For a photo gallery, use the [HTML](recipes/gallery/index.html), [CSS](recipes/gallery/styles.css) and [script](recipes/gallery/view.js) together in a custom view with `settings: {folder:'Travel/Italy'}`. The example filters for `type === 'image'`, mounts eight [covers](#optional-controls) per page and publishes an `open` action for each. Listing metadata loads no image bytes. Adding, removing, moving or changing a file refreshes the affected collection. A timestamp change alone leaves the connected cover image cached.
 
 ### Notes and tasks
 
@@ -110,6 +146,7 @@ Use the [paged queries](#reads) directly to load a subset of a large result. Lim
 | Query | Arguments | Result |
 | --- | --- | --- |
 | `sources` | `{}` | `{notes, folders}` with arrays of ordinary workspace paths. |
+| `files` | `{folder?, recursive?}` | `{items, errors}` with [file metadata](#files-in-a-folder) for all matches. |
 | `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
 | `csv` | `{path}` | `{path, rev, header, rows}` for an ordinary [CSV file](#csv-files). `header` is a string array and `rows` an array of string arrays. |
 | `attachment` | `{path}` | `{path, rev, mime, base64}` for a local PNG, JPEG, GIF, WebP, AVIF or BMP up to 20 MiB. Supply the exact workspace-relative image path. Only ordinary files and images in `.space/attachments/` qualify. |
@@ -142,11 +179,13 @@ Task filters require all four fields. Use `folder: ''` for the entire workspace,
 
 ### Named operations
 
-Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. Use ordinary Markdown notes for file targets except where CSV is explicitly supported. Use the current `rev` as `base` and keep source offsets unchanged.
+Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. Edits target ordinary notes or CSV records as specified below. Use the current `rev` as `base` and keep source offsets unchanged.
+
+Use `open` with just `{path}` to show an attachment in Space, including a known attachment under `.space/attachments/`. Hold Ctrl or Cmd while clicking to open a separate tab. The [host viewer](../docs/product/workspace.md#read-files) handles format and size limits. The frame receives no preview bytes from navigation. Markdown and CSV targets must be ordinary files. Saved views cannot be opened this way.
 
 | Action | Exact arguments |
 | --- | --- |
-| `open` | `{path, base?, selection?: [from, to]}` with UTF-16 offsets into the note. For CSV files use `{path, base?}` without a selection. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
+| `open` | Attachments take `{path}`. CSV files take `{path, base?}`. Notes take `{path, base?, selection?: [from, to]}` with UTF-16 offsets. With `base`, Space checks the file revision, open buffer and range before navigation. Refresh on a mismatch. |
 | `restoreSettings` | `{}` restores the current file’s settings or the catalog defaults. |
 | `openDefault` | `{}` opens this view from the catalog with its defaults. |
 | `retryIndex` | `{}` retries indexing skipped files. |

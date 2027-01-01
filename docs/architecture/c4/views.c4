@@ -11,6 +11,25 @@ views {
     title 'C3 · VM service'
     include *, space.web, space.files, space.git, space.codex, space.scripts, space.installation, publicWeb
   }
+  dynamic view gallery {
+    title 'How a gallery follows a folder'
+    description 'The view chooses the folder, depth and page of photos. The browser tracks the query and opens a chosen original in its own viewer.'
+    autoLayout TopBottom
+    space.frame -> space.web 'Queries a folder'
+    space.web -> space.api 'Requests file details'
+    space.api -> space.files 'Checks ordinary paths and reads metadata'
+    space.api -> space.web 'Returns items and skipped entries'
+    space.web -> space.frame 'Delivers the scoped listing'
+    space.frame -> space.web 'Requests covers and binds actions'
+    space.web -> space.api 'Reads images by path'
+    space.web -> space.frame 'Supplies the images'
+    user -> space.files 'Adds a photo'
+    space.api -> space.web 'Reports the workspace change'
+    space.web -> space.frame 'Identifies the folder query to repeat'
+    user -> space.frame 'Chooses a photo'
+    space.frame -> space.web 'Invokes the published open action'
+    space.web -> space.api 'Requests the current preview'
+  }
   dynamic view csvEdit {
     title 'How a view updates a CSV record'
     description 'The SDK maps named fields to their original positions after filtering or sorting. One interaction applies all changes to a single row. A stale revision rejects the entire edit.'

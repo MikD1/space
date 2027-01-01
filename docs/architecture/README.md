@@ -25,6 +25,8 @@ Codex can delete files and folders without an open window or a separate confirma
 
 For an [event gallery](c4/README.md#how-incoming-files-become-a-gallery), Codex reads temporary copies in the root `Incoming/` folder. Scripts can stream the files and provide private previews. The service commits selected copies and the gallery through ordinary history. [Requested cleanup](design.md#temporary-inputs) permanently deletes processed inputs without Undo.
 
+A [gallery that follows a folder](c4/README.md#how-a-gallery-follows-a-folder) works offline from saved files. The service lists metadata, the view requests images for the current page and the browser opens the selected file. A folder change refreshes the affected collection without an agent run.
+
 For a [project timeline from GitHub](c4/README.md#how-github-history-reaches-a-project-note), the service checks the VM account’s Codex configuration and the token variable it names. The CLI can read files and commits directly from GitHub’s read-only MCP server. The model receives the results. The note uses the same edit and undo path as the trip plan.
 
 ## Where the work happens

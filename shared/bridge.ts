@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { openTarget, validate } from './api.ts'
 import { csvPath } from './csv.ts'
+import { csvLinkPath } from './csv-links.ts'
 import { indexedNote } from './search.ts'
 
 const name = z.string().min(1).max(160)
@@ -35,9 +36,17 @@ export function viewOperation({action,args}: Binding) {
     return {action,args:empty.parse(args)}
   if (action === 'open') {
     const target = openTarget.parse(args)
-    if (csvPath(target.path)) {
+    if (/\.csv$/i.test(target.path)) {
+      if (!csvPath(target.path)) throw Error('A view can only open ordinary CSV files.')
       if (target.selection) throw Error('A CSV file does not support a note selection.')
-    } else ordinaryNote(target.path)
+    } else if (/\.md$/i.test(target.path)) {
+      ordinaryNote(target.path)
+    } else {
+      // Attachments use the same host preview and path rules as CSV links.
+      if (!csvLinkPath(target.path)) throw Error('Choose a workspace file or shared attachment.')
+      if ('base' in target || 'selection' in target)
+        throw Error('Open an attachment with its path only.')
+    }
     return {action, args:target}
   }
   const request = validate(action,args)

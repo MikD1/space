@@ -17,3 +17,5 @@ Keep temporary inputs in the root `Incoming/`, saved view definitions, Git files
 ## Browse the gallery
 
 Read file details first and load images for the displayed page. If a photo cannot be displayed, keep its filename visible and explain the problem. Keep the rest of the gallery usable. Distinguish an empty collection from a missing folder or an incomplete listing.
+
+Select a photo to open its original in Space. In a document list, open a PDF, a text file or the details of an unsupported file in the same way. Use Back to return to the collection or hold Ctrl or Cmd while clicking to open a separate tab.

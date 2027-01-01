@@ -39,7 +39,7 @@ A [full folder backup](../operations/README.md#backups-and-restore) includes tem
 
 ## Read files
 
-Select a file in **Files** or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
+Select a file in **Files**, open it from a [custom view](views.md#follow-files-in-a-folder) or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
 
 - **PDFs** open at page one. Scroll or enter a page number, zoom in to read small print and use **Fit to width** to return to the width of the tab. Select text to copy it. Scanned pages are visible even when there is no text to copy. [Page links](notes.md#attachments-and-images) jump straight to the cited page.
 - **Text** shows the original lines of JSON and other UTF-8 files, including files without extensions. Select text to copy it. HTML and scripts stay plain text. Space labels a partial preview when a file exceeds 1 MiB.

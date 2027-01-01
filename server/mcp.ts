@@ -19,7 +19,7 @@ const runScript = z.strictObject({script:z.string().min(1)})
 // Allow only non-mutating data requests from delegated threads. A batch can
 // contain writes, and even a window command can change the user's state.
 const delegatedReads = new Set([
-  'actions','snapshot','sources','references','detail','read','readRange','resource','attachment',
+  'actions','snapshot','sources','files','references','detail','read','readRange','resource','attachment',
   'search','links','csv','csvLinks','tasks','views','resolveView','readView','example','loadSource','transcript','enumerate','document'
 ])
 const tools = [{

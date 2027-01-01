@@ -1,3 +1,4 @@
+import type { FileListArgs, FileListResult } from '../shared/api.ts'
 import type { Coverage, TasksResult } from '../shared/search.ts'
 import type { Filters } from '../shared/tasks.ts'
 
@@ -11,6 +12,10 @@ type Failure = {path:string, message:string}
 export type Query = (name:string, args:Record<string,unknown>, includes?:(path:string)=>boolean) => Promise<unknown>
 
 export function createCollections(query:Query, signal?:AbortSignal) {
+  function files({folder='',recursive=true}:FileListArgs = {}) {
+    return query('files',{folder,recursive}) as Promise<FileListResult>
+  }
+
   async function notes({folder='',recursive=true,text=false}:NoteOptions = {}):Promise<{items:Note[], errors:Failure[]}> {
     const prefix = folder ? folder + '/' : ''
     const includes = (path:string) => path.startsWith(prefix) && (recursive || !path.slice(prefix.length).includes('/'))
@@ -65,5 +70,5 @@ export function createCollections(query:Query, signal?:AbortSignal) {
     return {items,coverage}
   }
 
-  return {notes:{list:notes},tasks:{list:tasks}}
+  return {files:{list:files},notes:{list:notes},tasks:{list:tasks}}
 }

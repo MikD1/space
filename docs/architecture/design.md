@@ -185,7 +185,7 @@ The [CSV link resolver](../../shared/csv-links.ts) treats an entire data cell be
 
 ### Documents and images
 
-**[File previews](../product/workspace.md#read-files).** Files and local Markdown links use the same tab navigation. Resolve links from the note folder or from the workspace root in Chat. Keep embedded images inline. Open preview files without creating a Markdown buffer. Only the active preview requests content, keyed by path and tree revision. Invalidate stale results when the file changes or the reader leaves. Previews add no task, search or history records.
+**[File previews](../product/workspace.md#read-files).** Files, local Markdown links and published view actions use the same tab navigation. Resolve links from the note folder or from the workspace root in Chat. Keep embedded images inline. Open preview files without creating a Markdown buffer. Only the active preview requests content, keyed by path and tree revision. Invalidate stale results when the file changes or the reader leaves. Previews add no task, search or history records.
 
 The browser-only `preview` action requires the workspace session and standard path checks. Bound reads on the service. Check the content revision for a complete read and the tree's file identity for a truncated read. Limit UTF-8 text to a 1 MiB prefix ending on a complete character. Display code literally. Limit supported raster images to 20 MiB and show metadata for other binary files. The [view SDK](../../sdk/README.md#reads) accepts image paths and checks the format and size before returning bytes.
 
@@ -553,7 +553,13 @@ Reject writes that lack a matching invocation, including attempts to start a new
 
 ### View updates
 
+For a [folder collection](c4/README.md#how-a-gallery-follows-a-folder), the [service](../../server/file-list.ts) lists metadata in an ordinary folder at the requested depth. Check directory components without following links and exclude saved views, root `Incoming/`, root `.space/` and Git internals. Read names, types, sizes and modification times without loading contents. Reject an unavailable source and return skipped descendants alongside successful entries. File types are hints based on names. Image reads by exact path still verify the content.
+
+The [bridge](../../shared/bridge.ts) accepts a published attachment `open` with its exact path, including a known shared attachment. Only ordinary Markdown notes and CSV files accept revision checks, and only notes accept a selection. The host opens the current file using its own preview request. A view cannot retrieve preview content through that operation.
+
 The [host](../../client/view-updates.ts) compares window snapshots for the active frame. It tracks validated file queries before dispatch, including missing targets. It reports changed paths previously queried by that frame. After a `sources` request it also reports additions and removals among ordinary notes and folders. Index notifications invalidate index queries. A reconnect refreshes the data even if the latest snapshot looks unchanged.
+
+For `files`, the browser compares membership, content revisions, size, modification time and availability. Notify the frame only of affected folder queries, distinguishing direct children from recursive listings. A change to modification time alone refreshes the listing while preserving cached covers. File details come from the filesystem and stay out of saved view settings.
 
 A [watch](../../sdk/watch.ts) caches query results within one subscription. Each load records the files, folder queries and index reads it uses. Subsequent loads reuse unchanged reads, discard superseded results and release unused entries. Connected covers share image requests by path. Keep active forms separate from replaced lists. When the edited file changes, revoke the pending save and retain the entered values for review. Closing the frame releases the subscriptions.
 

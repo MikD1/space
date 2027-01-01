@@ -16,6 +16,7 @@ import { taskPlan } from './tasks.ts'
 import { ViewCatalog, attachment, sources } from './views.ts'
 import { readTabs, writeTabs } from './tabs.ts'
 import { preview } from './file-preview.ts'
+import { listFiles } from './file-list.ts'
 import { csvReferences } from './csv-references.ts'
 import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit, modelSettings, planMove, planSave,
   readCsvSource, references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
@@ -152,7 +153,8 @@ export class Workspace {
     switch (action) {
       case 'actions': return describe()
       case 'snapshot': {
-        const tree = this.store.tree().filter(item => item.path === '.space' || allowed(item.path))
+        const tree = this.store.tree(false,undefined,!actor.assignment)
+          .filter(item => item.path === '.space' || allowed(item.path))
         const moveEvents = this.history.moveEvents()
         let tabs = {targets:[] as string[],active:-1}, warning = this.store.warning
         try { tabs = readTabs(this.store,tree,moveEvents) }
@@ -162,6 +164,7 @@ export class Workspace {
       }
       case 'modelSettings': return {...modelSettings(this.store), models:this.models}
       case 'sources': return sources(this.store)
+      case 'files': return listFiles(this.store,args)
       case 'csv': {
         const data = readCsvSource(this.store,args.path)
         if (!data) throw Error('File unavailable: ' + args.path)

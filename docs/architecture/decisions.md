@@ -2,6 +2,10 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2027-01-01 · Let views discover ordinary files by folder
+
+A [folder collection](../../sdk/README.md#files-in-a-folder) needs to discover files that no note or table references. A running view can therefore list names, paths, types, sizes and modification times across ordinary folders. The root `Incoming/` and `.space/` trees stay outside these listings. A published action can open an attachment in Space while the host retains the preview bytes. Views still need a separate supported read to display file contents themselves.
+
 ## 2027-01-01 · Reserve Incoming for disposable copies
 
 Keeping a large collection in ordinary history would make every clone carry rejected files. Reserve the root [Incoming folder](design.md#temporary-inputs), exclude it locally before baseline capture and independently omit it from publication. A clone loses local progress. A complete directory backup retains it. Keep the originals elsewhere. Space flags collisions with existing history and leaves them for the owner to resolve.
