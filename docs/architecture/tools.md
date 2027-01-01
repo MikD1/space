@@ -145,7 +145,7 @@ Use `newTab` with empty arguments to select a new start page. In `inspect`, its 
 
 Changes to Files and Chat visibility and width [survive reload in this browser](design.md#restoring-tabs). Use `setWidth` with `panel` set to `files` or `chat` and `width` in pixels. Zero restores automatic sizing. The `space` command still affects only the current window.
 
-Use `setFolders` with `expand` set to true to expand all available folders or false to collapse the tree. The action preserves panel visibility. `expandedFolders` counts remembered expansions, including nested folders under a closed parent. Use `folder` with a path to show and select one folder.
+Use `setFolders` with `expand` set to true to expand all available folders or false to collapse the tree. The action preserves panel visibility. `expandedFolders` counts remembered expansions, including nested folders under a closed parent. Use `folder` with a path to show and select one folder. Both commands follow the [Files panel](../product/workspace.md#temporary-files-in-incoming) and skip the root `Incoming/` tree while it contains no files.
 
 Use `open` with a workspace path such as `Maps/Route.png` or `Trip/Ticket.pdf` for a [read-only preview](../product/workspace.md#read-files). The browser reads the file on demand. Inspecting the window returns tab information without the preview content. Opening `Data/Costs.csv` starts the [CSV editor](../product/workspace.md#edit-csv-files). The window commands `edit` and `read` switch between source and table. Pinning and passage selections require notes.
 

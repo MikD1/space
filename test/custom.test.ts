@@ -44,7 +44,9 @@ test('a refreshed source list preserves the focused book for keyboard input', as
 })
 
 test('two live shelves, one shared upgrade, independent sort, undo and named assignment',async t => {
-  const {page,tab,file,read,button,service} = await windowTest(t,{...readingFixture().files,[shelf]:books})
+  const {page,tab,file,read,button,service} = await windowTest(t,{
+    ...readingFixture().files,[shelf]:books,'Incoming/Sample.txt':'Sample'
+  })
   let id = ''
   page.on('request',req => { if (req.url().endsWith('/api')) id = req.postDataJSON().window })
   await file('Books').waitFor()

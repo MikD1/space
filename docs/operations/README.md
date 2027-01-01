@@ -14,7 +14,7 @@ Use the pinned Node version in `.node-version`, Git 2.53.0 and the lockfile. Ins
 
 Run only one service per workspace. Use a trusted folder dedicated to your notes. Starting Space initializes Git if needed and records eligible files on the local branch. Changes by other programs can also enter Git automatically. Check ignore rules, secrets and backups first. Leave synchronization and branch changes until Space has stopped.
 
-Space reserves the root [`Incoming/`](../product/workspace.md#temporary-files-in-incoming) directory for temporary copies. It adds `/Incoming/` to `.git/info/exclude` before baseline capture and independently skips that subtree when recording changes. Verify the **Temporary** label in **Files** and check for [conflicts](#incoming-conflicts-and-recovery). A nested folder such as `Events/Incoming/` remains ordinary.
+Space reserves the root [`Incoming/`](../product/workspace.md#temporary-files-in-incoming) directory for temporary copies. It adds `/Incoming/` to `.git/info/exclude` before baseline capture and independently skips that subtree when recording changes. Check for [conflicts](#incoming-conflicts-and-recovery) before use. **Files** shows the folder with a **Temporary** label once it contains a file at any depth. A nested folder such as `Events/Incoming/` remains ordinary.
 
 For an offline check, open an empty disposable workspace and another with existing notes. Verify that **New note** and **Open note** appear on the start page, existing material stays intact and Space creates no personal instructions or skills. After building, run `node --test test/setup.test.ts` to check [a user request in Chat](../product/skills.md#plan-a-workflow-in-chat), consent and undo with a substitute driver.
 

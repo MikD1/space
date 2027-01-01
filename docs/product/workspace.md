@@ -27,7 +27,9 @@ Opening a note or file preview, following a link or switching tabs expands the f
 
 ## Temporary files in Incoming
 
-Space creates `Incoming/` at the workspace root and marks it **Temporary** in **Files**. Keep your originals elsewhere. Copy files or folders into it on disk, before startup or while Space is running. Adding or opening files starts no model work.
+Space creates `Incoming/` at the workspace root. Keep your originals elsewhere and copy files or folders into it on disk, before startup or while Space is running. Adding or opening files starts no model work.
+
+**Files** shows `Incoming/` with a **Temporary** label as soon as it contains a file, even inside a subfolder. When the last file leaves, the folder disappears from the panel. Empty folders stay on disk.
 
 - Space excludes this folder from Git before the first scan. `Events/Incoming/` and `Inbox/` remain ordinary folders. If the root name conflicts with an existing file, Git tracking or ignore rules, Space warns you and disables cleanup. [Resolve the conflict](../operations/README.md#incoming-conflicts-and-recovery) before using it.
 - Browse the folder and [preview files](#read-files) read-only. Markdown, CSV and saved view files open as plain text. Ordinary editing, moving, deleting, pinning and linking are unavailable here. Search, Tasks and views skip these files.

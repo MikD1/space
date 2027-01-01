@@ -281,6 +281,9 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   }
   const reveal = app.folder || listed ? app.treeReveal : undefined
   useLayoutEffect(() => {
+    if (menu && !menu.anchor.isConnected) setMenu(undefined)
+  })
+  useLayoutEffect(() => {
     if (reveal === undefined) return
     const container = treeRef.current!
     const row = container.querySelector('.tree-item[aria-current]')?.getBoundingClientRect()
@@ -400,7 +403,6 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   // Expanded descendants under a closed root are invisible.
   const roots = folders.get('')?.filter(entry => entry.dir) ?? []
   const collapse = roots.some(entry => app.expanded.has(entry.path))
-  const empty = entries.every(entry => entry.dir && entry.path === 'Incoming')
   return <aside aria-label="Files" className="panel files" style={{flexBasis: app.filesWidth || undefined}}>
     <header className="toolbar">
       <strong><FolderClosed/>Files</strong>
@@ -408,14 +410,14 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         <Icon label="New note at root" icon={PenLine} click={() => start(app, 'note')}/>
         <Icon label="New folder at root" icon={FolderPlus} click={() => start(app, 'folder')}/>
         <Icon label={collapse ? 'Collapse all folders' : 'Expand all folders'} icon={collapse ? ChevronsDownUp : ChevronsUpDown}
-          keepFocus disabled={!roots.length || empty && !collapse || !!app.creating} click={() => app.setFolders(!collapse)}/>
+          keepFocus disabled={!roots.length || !!app.creating} click={() => app.setFolders(!collapse)}/>
       </div>
       <span className="toolbar-separator"/>
       <Icon label="Hide Files" icon={PanelLeft} click={() => closePanel(app, 'files')}/>
     </header>
     <div ref={treeRef} className={'tree scroll' + (target === '' ? ' drop' : '')} onDragOver={e => over(e, '')} onDrop={drop}>
       {tree('')}
-      {!app.creating && empty && !collapse && app.link.connected && <div className="empty">No files yet</div>}
+      {!app.creating && !entries.length && app.link.connected && <div className="empty">No files yet</div>}
     </div>
     <footer><FolderClosed/><strong className="ellipsis">{app.link.session?.name}</strong>
       <ModelPicker app={app}/>

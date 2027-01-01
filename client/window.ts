@@ -3,6 +3,7 @@ import { Link } from './link.ts'
 import { Agent, attention, type Overlay } from './agent.ts'
 import type { Command, DraftWrite, FilePreviewData, Note, Result, Snapshot } from '../shared/api.ts'
 import { csvPath } from '../shared/csv.ts'
+import { incoming } from '../shared/incoming.ts'
 import type { Entry, Move, Row } from '../shared/model.ts'
 import { markdownPath, tabFilePath, tabFileTarget } from '../shared/tabs.ts'
 import { viewPath, type CustomView } from '../shared/views.ts'
@@ -101,6 +102,7 @@ export class SpaceWindow {
   chatWidth = 0
   panelPriority: Panel | null = null
   space = false
+  private hasIncomingFiles = false
   overlay?: Overlay
   folder?: string
   expanded = new Set<string>()
@@ -256,7 +258,7 @@ export class SpaceWindow {
       case 'newTab': return this.newTab(guard)
       case 'setFolders': return this.setFolders(args.expand)
       case 'folder': {
-        if (args.path && !this.data.tree.some(e => e.dir && e.path === args.path)) throw Error('Folder unavailable.')
+        if (args.path && !this.fileEntries(true).some(e => e.dir && e.path === args.path)) throw Error('Folder unavailable.')
         if (args.path.split('/')[0] === '.space') this.space = true
         for (let path = args.path; path; path = parent(path)) this.expanded.add(path)
         this.folder = args.path
@@ -294,11 +296,15 @@ export class SpaceWindow {
     }
   }
 
+  fileEntries(showSpace = this.space) {
+    return this.data.tree.filter(entry =>
+      (showSpace || regular(entry)) && (this.hasIncomingFiles || !incoming(entry.path)))
+  }
+
   setFolders(expand: boolean) {
     if (this.creating) return
     if (expand) {
-      for (const entry of this.data.tree)
-        if (entry.dir && (this.space || regular(entry))) this.expanded.add(entry.path)
+      for (const entry of this.fileEntries()) if (entry.dir) this.expanded.add(entry.path)
     } else this.expanded.clear()
     this.changed()
   }
@@ -317,7 +323,7 @@ export class SpaceWindow {
     if (page && (page.kind !== 'file' || viewPath(page.path))) return
     const path = page?.path
     this.folder = undefined
-    if (!path || !this.space && path.startsWith('.space/')) return
+    if (!path || !this.space && path.startsWith('.space/') || !this.hasIncomingFiles && incoming(path)) return
     for (let dir = parent(path); dir; dir = parent(dir)) this.expanded.add(dir)
     this.treeReveal++
   }
@@ -389,8 +395,14 @@ export class SpaceWindow {
 
   private async reconcile(data: Snapshot) {
     if (data.agent) this.agent.state = data.agent
+    if (this.restored && this.busy) return
+    this.data = data
+    this.hasIncomingFiles = data.tree.some(entry => !entry.dir && incoming(entry.path))
+    if (!this.hasIncomingFiles) {
+      if (this.folder && incoming(this.folder)) this.folder = undefined
+      for (const path of this.expanded) if (incoming(path)) this.expanded.delete(path)
+    }
     if (!this.restored) {
-      this.data = data
       data.moveEvents.forEach(event => this.seen.add(event.id))
       const {targets, active} = data.tabs
       for (let i = 0; i < targets.length; i++) {
@@ -408,8 +420,6 @@ export class SpaceWindow {
       this.persisted = JSON.stringify(this.targets())
       return
     }
-    if (this.busy) return
-    this.data = data
     for (const event of data.moveEvents) this.follow(event.id, event.moves)
     const files = new Map(data.tree.map(e => [e.path, e]))
     for (const t of this.tabs) for (const page of t.stack) {

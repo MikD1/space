@@ -92,7 +92,9 @@ test('the private catalog controls every browser command with an acknowledgment 
   assert.ok(collapsed.revision > history.revision)
   assert.ok('error' in (await call('command',{revision:history.revision,action:'setFolders',args:{expand:true}}) as object))
   const expanded = await command('setFolders',{expand:true})
-  assert.ok(expanded.expandedFolders >= 2)
+  assert.equal(expanded.expandedFolders,2)
+  const hidden = await call('command',{revision:expanded.revision,action:'folder',args:{path:'Incoming'}}) as {error:string}
+  assert.match(hidden.error,/Folder unavailable/)
   const note = await command('open',{path})
   assert.equal(note.folder,undefined)
   await command('setWidth',{panel:'files',width:225})

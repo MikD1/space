@@ -7,7 +7,7 @@ import {
   Pencil, Plus, Redo2, Undo2, X
 } from 'lucide-react'
 import type { Row } from '../shared/model.ts'
-import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath } from './window.ts'
+import { SpaceWindow, chatOverlay, filesOverlay, notePath, pageTitle, parent, viewPath } from './window.ts'
 import { markdownPath } from '../shared/tabs.ts'
 import { incoming } from '../shared/incoming.ts'
 import { Files, Icon, start, closePanel, fileIcon } from './files.tsx'
@@ -223,7 +223,7 @@ function Workspace() {
   useSyncExternalStore(app.subscribe, app.snapshot)
   const {draft, page, data, link, toast} = app
   const failure = draft?.conflict === undefined && !link.error && draft?.failure
-  const files = app.space ? data.tree : data.tree.filter(regular)
+  const files = app.fileEntries()
   const notes = files.filter(e => !e.dir && notePath(e.path))
   const workspace = link.session?.name
   const notice = toast && (data.history.find(c => c.id === (toast.inverse || toast.id)) ?? toast)

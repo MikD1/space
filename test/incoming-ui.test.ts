@@ -1,12 +1,63 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { viewUpdates } from '../client/view-updates.ts'
 import { windowTest } from './browser.ts'
 import { connectFixture } from './fixture.ts'
 
+test('Files shows Incoming from the first temporary file until the last one leaves', async t => {
+  const {root,page,file,button,put,service} = await windowTest(t,{})
+  const folder = file('Incoming')
+  const empty = page.getByText('No files yet')
+  const expand = button('Expand all folders')
+  await empty.waitFor()
+  assert.equal(await folder.count(),0)
+  assert.ok(await expand.isDisabled())
+  assert.deepEqual(readdirSync(join(root,'Incoming')),[])
+
+  const nested = 'Incoming/Event/Scans/Page.txt'
+  put(nested,'Page')
+  service.workspace.poll()
+  await folder.getByText('Temporary').waitFor()
+  assert.ok(await empty.isHidden())
+  await expand.click()
+  await file('Page.txt').waitFor()
+  await file('Page.txt').press('Shift+F10')
+  const menu = page.getByRole('group',{name:nested+' actions'})
+  await menu.waitFor()
+  unlinkSync(join(root,nested))
+  service.workspace.poll()
+  await empty.waitFor()
+  assert.ok(await menu.isHidden())
+  assert.equal(await folder.count(),0)
+  assert.ok(await expand.isDisabled())
+  assert.deepEqual(readdirSync(join(root,'Incoming/Event/Scans')),[])
+
+  put('Incoming/Direct.txt','')
+  service.workspace.poll()
+  await folder.waitFor()
+  assert.equal(await folder.getAttribute('aria-expanded'),'false')
+  await folder.click()
+  await file('Direct.txt').waitFor()
+  unlinkSync(join(root,'Incoming/Direct.txt'))
+  put('Events/Incoming/Keep.md','Keep')
+  service.workspace.poll()
+  await file('Events').click()
+  await page.locator('.tree-item[title="Events/Incoming"]').click()
+  await file('Keep').waitFor()
+  assert.equal(await page.locator('.tree-item[title="Incoming"]').count(),0)
+})
+
+test('Files keeps a conflicting root file named Incoming and its warning visible', async t => {
+  const {page,file} = await windowTest(t,{Incoming:'Existing file'})
+  await page.getByRole('alert').filter({hasText:/Incoming must be a real directory/}).waitFor()
+  await file('Incoming').waitFor()
+})
+
 test('Files opens temporary copies as local previews without editor actions or automatic prompt context', async t => {
   const turns:string[] = []
-  const {page,button,file,put,read,service} = await windowTest(t,{}, {}, {
+  const {page,button,file,put,read,service} = await windowTest(t,{'Incoming/First.txt':'First'}, {}, {
     connect:connectFixture,
     async run({prompt,completed}) {
       turns.push(prompt)

@@ -144,7 +144,7 @@ Users may configure a private remote and synchronize the branch themselves. Spac
 
 Reserve only the root `Incoming/` for copies whose originals the user keeps elsewhere. Set a local Git exclusion before the first baseline. Skip this tree independently during capture and recovery, normal writes, moves and link repair. Flag a conflicting root entry, a tracked or staged path or an ineffective exclusion and block cleanup. Leave earlier commits intact. A nested `Events/Incoming/` follows ordinary rules.
 
-**Files** marks the folder as temporary and offers read-only previews. Omit temporary paths from note, CSV, link, view and task sources and from automatic request context. A full backup includes the inputs and progress. A clone carries saved selections and ordinary Chat text. Opening a file starts no model work.
+**Files** shows the folder only while the workspace tree contains a file anywhere under it. The folder carries a **Temporary** label and offers read-only previews. Omit temporary paths from note, CSV, link, view and task sources and from automatic request context. A full backup includes the inputs and progress. A clone carries saved selections and ordinary Chat text. Opening a file starts no model work.
 
 In the [gallery workflow](c4/README.md#how-incoming-files-become-a-gallery), paginate metadata and identify each file by device, inode, modification and change times and size. Scripts can stream any readable regular file. [Image preparation](tools.md#codex-capabilities) privately streams a verified original or selected script output into the CLI mount for this attempt. The model sees images explicitly viewed. Processing and selection belong to the request or skill.
 
