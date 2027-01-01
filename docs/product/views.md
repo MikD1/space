@@ -7,6 +7,8 @@ Open **Search Space** (`Ctrl+K` or `Cmd+K`) and select **Views**. Leave the sear
 | [Tasks](tasks.md) | See today's open tasks or choose a folder, due date, status and grouping. |
 | [Knowledge Graph](#knowledge-graph) | Explore connections and open the passages that link to a note. |
 
+Built-in and custom views cannot use [temporary inputs](workspace.md#temporary-files-in-incoming) as sources. Save the files in an ordinary folder first. A `*.view.md` file in the root `Incoming/` opens as text.
+
 ## Knowledge Graph
 
 Start on **All notes** with no selection. Larger dots have more referring notes. Hover to highlight direct connections. Zoom to reveal more names, drag a dot to reposition it or drag the background to pan. Use **Graph settings** to show arrows, color by folder, hide isolated notes or open notes directly on click.

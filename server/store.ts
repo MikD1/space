@@ -2,15 +2,17 @@ import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   accessSync, closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, type BigIntStats,
-  readFileSync, readSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync,
+  linkSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync,
   writeFileSync, chmodSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { csvLimit, csvPath } from '../shared/csv.ts'
+import { incoming } from '../shared/incoming.ts'
 import type { Change, Edit, Entry } from '../shared/model.ts'
 import { changeMessage, readRecord } from './change-record.ts'
 import type { CompletedAssignment } from './completion.ts'
+import { inputRevision, openInput, recheckInput } from './input-file.ts'
 
 const pending = '.space/pending/write.json'
 const writing = '.space/pending/draft.json'
@@ -19,11 +21,14 @@ const interval = 5 * 60_000
 const absent = 'absent'
 const directory = 'dir'
 const tabs = '.space/tabs.json'
-const excludes = ['/.space/pending/', '/' + tabs]
+const excludes = ['/.space/pending/', '/' + tabs, '/Incoming/']
 const privateFile = /^\.space\/(pending|tabs\.json)(\/|$)/
 type State = string // "absent", "dir" or the Git mode and blob id
-type Row = { path: string, before: State, after: State }
+type Row = { path: string, before: State, after: State, created?:string }
 export type InitialCheckpoint = { id: string, data: Buffer }
+// Internal plans can install a known Git blob without loading it into Node.
+export type StoredEdit = (Edit & {copyUndo?:true}) |
+  {path:string, base:'absent', data:{blob:string} | {source:string, revision:string}}
 type Journal = {
   op: string, id: string, branch: string, old: string, candidate: string, rows: Row[]
   checkpoint?: { id: string, rev: string }
@@ -46,6 +51,7 @@ function draftFile(path: string) {
 
 function checkDraft(path: string, text: string) {
   ordinary(path)
+  permanent(path)
   const editable = csvPath(path) ? Buffer.byteLength(text) <= csvLimit : /\.md$/i.test(path) && !/\.view\.md$/i.test(path)
   check(path.isWellFormed() && editable
     && !/^\.space\/(chats|assignments|settings\.json|views)(\/|$)/i.test(path)
@@ -53,7 +59,9 @@ function checkDraft(path: string, text: string) {
 }
 
 const stat = (p: string) => lstatSync(p, { throwIfNoEntry: false })
-const fileKey = (s:BigIntStats) => [s.ino, s.ctimeNs, s.mtimeNs, s.size].join('/')
+const fileKey = (s:BigIntStats) => [s.dev, s.ino, s.ctimeNs, s.mtimeNs, s.size].join('/')
+// Adding the file changes its parent's ctime. Directory identity must survive that.
+const installation = (s:BigIntStats) => s.isDirectory() ? [s.dev,s.ino,s.birthtimeNs].join('/') : fileKey(s)
 const message = (e: unknown) => e instanceof Error ? e.message : String(e)
 const blob = (s: State) => s.startsWith('100')
 const oid = (s: State) => s.split(' ')[1] ?? s
@@ -80,12 +88,32 @@ function prefix(fd:number, length:number) {
   return buffer.subarray(0,offset)
 }
 
+function hashes(fd:number,size:bigint,algorithm:string) {
+  const content = createHash('sha256')
+  const git = createHash(algorithm).update('blob ' + size + '\0')
+  const bytes = Buffer.allocUnsafe(Math.min(256*1024,Number(size)))
+  let total = 0n
+  while (total < size) {
+    const n = readSync(fd,bytes)
+    check(n,'File changed during read')
+    total += BigInt(n)
+    content.update(bytes.subarray(0,n))
+    git.update(bytes.subarray(0,n))
+  }
+  check(total === size, 'File changed during read')
+  return {rev:content.digest('hex'), blob:git.digest('hex')}
+}
+
 function ordinary(path: string) {
   const lower = path.toLowerCase()
   check(!(lower.startsWith('.space/') && !path.startsWith('.space/'))
     && !(/^\.space\/(chats|assignments|settings\.json)(\/|$)/.test(lower) &&
       !/^\.space\/(chats|assignments|settings\.json)(\/|$)/.test(path))
     && !privateFile.test(lower), 'Protected workspace record')
+}
+
+function permanent(path:string) {
+  check(!incoming(path), 'Incoming is temporary. Ordinary workspace edits are unavailable there.')
 }
 
 function flushDir(path: string) {
@@ -103,7 +131,8 @@ export class Store {
   private zero = ''
   private fault?: (point: string) => void
   private observed = new Map<string, string>()
-  private cache = new Map<string, { key: string, rev: string }>()
+  private cache = new Map<string, { key: string, rev: string, state: State }>()
+  private incomingConflict = ''
   private blocked = false
   private drafts = new Map<string,Draft>()
   private cadence = new Map<string,Pick<Draft,'writer'|'deadline'|'op'>>()
@@ -133,6 +162,7 @@ export class Store {
       this.recover()
       this.recoverDrafts()
       if (!this.tip) this.capture('Space baseline', this.eligible(), true)
+      this.warning = this.incomingWarning()
     } catch (e) {
       this.block(e)
     }
@@ -144,7 +174,8 @@ export class Store {
     this.blocked = true
   }
 
-  private run(args: string[], input?: string | Buffer, index?: string, allowOne = false): Buffer {
+  private run(args: string[], input?: string | Buffer, index?: string, allowOne = false,
+    stream?: {source?:number, target?:number}): Buffer {
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C',
       GIT_DIR: join(this.root, '.git'), GIT_WORK_TREE: this.root,
@@ -157,11 +188,12 @@ export class Store {
     const result = spawnSync('git', [
       '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
       '-c', 'i18n.commitEncoding=UTF-8', '-c', 'i18n.logOutputEncoding=UTF-8',
-      '-c', 'core.splitIndex=false', '-c', 'commit.gpgSign=false', ...args,
-    ], { cwd: this.root, env, input: input ?? '', maxBuffer: gitOutputLimit })
+      '-c', 'core.splitIndex=false', '-c', 'commit.gpgSign=false', '-c', 'core.bigFileThreshold=1m', ...args,
+    ], { cwd: this.root, env, input, maxBuffer: gitOutputLimit,
+      stdio:[stream?.source ?? 'pipe', stream?.target ?? 'pipe', 'pipe'] })
     if (result.error) throw result.error
     check(result.status === 0 || (allowOne && result.status === 1), result.stderr.toString().trim() || 'Git ' + args[0] + ' failed')
-    return result.stdout
+    return result.stdout ?? Buffer.alloc(0)
   }
 
   git(args: string[]) { return this.run(args) }
@@ -187,6 +219,34 @@ export class Store {
       if (!stat(file)) mkdirSync(file)
       check(stat(file)?.isDirectory(), 'Expected directory at ' + dir)
     }
+    const root = join(this.root,'Incoming')
+    if (!stat(root) && !this.trackedIncoming()) mkdirSync(root)
+  }
+
+  private trackedIncoming() {
+    return !!this.git(['ls-files','-z','--','Incoming']).length ||
+      !!this.tip && !!this.git(['ls-tree','-z',this.tip,'--','Incoming']).length
+  }
+
+  // Capture always omits this subtree. Permanent cleanup additionally requires
+  // the live index, HEAD and ignore rules to agree that it is temporary.
+  checkIncoming() {
+    this.checkBranch()
+    this.verifyIncoming()
+  }
+
+  private verifyIncoming() {
+    check(!this.trackedIncoming(), 'Incoming is tracked or staged in Git. Resolve the conflict before cleanup.')
+    const root = stat(join(this.root,'Incoming'))
+    check(!root || root.isDirectory(), 'Incoming must be a real directory. Resolve the conflict before cleanup.')
+    check(this.exclusions([root ? 'Incoming' : 'Incoming/']).size,
+      'Git does not exclude Incoming. Check .gitignore and .git/info/exclude before cleanup.')
+  }
+
+  private incomingWarning() {
+    try { this.verifyIncoming(); this.incomingConflict = '' }
+    catch (error) { this.incomingConflict = message(error) }
+    return this.incomingConflict
   }
 
   // Reject aliases and links at every component, including missing targets
@@ -218,6 +278,12 @@ export class Store {
 
   read(path: string, limit?: number): Edit['data'] {
     ordinary(path)
+    if (incoming(path)) {
+      const base = this.revision(path)
+      if (base === absent) return null
+      if (base === directory) return directory
+      return this.readPreview(path,base,limit ?? Number.MAX_SAFE_INTEGER).data
+    }
     return this.contents(path,limit)
   }
 
@@ -227,6 +293,18 @@ export class Store {
     ordinary(path)
     let fd:number|undefined
     try {
+      if (incoming(path)) {
+        const input = openInput(this.root,path)
+        fd = input.fd
+        const size = Number(input.stat.size)
+        check(inputRevision(input.stat) === base,'Resource changed')
+        if (size > limit && oversizeError) throw Error(oversizeError)
+        const length = Math.min(size,limit)
+        const data = prefix(fd,length)
+        check(data.length === length,'Resource changed')
+        recheckInput(this.root,path,input.stat)
+        return {data,size}
+      }
       fd = openSync(this.file(path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
       const entry = fstatSync(fd,{bigint:true})
       check(entry.isFile() && entry.nlink === 1n && base !== 'unreadable', 'File unavailable: ' + path)
@@ -266,8 +344,16 @@ export class Store {
   }
 
   localJobIds() {
+    return this.localIds(/^job-([A-Za-z0-9_-]{1,160})\.json$/)
+  }
+
+  localIncomingIds() {
+    return this.localIds(/^incoming-([A-Za-z0-9_-]{1,160})\.json$/)
+  }
+
+  private localIds(pattern:RegExp) {
     return readdirSync(this.file('.space/pending')).flatMap(name => {
-      const match = /^job-([A-Za-z0-9_-]{1,160})\.json$/.exec(name)
+      const match = pattern.exec(name)
       return match ? [match[1]] : []
     })
   }
@@ -288,7 +374,15 @@ export class Store {
   }
 
   localJob(id:string,data?:Buffer|null):Buffer|null {
-    const path = this.localJobPath(id)
+    return this.localRecord(this.localJobPath(id),data)
+  }
+
+  localIncoming(id:string,data?:Buffer|null):Buffer|null {
+    check(/^[A-Za-z0-9_-]{1,160}$/.test(id),'Invalid local job ID')
+    return this.localRecord('.space/pending/incoming-' + id + '.json',data)
+  }
+
+  private localRecord(path:string,data?:Buffer|null):Buffer|null {
     if (data !== undefined) {
       this.checkBranch()
       if (data === null) {
@@ -310,25 +404,84 @@ export class Store {
       .update('blob ' + data.length + '\0').update(data).digest('hex')
   }
 
-  private state(path: string, data = this.contents(path)): State {
+  // Publication checks and snapshots must also work for files larger than
+  // the Git output buffer. Compute both digests in one bounded pass.
+  private inspect(path:string) {
+    permanent(path)
+    const file = this.file(path)
+    const entry = lstatSync(file,{bigint:true,throwIfNoEntry:false})
+    if (!entry || entry.isDirectory()) {
+      const value = entry ? directory : absent
+      return {rev:value,state:value}
+    }
+    const key = fileKey(entry)
+    const cached = this.cache.get(path)
+    if (cached?.key === key) return cached
+    const fd = openSync(file,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      const opened = fstatSync(fd,{bigint:true})
+      check(opened.isFile() && opened.nlink === 1n && fileKey(opened) === key,'File changed: ' + path)
+      const {rev,blob} = hashes(fd,entry.size,this.zero.length === 64 ? 'sha256' : 'sha1')
+      check(fileKey(lstatSync(this.file(path),{bigint:true})) === key, 'File changed: ' + path)
+      const state = (entry.mode & 0o100n ? '100755 ' : '100644 ') + blob
+      const value = {key,rev,state}
+      this.cache.set(path,value)
+      return value
+    } finally { closeSync(fd) }
+  }
+
+  private state(path: string, data?: Edit['data']): State {
+    if (data === undefined) return this.inspect(path).state
     if (!Buffer.isBuffer(data)) return data ?? absent
     return (stat(this.file(path))!.mode & 0o100 ? '100755 ' : '100644 ') + this.digest(data)
   }
 
   revision(path: string) {
     ordinary(path)
-    return rev(this.contents(path))
+    if (incoming(path)) {
+      const entry = lstatSync(this.file(path),{bigint:true,throwIfNoEntry:false})
+      return !entry ? absent : entry.isDirectory() ? directory : inputRevision(entry)
+    }
+    return this.inspect(path).rev
   }
 
-  private scan(strict = false, skipped?:string[]) {
+  matchesCopy(path:string,revision:string,object:string) {
+    const current = this.inspect(path)
+    return current.rev === revision && current.state === '100644 ' + object &&
+      this.matchesAt('HEAD',path,current.state)
+  }
+
+  // Cleanup must not rely on worktree bytes alone. A later commit may have
+  // removed the saved version even if another editor put those bytes back.
+  verifiedOutput(path:string,commit:string) {
+    ordinary(path)
+    const current = this.inspect(path)
+    if (!('key' in current) || !this.matchesAt(commit,path,current.state) ||
+        !this.matchesAt('HEAD',path,current.state)) return
+    // Recheck identity after journaling each claim without invoking Git
+    // again for each output. checkIncoming also checks for a changed tip.
+    return () => {
+      const file = lstatSync(this.file(path),{bigint:true,throwIfNoEntry:false})
+      return !!file && fileKey(file) === current.key
+    }
+  }
+
+  private matchesAt(commit:string,path:string,state:State) {
+    const [mode,id] = state.split(' ')
+    const entry = this.git(['ls-tree','-z',commit,'--',path])
+    return entry.toString() === mode + ' blob ' + id + '\t' + path + '\0'
+  }
+
+  private scan(strict = false, skipped?:string[], unreadableInputs?:string[]) {
     const listing = new Map<string, string>()
     const walk = (relative: string) => {
       const folder = join(this.root, relative)
       let names: string[]
       try { names = readdirSync(folder) }
       catch {
-        if (strict) throw Error('Cannot verify links in ' + (relative || '.'))
-        skipped?.push(relative || '.')
+        if (strict && !incoming(relative)) throw Error('Cannot verify links in ' + (relative || '.'))
+        if (incoming(relative)) unreadableInputs?.push(relative)
+        else skipped?.push(relative || '.')
         return
       }
       for (const name of names) {
@@ -340,11 +493,12 @@ export class Store {
             listing.set(path, directory)
             walk(path)
           } else if (s.isFile() && s.nlink === 1n) {
-            listing.set(path, fileKey(s))
-          }
+            listing.set(path, incoming(path) ? inputRevision(s) : fileKey(s))
+          } else if (incoming(path)) unreadableInputs?.push(path)
         } catch (error) {
-          if (strict) throw error
-          skipped?.push(path)
+          if (strict && !incoming(path)) throw error
+          if (incoming(path)) unreadableInputs?.push(path)
+          else skipped?.push(path)
           // The next inventory reconciles racing removals.
         }
       }
@@ -356,24 +510,27 @@ export class Store {
   // Listing sources for a read-only check does not require hashing every file.
   filePaths(skipped:string[]) {
     const listing = this.scan(false,skipped)
-    return [...listing].filter(([,key]) => key !== directory).map(([path]) => path).sort()
+    return [...listing].filter(([path,key]) => !incoming(path) && key !== directory).map(([path]) => path).sort()
   }
 
-  tree(strict = false): Entry[] {
+  tree(strict = false, unreadableInputs?:string[]): Entry[] {
     const entries: Entry[] = []
-    const listing = this.scan(strict)
+    const listing = this.scan(strict,undefined,unreadableInputs)
     for (const [path, key] of listing) {
       const dir = key === directory
-      let cached = this.cache.get(path)
-      if (!cached || cached.key !== key) {
-        let rev = directory as string
-        if (!dir) {
-          try { rev = this.revision(path) } catch { rev = 'unreadable' }
-        }
-        cached = { key, rev }
-        this.cache.set(path, cached)
+      let rev:string = directory
+      if (!dir) {
+        try {
+          if (incoming(path)) {
+            accessSync(this.file(path), constants.R_OK)
+            rev = key
+          } else {
+            const cached = this.cache.get(path)
+            rev = cached?.key === key ? cached.rev : this.revision(path)
+          }
+        } catch { rev = 'unreadable' }
       }
-      entries.push({ path, dir, rev: cached.rev })
+      entries.push({ path, dir, rev })
     }
     for (const path of this.cache.keys()) if (!listing.has(path)) this.cache.delete(path)
     return entries.sort((a, b) => Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path))
@@ -382,7 +539,7 @@ export class Store {
   private eligible() {
     const valid = this.scan()
     return records(this.git(['ls-files', '--others', '--exclude-standard', '-z']))
-      .filter(path => valid.has(path) && valid.get(path) !== directory)
+      .filter(path => !incoming(path) && valid.has(path) && valid.get(path) !== directory)
   }
 
   private treeAt(hash: string): Listing {
@@ -424,8 +581,24 @@ export class Store {
     check(!stat(join(this.root, '.git/index.lock')), 'Git index locked')
   }
 
-  private safeIndex(paths: string[], old: Listing) {
+  // update-index can silently displace a staged file in a parent component
+  // or children of a staged directory when installing a new file.
+  private checkCreates(files:string[], index:Listing) {
+    if (!files.length) return
+    const newFiles = new Set(files)
+    for (const path of files) {
+      for (let parent = dirname(path); parent !== '.'; parent = dirname(parent))
+        check(!index.has(parent), 'Staged changes at ' + parent)
+    }
+    for (const path of index.keys()) {
+      for (let parent = dirname(path); parent !== '.'; parent = dirname(parent))
+        check(!newFiles.has(parent), 'Staged changes at ' + path)
+    }
+  }
+
+  private safeIndex(paths: string[], old: Listing, creating:string[] = []) {
     const index = this.stages()
+    this.checkCreates(creating,index)
     for (const path of paths) {
       check(old.get(path) === index.get(path), 'Staged changes at ' + path)
       check(!old.has(path) || blob(old.get(path)!), 'Unsupported Git entry at ' + path)
@@ -435,6 +608,8 @@ export class Store {
   // Hash a set of pre-existing versions together, outside the user's index.
   // Never apply Git clean filters to either originals or replacement bytes.
   private capture(title: string, paths: string[], initial = false) {
+    paths = paths.filter(path => !incoming(path))
+    if (!paths.length && !initial) return
     this.checkBranch()
     const old = this.treeAt(this.tip)
     const index = this.stages()
@@ -675,18 +850,41 @@ export class Store {
       // Retry the same observation on a transient Git failure. Advancing
       // earlier would lose the version as soon as the index lock is gone.
       this.observed = next
-      this.warning = ''
+      this.warning = this.incomingWarning()
     } catch (e) {
       this.warning = message(e)
     }
     return !!changed.length || previous !== this.tip || warning !== this.warning || active !== this.drafts.size
   }
 
-  commit(change: Change, edits: Edit[], completion?: CompletedAssignment, initial?: InitialCheckpoint): string {
+  private copyBlob(change:Change,path:string,base:string) {
+    check(incoming(path) && change.action === 'copyIncoming', 'Expected an Incoming file')
+    this.checkIncoming()
+    const {fd,stat} = openInput(this.root,path)
+    try {
+      check(inputRevision(stat) === base,'Input changed. Check this file again.')
+      const saved = hashes(fd,stat.size,this.zero.length === 64 ? 'sha256' : 'sha1')
+      recheckInput(this.root,path,stat)
+      // Git reads the pinned regular file, avoiding both path re-resolution
+      // and the unbounded buffering of hash-object --stdin.
+      const object = this.run(['hash-object','-w','--no-filters','/proc/self/fd/0'],undefined,undefined,false,
+        {source:fd}).toString().trim()
+      check(object === saved.blob,'Input changed. Check this file again.')
+      recheckInput(this.root,path,stat)
+      change.savedRev = saved.rev
+      return {object, verify:() => {
+        this.checkIncoming()
+        recheckInput(this.root,path,stat)
+      }}
+    } finally { closeSync(fd) }
+  }
+
+  commit(change: Change, edits: StoredEdit[], completion?: CompletedAssignment, initial?: InitialCheckpoint): string {
     this.checkBranch()
-    const items = new Map<string, Edit>()
+    const items = new Map<string, StoredEdit>()
     for (const edit of edits) {
       ordinary(edit.path)
+      permanent(edit.path)
       check(edit.path !== '.space' && !items.has(edit.path), 'Invalid or duplicate target: ' + edit.path)
       items.set(edit.path, edit)
     }
@@ -705,7 +903,8 @@ export class Store {
       }
     }
     const paths = [...items.keys()]
-    this.safeIndex(paths, old)
+    const creating = edits.filter(e => e.base === absent && e.data && e.data !== directory).map(e => e.path)
+    this.safeIndex(paths, old, creating)
     // Undo must be able to read each deleted blob and recreate its now-untracked path.
     const agentDeletion = (path:string) => change.origin === 'Codex' && !change.moves?.length && items.get(path)?.data === null
     const ignored = this.exclusions(paths.filter(path => !old.has(path) || agentDeletion(path)))
@@ -714,12 +913,25 @@ export class Store {
       throw new Error(reason)
     }
     const rows: Row[] = []
-    for (const { path, base, data } of items.values()) {
-      const current = this.contents(path)
-      if (agentDeletion(path) && Buffer.isBuffer(current))
-        check(current.length <= gitOutputLimit, 'Cannot undo deletion of a file larger than 256 MiB: ' + path)
-      const before = this.state(path, current)
-      check(rev(current) === base, 'Stale revision for ' + path)
+    let verify: (() => void) | undefined
+    for (const item of items.values()) {
+      const {path,base,data} = item
+      const {rev, state:before} = this.inspect(path)
+      if (agentDeletion(path) && !('copyUndo' in item && item.copyUndo) && blob(before))
+        check(stat(this.file(path))!.size <= gitOutputLimit, 'Cannot undo deletion of a file larger than 256 MiB: ' + path)
+      check(rev === base, 'Stale revision for ' + path)
+      if (data && typeof data === 'object' && !Buffer.isBuffer(data)) {
+        check(!old.has(path) && before === absent && edits.length === 1,'Name already taken: ' + path)
+        const {object,verify:checkSource} = 'source' in data
+          ? this.copyBlob(change,data.source,data.revision) : {object:data.blob,verify:undefined}
+        check(/^[a-f0-9]{40,64}$/.test(object),'Invalid saved file')
+        verify = () => {
+          check(!this.exclusions(paths).size,'Saved path is now ignored by Git')
+          checkSource?.()
+        }
+        rows.push({path,before,after:'100644 ' + object})
+        continue
+      }
       check(!(before === directory && Buffer.isBuffer(data)) && !(blob(before) && data === directory), 'Cannot replace file type: ' + path)
       if (before === directory && data === null) {
         check(this.canRemoveFolder(path,child => items.get(child)?.data === null), 'Directory contents changed: ' + path)
@@ -740,8 +952,8 @@ export class Store {
       check((parent.get(row.path) ?? absent) === tracked(row.before), 'Cannot record original: ' + row.path)
     }
     const removed = rows.filter(r => blob(r.before) && r.after === absent).map(r => r.path)
-    const hash = this.publish(changeMessage(change, completion, removed), rows, parent, change, initial)
-    if (!this.drafts.size) this.warning = ''
+    const hash = this.publish(changeMessage(change, completion, removed), rows, parent, change, initial,false,verify)
+    if (!this.drafts.size) this.warning = this.incomingConflict
     return hash
   }
 
@@ -774,19 +986,32 @@ export class Store {
     } finally { if (stat(index)) unlinkSync(index) }
   }
 
-  private replace(path: string, data: Buffer, mode = 0o600, verify?: () => void) {
+  private replace(path: string, data: Buffer | string, mode = 0o600, verify?: () => void, create = false) {
     const target = this.file(path)
     const temp = this.file('.space/pending/' + randomUUID())
+    let fd:number|undefined
     try {
-      writeFileSync(temp, data, { mode, flag: 'wx', flush: true })
+      if (typeof data === 'string') {
+        fd = openSync(temp,'wx',mode)
+        this.run(['cat-file','blob',data],undefined,undefined,false,{target:fd})
+        fsyncSync(fd)
+      } else writeFileSync(temp, data, { mode, flag: 'wx', flush: true })
       chmodSync(temp, mode)
       verify?.()
-      renameSync(temp, target)
+      if (create) {
+        linkSync(temp,target)
+        unlinkSync(temp)
+      } else renameSync(temp, target)
       flushDir(dirname(target))
-    } finally { if (stat(temp)) unlinkSync(temp) }
+      if (create && fd !== undefined) return installation(fstatSync(fd,{bigint:true}))
+    } finally {
+      if (fd !== undefined) closeSync(fd)
+      if (stat(temp)) unlinkSync(temp)
+    }
   }
 
-  private install(path: string, state: State) {
+  private install(path: string, state: State, create = false) {
+    permanent(path)
     const file = this.file(path)
     if (state === directory) mkdirSync(file)
     else if (state === absent) {
@@ -794,10 +1019,15 @@ export class Store {
       else unlinkSync(file)
     } else {
       const mode = stat(file)?.mode
-      this.replace(path, this.git(['cat-file', 'blob', oid(state)]), (mode ?? (state.startsWith('100755') ? 0o755 : 0o644)) & 0o777)
-      return
+      return this.replace(path, oid(state), (mode ?? (state.startsWith('100755') ? 0o755 : 0o644)) & 0o777,
+        () => this.file(path),create)
     }
     flushDir(dirname(file))
+    if (create && state === directory) return installation(lstatSync(file,{bigint:true}))
+  }
+
+  private stillInstalled(row:Row) {
+    return row.created === undefined || row.created === installation(lstatSync(this.file(row.path),{bigint:true}))
   }
 
   private clear() {
@@ -806,8 +1036,10 @@ export class Store {
   }
 
   private publish(title: string, rows: Row[], old: Listing, change?: Change, initial?: InitialCheckpoint,
-    historyOnly?: boolean) {
+    historyOnly?: boolean, verify?: () => void) {
+    for (const row of rows) permanent(row.path)
     const paths = rows.map(r => r.path)
+    const creating = rows.filter(r => r.before === absent && blob(r.after)).map(r => r.path)
     const candidate = this.candidate(title, rows, old)
     const journal: Journal = {
       id: change?.id ?? title, op: change?.op ?? title, branch: this.branch,
@@ -819,11 +1051,15 @@ export class Store {
     const rank = (r: Row) => r.after === directory ? r.path.length : r.before === directory ? -r.path.length + 100000 : 50000
     rows.sort((a, b) => rank(a) - rank(b))
     this.checkBranch()
-    this.safeIndex(paths, old)
+    this.safeIndex(paths, old, creating)
     if (!historyOnly) for (const row of rows) check(this.state(row.path) === row.before, 'External edit at ' + row.path)
     check(!stat(this.file(pending)), 'Unresolved pending write')
     if (checkpoint) check(!stat(this.file(checkpoint)), 'A local checkpoint already exists for this assignment.')
+    // A copy and its Redo create only new paths. Matching bytes alone do not
+    // prove ownership if another writer races installation or replaces a file.
+    if (verify) for (const row of rows) row.created = ''
     this.replace(pending, json(journal))
+    const installed = new Set<string>()
     let fault = false
     const notify = (point: string) => {
       if (change && this.fault) {
@@ -842,14 +1078,22 @@ export class Store {
       if (!historyOnly) for (const row of rows) {
         if (row.before === row.after) continue
         check(this.state(row.path) === row.before, 'External edit at ' + row.path)
-        this.install(row.path, row.after)
+        const identity = this.install(row.path, row.after, row.before === absent)
+        installed.add(row.path)
+        if (row.created !== undefined) {
+          check(identity,'Cannot verify new path: ' + row.path)
+          row.created = identity
+          this.replace(pending,json(journal))
+        }
         if (++count === 1) notify('after-first')
       }
       notify('before-ref')
       this.checkBranch()
-      this.safeIndex(paths, old)
-      if (!historyOnly) for (const row of rows) check(this.state(row.path) === row.after, 'External edit at ' + row.path)
+      this.safeIndex(paths, old, creating)
+      if (!historyOnly) for (const row of rows)
+        check(this.state(row.path) === row.after && this.stillInstalled(row), 'External edit at ' + row.path)
       if (checkpoint) check(rev(this.contents(checkpoint)) === journal.checkpoint!.rev, 'External edit at ' + checkpoint)
+      verify?.()
       this.run(['update-ref', '--no-deref', this.branch, candidate, this.tip || this.zero])
       this.tip = candidate
       notify('after-ref')
@@ -859,7 +1103,7 @@ export class Store {
       return candidate
     } catch (e) {
       if (!fault) {
-        try { this.recover() } catch (recovery) { this.block(recovery) }
+        try { this.recover(installed) } catch (recovery) { this.block(recovery) }
       } else this.block(e)
       throw e
     }
@@ -890,6 +1134,7 @@ export class Store {
         else conflicts.push(row.path)
       }
       if (update.length) {
+        this.checkCreates(update.filter(r => r.before === absent && blob(r.after)).map(r => r.path),stages)
         this.update(temp, update)
         writeFileSync(lock, readFileSync(temp), { flush: true })
         renameSync(lock, index)
@@ -903,7 +1148,7 @@ export class Store {
     }
   }
 
-  private recover() {
+  private recover(installed?:Set<string>) {
     const raw = this.contents(pending)
     if (raw === null) return
     check(Buffer.isBuffer(raw), 'Invalid pending record')
@@ -923,6 +1168,7 @@ export class Store {
     const before = this.treeAt(old)
     const after = this.treeAt(candidate)
     for (const row of rows) {
+      permanent(row.path)
       this.file(row.path)
       check(!privateFile.test(row.path.toLowerCase())
         && [row.before, row.after].every(s => s === absent || s === directory || /^100(644|755) [a-f0-9]{40,64}$/.test(s))
@@ -934,13 +1180,15 @@ export class Store {
     if (published) this.reconcile(journal)
     const conflicts: string[] = []
     if (!journal.historyOnly) for (const row of published ? rows : [...rows].reverse()) {
+      if (!published && installed && !installed.has(row.path)) continue
       try {
         const state = this.state(row.path)
         if (published) {
           if (state !== row.after) conflicts.push(row.path)
         } else if (state !== row.before) {
-          if (state === row.after) this.install(row.path, row.before)
-          else conflicts.push(row.path)
+          if (state !== row.after || !this.stillInstalled(row)) conflicts.push(row.path)
+          else if (state !== directory || row.before !== absent || !readdirSync(this.file(row.path)).length)
+            this.install(row.path, row.before)
         }
       } catch { conflicts.push(row.path) }
     }

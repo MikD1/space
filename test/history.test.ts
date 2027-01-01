@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { History, patch } from '../server/history.ts'
-import { Store } from '../server/store.ts'
-import type { Change, Edit } from '../shared/model.ts'
+import { Store, type StoredEdit } from '../server/store.ts'
+import type { Change } from '../shared/model.ts'
 
 test('invert only identified spans, keep ambiguous writing', () => {
   assert.equal(patch('- [x] A 📅 2026-01-01', '- [ ] A 📅 2026-01-01', '- [x] A 📅 2026-01-02'), '- [ ] A 📅 2026-01-02')
@@ -24,7 +24,7 @@ test('interrupted group undo survives restart and skips a separate undo', t => {
   const notes = ['A.md','B.md','C.md','D.md']
   for (const name of notes) writeFileSync(join(root, name), 'Draft\n')
   let store = new Store(root), history = new History(store)
-  function commit(edits:Edit[], fields:Partial<Change> = {}) {
+  function commit(edits:StoredEdit[], fields:Partial<Change> = {}) {
     const id = randomUUID()
     store.commit({id, op:id, hash:id, time:new Date().toISOString(), origin:'Codex', assignment:'a',
       action:'save', paths:edits.map(e => e.path), ...fields}, edits)

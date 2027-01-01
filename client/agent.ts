@@ -1,4 +1,5 @@
 import type { AgentRequest, AgentState, Chat, Context, Job } from '../shared/agent.ts'
+import { incoming } from '../shared/incoming.ts'
 import type { ModelChoice } from '../shared/models.ts'
 import type { SearchHit } from '../shared/search.ts'
 import type { SpaceWindow } from './window.ts'
@@ -173,7 +174,9 @@ export class Agent {
     const prompt = overlay ?? draft
     const text = (overlay ? overlay.query : draft.text).trim()
     if (!text || this.busy || (!overlay && (!this.state.connected || this.active))) return
-    const page = this.app.document
+    // Automatic context can travel in a saved assignment. Keep previews local.
+    const active = this.app.document
+    const page = active && !incoming(active.path) ? active : undefined
     const context:Context = structuredClone({
       path:page?.path,settings:page?.live?.settings ?? page?.custom?.settings ?? page?.settings,
       selection:page?.live?.selection,filters:page?.live?.filters,

@@ -3,6 +3,7 @@ import { isUtf8 } from 'node:buffer'
 import { z } from 'zod'
 import { diffArrays, diffChars } from 'diff'
 import { personalGuidance } from '../shared/agent.ts'
+import { incoming } from '../shared/incoming.ts'
 import { csvField, csvLimit, csvPath, csvRecords, csvText, parseCsv } from '../shared/csv.ts'
 import { csvLinkPath, csvLinks, csvLinkTarget } from '../shared/csv-links.ts'
 import type { Entry, Edit, Move } from '../shared/model.ts'
@@ -28,6 +29,11 @@ export function checkPath(path: string) {
   if (!allowed(path)) throw Error('Protected or invalid path: ' + path)
 }
 
+export function checkPermanent(path:string) {
+  checkPath(path)
+  if (incoming(path)) throw Error('Use the Incoming actions for temporary files.')
+}
+
 const maxNameBytes = 255
 
 // Pick the name against the current tree. Several pastes or windows can share
@@ -51,7 +57,7 @@ export function availableUploadPath(tree: Entry[], path: string, extension: stri
 // A destination can create missing parents. Check every new component, including
 // the case where a differently cased alias of an existing parent would be made.
 export function checkName(tree: Entry[], path: string, except?: string) {
-  checkPath(path)
+  checkPermanent(path)
   const parts = path.split('/')
   let key = ''
   for (const [i, part] of parts.entries()) {
@@ -349,7 +355,7 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
   const replacements = []
   let originals: Map<number,string> | undefined
   for (const link of parseMarkdown(text, path).links) {
-    if (!existing.has(link.path)) continue
+    if (incoming(link.path) || !existing.has(link.path)) continue
     references.push(link.path)
     const target = targets.get(link.path) ?? link.path
     if (target === link.path && (link.kind === 'wiki' || dirname(source) === dirname(path))) continue
@@ -368,7 +374,7 @@ function rewrite(path: string, text: string, targets: Map<string,string>, existi
 }
 
 function sourceFile(entry: Entry) {
-  if (entry.dir) return false
+  if (entry.dir || incoming(entry.path)) return false
   if (within(entry.path,'.space/views')) return viewMetadata(entry.path)
   return csvPath(entry.path) || referenceHandlers.some(h => h.accepts(entry.path)) || allowed(entry.path) && isNote(entry.path)
 }
@@ -410,8 +416,8 @@ export function references(store: Store, targets: Set<string>, outside = true) {
 
 export function planMove(store: Store, from: string, to: string, text?: string, base?: string,
   versions?: MoveVersions) {
-  checkPath(from)
-  checkPath(to)
+  checkPermanent(from)
+  checkPermanent(to)
   const tree = store.tree(true)
   const root = tree.find(e => e.path === from)
   if (!root || base && root.rev !== base) throw Error('Stale revision for ' + from)
@@ -483,6 +489,7 @@ export function readCsvSource(store: Store, path: string) {
 }
 
 export function planSave(store: Store, path: string, base: string, text: string) {
+  checkPermanent(path)
   const csv = csvPath(path)
   if ((!isNote(path) && !csv) || text.includes('\0') || !text.isWellFormed())
     throw Error('Expected a Markdown note or ordinary UTF-8 CSV file')

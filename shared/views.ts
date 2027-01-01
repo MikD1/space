@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { incoming } from './incoming.ts'
 
 export const implementation = z.string().regex(/^(?!history$)[a-z0-9][a-z0-9_-]{0,79}$/i)
 export const viewIcon = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/)
@@ -16,7 +17,7 @@ export type Source = z.infer<typeof source>
 export type CustomView = z.infer<typeof customView>
 export type LoadedSource = Source & { rev:string, variants:string[] }
 
-export const viewPath = (path: string) => /\.view\.md$/i.test(path)
+export const viewPath = (path: string) => /\.view\.md$/i.test(path) && !incoming(path)
 export const viewName = (path: string) => path.split('/').at(-1)!.replace(/\.view\.md$/i,'')
 
 export function serializeCustom(view: CustomView) {

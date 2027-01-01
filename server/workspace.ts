@@ -3,9 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
 import { editCsv, parseCsv } from '../shared/csv.ts'
-import type { Change, Edit, Move, Row } from '../shared/model.ts'
+import { incoming } from '../shared/incoming.ts'
+import { copyEffect } from './incoming.ts'
+import type { Change, Move, Row } from '../shared/model.ts'
 import { requireChoice, type AgentModel } from '../shared/models.ts'
-import { Store, rev } from './store.ts'
+import { viewPath } from '../shared/views.ts'
+import { Store, rev, type StoredEdit } from './store.ts'
 import { planPatch } from './patch.ts'
 import { transcriptPath } from './citations.ts'
 import { History } from './history.ts'
@@ -22,7 +25,7 @@ export type Actor = {
   window: string, assignment?: string, attempt?: string,
   invocation?: { instance:string, name:string, revision:number }
 }
-type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
+type Plan = { edits: StoredEdit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
 // Only the private download action creates this request. The browser's
 // upload schema and its image-only destination rules stay unchanged.
 type Download = {action:'downloadAttachment', args:{path:string,data:Buffer}, hash:string}
@@ -30,6 +33,7 @@ type Pending = { request: Request | Download, window: string, op: string, finger
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 function historicalPath(path: string) {
+  if (incoming(path)) throw Error('Incoming files have no workspace history.')
   if (path !== settings) checkPath(path)
 }
 
@@ -100,6 +104,36 @@ export class Workspace {
     }}
   }
 
+  copyIncoming(op:string, actor:Required<Pick<Actor,'window'|'assignment'|'attempt'>>,
+    {path,base,to}:{path:string,base:string,to:string}) {
+    const {assignment,attempt} = actor
+    if (!assignment || !attempt || !actor.window || !/^[\w:-]{1,160}$/.test(op))
+      throw Error('Provide a stable op for this change.')
+    checkPath(path)
+    checkPath(to)
+    if (!path.startsWith('Incoming/') || !/^[a-f0-9]{64}$/.test(base)) throw Error('Expected an Incoming file and revision.')
+    if (incoming(to) || /^\.space(?:\/|$)/i.test(to) || viewPath(to))
+      throw Error('Expected a new ordinary workspace file.')
+    const hash = copyEffect(assignment,path,base,to)
+    // A reply may be lost even after cleanup, a move or an explicit Undo.
+    // Return the original receipt and current state without recreating it.
+    let saved = this.priorOperation(op,hash) ?? this.priorEffect(actor,hash)
+    if (!saved) {
+      checkName(this.store.tree(),to)
+      const change:Change = {
+        id:randomUUID(), op, hash, effect:hash, time:new Date().toISOString(),
+        action:'copyIncoming', origin:'Codex', assignment, attempt, paths:[to]
+      }
+      this.store.commit(change,[{path:to,base:'absent',data:{source:path,revision:base}}])
+      this.update([to])
+      this.notify()
+      saved = this.history.findOp(op)
+      if (saved?.id !== change.id) throw Error('Change unavailable. Check recovery status.')
+    }
+    if (!saved.savedRev) throw Error('Saved version unavailable.')
+    return {change:saved,rev:saved.savedRev}
+  }
+
   private update(paths: string[]) {
     try { this.indexUpdate(paths) }
     catch { this.store.warning = 'Saved. Search will catch up when indexing resumes.' }
@@ -107,7 +141,12 @@ export class Workspace {
 
   private run(request: Request | Download, op: string | undefined, actor: Actor, approval?: string): unknown {
     const { action, args } = request
-    if ('path' in args) checkPath(args.path)
+    if ('path' in args) {
+      checkPath(args.path)
+      if (incoming(args.path) && (action === 'downloadAttachment' || catalog[action].mutation))
+        throw Error('Incoming is temporary. Ordinary workspace edits are unavailable there.')
+    }
+    if (action === 'move' && incoming(args.to)) throw Error('Cannot move files into Incoming.')
     if ((action === 'writeDraft' || action === 'finishDraft') &&
         (actor.assignment || actor.invocation || !actor.window)) throw Error('Only the editor can save drafts.')
     switch (action) {
@@ -166,9 +205,13 @@ export class Workspace {
         return preview(this.store,args.path,args.base)
       case 'read':
       case 'resource': {
-        const data = this.store.read(args.path)
+        const base = actor.assignment || incoming(args.path)
+          ? action === 'resource' ? args.base : this.store.revision(args.path)
+          : undefined
+        const data = base === undefined ? this.store.read(args.path) : this.store.readPreview(args.path,base,32*1024*1024,
+          'Use the readRange action or a script for large files.').data
         if (!Buffer.isBuffer(data)) throw Error('File unavailable: ' + args.path)
-        const revision = rev(data)
+        const revision = base ?? rev(data)
         if (action === 'resource') {
           if (revision !== args.base) throw Error('Resource changed')
           return { path: args.path, rev: revision, base64: data.toString('base64') }
@@ -311,6 +354,7 @@ export class Workspace {
       }
       const { edits, moves, kept } = plan
       for (const edit of edits) {
+        if (incoming(edit.path)) throw Error('Incoming files have no workspace history.')
         if (moves && transcriptPath(edit.path) && Buffer.isBuffer(edit.data)) continue
         // A move may repair source references in place, never move the implementation itself.
         if (moves && viewMetadata(edit.path) && Buffer.isBuffer(edit.data) && edit.base !== 'absent') continue
@@ -322,9 +366,9 @@ export class Workspace {
       const targets = edits.filter(edit => edit.path !== settings && edit.data === null && !moves?.some(move => move.from === edit.path))
         .map(edit => ({ path: edit.path, rev: edit.base, dir: edit.base === 'dir' }))
       // Verify incoming links for both origins. Only manual deletions need a preview.
-      const incoming = targets.length ? references(this.store,new Set(targets.map(e => e.path))) : undefined
-      if (incoming && !actor.assignment) {
-        const fingerprint = digest([currentOp, currentHash, targets, incoming])
+      const links = targets.length ? references(this.store,new Set(targets.map(e => e.path))) : undefined
+      if (links && !actor.assignment) {
+        const fingerprint = digest([currentOp, currentHash, targets, links])
         if (approval) {
           if (fingerprint !== approval) throw Error('Deletion targets changed. Please review again.')
           approval = undefined
@@ -333,7 +377,7 @@ export class Workspace {
           for (const [key, item] of this.pending)
             if (item.expires < Date.now() || item.op === op) this.pending.delete(key)
           this.pending.set(token, { request, window:actor.window, op, fingerprint, expires:Date.now() + 600_000 })
-          return { token, targets, references: incoming }
+          return { token, targets, references: links }
         }
       } else if (approval) throw Error('Deletion targets changed. Please review again.')
       const change: Change = {

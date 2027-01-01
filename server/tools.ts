@@ -9,10 +9,12 @@ import { checkAttachment, downloadArgs } from './attachments.ts'
 import { downloadAttachment } from './download-attachment.ts'
 import type { Invocation } from './hooks.ts'
 import type { AgentCall } from './driver.ts'
-import { allowed, checkPath, within } from './files.ts'
+import { allowed, checkPath, checkPermanent, within } from './files.ts'
+import { incoming } from '../shared/incoming.ts'
+import { cleanupArgs, cleanupInputs, copyArgs, copyInput, markInput, processedInputs, usedCleanupOp } from './incoming.ts'
+import { readRange, readRangeArgs } from './input-file.ts'
 import type { Workspace } from './workspace.ts'
 import { traceAction } from './context-trace.ts'
-import { rev } from './store.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const input = z.strictObject({
@@ -30,7 +32,10 @@ const privateActions = {
   chatModel:['Change the original chat model from its previous pair to a new pair or null for Chat defaults',
     z.strictObject({previous:modelChoice.nullable(),choice:modelChoice.nullable()})],
   enumerate:['Walk every file under a folder with revisions and completion status',
-    z.strictObject({folder:z.string().max(4096),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
+    z.strictObject({folder:z.string().max(4096),limit:z.int().min(1).max(200).optional(),cursor:z.strictObject({at:z.int().nonnegative(),inventory:key}).optional()})],
+  readRange:['Read any file in byte ranges as Base64, continuing at next. For bulk work use an offline script.',readRangeArgs],
+  copyIncoming:['Copy one verified Incoming file to a new permanent path. Check change.state and rev before cleanup.',copyArgs],
+  cleanupIncoming:['Permanently remove processed Incoming copies without Undo. Only on request or skill instruction, with requested=true. Verify every shared result first.',cleanupArgs],
   processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
   document:['Read a PDF page (1-based) or UTF-8 original in chunks. PDF links use Report.pdf#page=3',z.strictObject({
     path,base:key,page:z.int().positive().optional(),cursor:offset
@@ -42,12 +47,14 @@ type Execute = (window:string,action:string,args:unknown,op?:string,assignment?:
 
 function completedOperation(id:string,op:string) {
   const full = id+':'+op
-  return full.length <= 160 ? full : createHash('sha256').update(full).digest('hex')
+  // Committed operation IDs are public. Keep a revision supplied as a
+  // bulk-operation key out of the trailer while retaining retry identity.
+  return full.length <= 160 && !/[a-f0-9]{64}/i.test(op) ? full : createHash('sha256').update(full).digest('hex')
 }
 
 function report(error:unknown) {
   const message = error instanceof Error ? error.message : ''
-  if (message.startsWith('Attachment download ')) return message
+  if (/^(Attachment download |Cannot read input|Incoming cleanup |Incoming is |Git does not exclude Incoming)/.test(message)) return message
   // Raw process, Git and filesystem diagnostics can include host paths.
   if (/^(Patch conflict|Cannot extract text|Cannot undo deletion of |Expected |Unknown action|Invalid arguments|Stale revision|Input changed|Name already taken|Use the |Waiting for input\.$|Original conversation|Read the latest revision|Window |View |Folder inventory changed|Folder unavailable|Provide a stable op|Operation ID reused|Resolve the open draft|The note changed|The note moved)/.test(message))
     return message.slice(0,1200)
@@ -58,7 +65,7 @@ const browserOnly = new Set(['confirm','agent','saveTabs','writeDraft','finishDr
 const agentActions = new Map<string,{description:string,mutation:boolean,args:z.ZodType}>(
   Object.entries(catalog).filter(([name]) => !browserOnly.has(name)))
 for (const [name,[description,args]] of Object.entries(privateActions))
-  agentActions.set(name,{description,args,mutation:name === 'downloadAttachment'})
+  agentActions.set(name,{description,args,mutation:['downloadAttachment','copyIncoming','cleanupIncoming'].includes(name)})
 
 function discover(args:unknown) {
   const parsed = privateActions.actions[1].safeParse(args)
@@ -76,8 +83,8 @@ function discover(args:unknown) {
 async function document(workspace:Workspace,args:unknown) {
   const {path,base,page=1,cursor=0} = privateActions.document[1].parse(args)
   checkPath(path)
-  const data = workspace.store.read(path)
-  if (!Buffer.isBuffer(data) || rev(data) !== base) throw Error('Read the latest revision of '+path)
+  if (workspace.store.revision(path) !== base) throw Error('Read the latest revision of '+path)
+  const {data} = workspace.store.readPreview(path,base,32*1024*1024,'Use the readRange action or a script for large inputs.')
   let text:string, pages = 1
   if (/\.pdf$/i.test(path)) {
     const {getDocument} = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -103,6 +110,7 @@ async function document(workspace:Workspace,args:unknown) {
 export function toolServer(workspace:Workspace, execute:Execute,
   active:(id:string,attempt:string,window:string)=>boolean, download = downloadAttachment) {
   const downloads = new Set<string>()
+  const cleaning = new Set<string>()
   return async (request:AgentCall,invocation:Invocation) => {
     const {job,window} = invocation
     const {id,attempt,conversation} = job
@@ -125,10 +133,28 @@ export function toolServer(workspace:Workspace, execute:Execute,
     }
     async function perform(item:AgentCall,inside:boolean):Promise<unknown> {
       ready()
-      const {action,args,op} = input.parse(item)
+      const {action,args,op,requested} = input.parse(item)
       if (browserOnly.has(action)) throw Error('User action required')
+      if (op && action !== 'cleanupIncoming' && agentActions.get(action)?.mutation && usedCleanupOp(workspace.store,id,op))
+        throw Error('Operation ID reused with different arguments')
       switch (action) {
         case 'actions': return discover(args)
+        case 'readRange': return readRange(workspace.store,readRangeArgs.parse(args))
+        case 'copyIncoming': {
+          if (!op) throw Error('Provide a stable op for this change.')
+          if (cleaning.has(id)) throw Error('Incoming cleanup in progress.')
+          return copyInput(workspace,id,attempt,window,completedOperation(id,op),copyArgs.parse(args))
+        }
+        case 'cleanupIncoming': {
+          if (!op) throw Error('Provide a stable op for this change.')
+          if (!requested) throw Error('Expected requested=true for cleanup instructed by the user or a workspace skill.')
+          if (workspace.history.findOp(completedOperation(id,op)) || downloads.has(completedOperation(id,op)))
+            throw Error('Operation ID reused with different arguments')
+          if (cleaning.has(id)) throw Error('Incoming cleanup in progress.')
+          cleaning.add(id)
+          try { return await cleanupInputs(workspace,id,op,cleanupArgs.parse(args),ready) }
+          finally { cleaning.delete(id) }
+        }
         case 'downloadAttachment': {
           if (!op) throw Error('Provide a stable op for this change.')
           const parsed = downloadArgs.safeParse(args)
@@ -159,34 +185,41 @@ export function toolServer(workspace:Workspace, execute:Execute,
         }
         case 'pin': {
           const {path} = privateActions.pin[1].parse(args)
-          if (path !== null) checkPath(path)
+          if (path !== null) checkPermanent(path)
           if (!conversation || path !== null && (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) ||
               !Buffer.isBuffer(workspace.store.read(path)))) throw Error('Choose an existing note in Chat.')
           invocation.pin(path)
           return {path}
         }
         case 'enumerate': {
-          const {folder,cursor} = privateActions.enumerate[1].parse(args)
+          const {folder,cursor,limit=200} = privateActions.enumerate[1].parse(args)
           if (folder) {
             checkPath(folder)
             if (workspace.store.revision(folder) !== 'dir') throw Error('Folder unavailable')
           }
           const done = new Map(job.processed?.map(row => [row.path,row.rev]))
-          const all = workspace.store.tree(true).filter(entry => !entry.dir && allowed(entry.path) &&
+          if (!folder || incoming(folder)) {
+            for (const record of processedInputs(workspace.store,id)) done.set(record.path,record.rev)
+          }
+          const skipped:string[] = []
+          const entries = workspace.store.tree(true,skipped)
+          for (const path of skipped) entries.push({path,dir:false,rev:'unreadable'})
+          const all = entries.filter(entry => !entry.dir && allowed(entry.path) &&
             (!folder || within(entry.path,folder)))
           const inventory = createHash('sha256').update(JSON.stringify([attempt,folder,all])).digest('hex')
           if (cursor && cursor.inventory !== inventory)
             throw Error('Folder inventory changed. Restart enumeration and check processed revisions.')
           const at = cursor?.at ?? 0
-          const items = all.slice(at,at+200).map(({path,rev}) =>
+          const items = all.slice(at,at+limit).map(({path,rev}) =>
             ({path,rev,processed:rev === done.get(path),unreadable:rev === 'unreadable'}))
-          return {items,total:all.length,next:at+200<all.length ? {at:at+200,inventory} : undefined}
+          return {items,total:all.length,next:at+limit<all.length ? {at:at+limit,inventory} : undefined}
         }
         case 'processed': {
           const record = privateActions.processed[1].parse(args)
           checkPath(record.path)
-          const data = workspace.store.read(record.path)
-          if (!Buffer.isBuffer(data) || rev(data) !== record.rev) throw Error('Input changed. Check this file again.')
+          if (incoming(record.path)) return markInput(workspace.store,id,record)
+          if (!/^[a-f0-9]{64}$/.test(record.rev) || workspace.store.revision(record.path) !== record.rev)
+            throw Error('Input changed. Check this file again.')
           job.processed = [...(job.processed ?? []).filter(i => i.path !== record.path),record]
           return record
         }

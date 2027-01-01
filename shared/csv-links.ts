@@ -1,10 +1,11 @@
 import { csvPath, type parseCsv } from './csv.ts'
+import { incoming } from './incoming.ts'
 
 // CSV cells name files directly. Neither URL decoding nor Markdown fragments
 // apply, and attachments are the only linkable files under the service folder.
 export function csvLinkPath(path:string) {
   return path.length <= 4096 && path.isWellFormed() && !/[\\\x00-\x1f]/.test(path) &&
-    (!/^\.space(?:\/|$)/i.test(path) || path.startsWith('.space/attachments/')) &&
+    !incoming(path) && (!/^\.space(?:\/|$)/i.test(path) || path.startsWith('.space/attachments/')) &&
     path.split('/').every(part => part && !['.','..','.git'].includes(part.toLowerCase()))
 }
 

@@ -8,6 +8,8 @@ import { AssignmentFiles, type Assignment } from './assignment-files.ts'
 import { contextTrace } from './context-trace.ts'
 import { corePath, workspaceGuidance } from './guidance.ts'
 import { modelSettings } from './files.ts'
+import { incoming } from '../shared/incoming.ts'
+import { resumeIncoming } from './incoming.ts'
 
 type Send = Extract<AgentRequest,{action:'send'}>
 type Answer = Extract<AgentRequest,{action:'answer'}>
@@ -137,7 +139,19 @@ export class Assignments {
   }
 
   private send(window:string, input:Send) {
-    const {id,conversation,text,context,codex} = input
+    const {id,conversation,text,codex} = input
+    // Chat assignments travel in Git. Do not retain an incidental preview,
+    // its selection or a temporary source as a persistent note reference.
+    const context = structuredClone(input.context)
+    if (context.path && incoming(context.path)) {
+      delete context.path
+      delete context.selection
+      delete context.settings
+      delete context.filters
+    }
+    if (context.quote && incoming(context.quote.path)) delete context.quote
+    if (context.pin && incoming(context.pin)) delete context.pin
+    if (context.mentions) context.mentions = context.mentions.filter(path => !incoming(path))
     // Hash the explicit request. Workspace defaults may change before a retry.
     const args = [conversation,text,context,codex]
     const hash = createHash('sha256').update(JSON.stringify(args)).digest('hex')
@@ -152,7 +166,7 @@ export class Assignments {
     }
     const first = {...message(id,'user',text),quote:context.quote}
     if (codex && !conversation) throw Error('Choose the Search Space model in Settings.')
-    this.start(window,{job,hash,base:'absent',context:structuredClone(context),overlay:conversation ? undefined : []},first,codex)
+    this.start(window,{job,hash,base:'absent',context,overlay:conversation ? undefined : []},first,codex)
   }
 
   private resolveChoice(scope:'chat'|'overlay', override?:ModelChoice) {
@@ -206,7 +220,8 @@ export class Assignments {
     return JSON.stringify({
       assignment:job.id,conversation:job.conversation,mode,retry,instructions,skills,
       context:{...context,quote:original.quote,pin:chat ? chat.pin : context?.pin},
-      messages,completed,processed:job.processed ?? []
+      messages,completed,processed:job.processed ?? [],
+      incoming:retry ? resumeIncoming(this.hooks.workspace.store,job.id) : undefined
     })
   }
 

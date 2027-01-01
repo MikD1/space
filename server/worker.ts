@@ -7,6 +7,7 @@ import { setImmediate as yieldBatch } from 'node:timers/promises'
 import { parentPort, workerData } from 'node:worker_threads'
 import { visit } from 'unist-util-visit'
 import { csvLimit, csvPath, parseCsv } from '../shared/csv.ts'
+import { incoming } from '../shared/incoming.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { fold, indexedNote, matchRange, readTranscript, type Coverage, type LinksArgs,
   type SearchArgs, type SearchHit, type TasksArgs } from '../shared/search.ts'
@@ -246,7 +247,7 @@ async function discover() {
         if (entry.name.toLowerCase() === '.git' || /[\\\x00-\x1f]/.test(entry.name)) continue
         if (dir === '.space' && entry.name !== 'chats') continue
         const path = dir ? dir + '/' + entry.name : entry.name
-        if (/^\.space$/i.test(path) && path !== '.space') continue
+        if (incoming(path) || /^\.space$/i.test(path) && path !== '.space') continue
         if (entry.isDirectory() && dir !== '.space/chats') queue.push(path)
         else if (entry.isFile() && source(path)) {
           try {

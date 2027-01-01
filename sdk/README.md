@@ -24,6 +24,8 @@ Space saves the first variant together with four files under `.space/views/<id>/
 - `styles.css` extends the [theme](theme.css).
 - `view.js` runs as a classic browser script after the fragment is in place.
 
+The root `Incoming/` folder contains temporary copies. Views cannot use them as sources, link targets or attachments. Use their saved copies in ordinary folders.
+
 Each tab has its own `window.Space`. Use the bridge for reads and actions and DOM text nodes for workspace text. Keep credentials, confirmations and application controls outside the frame.
 
 The catalog and tabs recognize `panels-top-left`, `square-check-big`, `network`, `book-open`, `calendar`, `layout-grid`, `map`, `chart-column` and `star`. An unknown icon uses the default.

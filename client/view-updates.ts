@@ -1,4 +1,5 @@
 import { csvLinkPath } from '../shared/csv-links.ts'
+import { incoming } from '../shared/incoming.ts'
 import { indexedNote } from '../shared/search.ts'
 import type { Entry } from '../shared/model.ts'
 import type { Refresh } from '../sdk/watch.ts'
@@ -23,7 +24,8 @@ export function viewUpdates(initial:Snapshot) {
       files.add(path)
   }
 
-  const visible = (entry:Entry) => entry.dir ? !/^\.space(?:\/|$)/i.test(entry.path) : indexedNote(entry.path)
+  const visible = (entry:Entry) => entry.dir
+    ? !incoming(entry.path) && !/^\.space(?:\/|$)/i.test(entry.path) : indexedNote(entry.path)
   function changes(next:Snapshot):Refresh {
     const before = previous
     previous = next

@@ -1,13 +1,16 @@
-import { createHash } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { closeSync, createReadStream, createWriteStream, renameSync, rmSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import { incoming } from '../shared/incoming.ts'
+import { inputRevision, openInput, recheckInput } from './input-file.ts'
 import type { Turn } from './driver.ts'
 import type { Result } from '../shared/api.ts'
 
 export const imageArgs = z.strictObject({
-  path:z.string().min(1).max(4096),
-  base:z.string().regex(/^[a-f0-9]{64}$/).describe('Current file revision from snapshot or enumerate.')
+  path:z.string().min(1).max(4096).describe('Workspace-relative path or /scratch/... selected in this attempt.'),
+  base:z.string().regex(/^[a-f0-9]{64}$/).describe('Revision from enumerate or snapshot. For /scratch use the SHA-256 from sha256sum.')
 })
 
 // Reject incomplete containers without running an image decoder in the service.
@@ -26,7 +29,8 @@ export function imageType(data:Buffer) {
   throw Error()
 }
 
-function raster(value:unknown) {
+// Generated-image uploads have a separate inline byte contract.
+function generatedRaster(value:unknown) {
   const maxBytes = 20 * 1024 * 1024
   if (typeof value !== 'string' || value.length > Math.ceil(maxBytes/3)*4) throw Error()
   const data = Buffer.from(value,'base64')
@@ -34,35 +38,54 @@ function raster(value:unknown) {
   return {data,ext:imageType(data),hash:createHash('sha256').update(data).digest('hex')}
 }
 
-// Expose only checked copies to the CLI. No user-provided path becomes a bind or filename.
-export function imageCopies(dir:string) {
-  const copies = new Set<string>()
-  let bytes = 0
+// Keep partial files outside both mounts. Only an immutable copy, checked
+// against the selected revision, crosses into the networked CLI's sandbox.
+export function imageCopies(dir:string,attempt:AbortSignal) {
   return async (turn:Turn, input:unknown) => {
     const args = imageArgs.parse(input)
-    const file = await turn.call({action:'resource',args}) as {base64:string}
-    if (turn.signal.aborted) throw Error()
+    const scratch = args.path.startsWith('/scratch/')
+    const root = scratch ? join(dir,'scratch') : turn.root
+    const path = scratch ? args.path.slice('/scratch/'.length) : args.path
+    const temporary = join(dir,randomUUID())
+    const signal = AbortSignal.any([attempt,turn.signal])
+    const changed = 'Input changed. Check the latest revision or run sha256sum again for a scratch file.'
     try {
-      const {data,hash,ext} = raster(file.base64)
-      if (hash !== args.base) throw Error()
-      const name = hash+'.'+ext
-      if (!copies.has(name)) {
-        if (bytes+data.length > 64*1024*1024) throw Error()
-        writeFileSync(join(dir,'images',name),data,{flag:'wx',mode:0o600})
-        copies.add(name)
-        bytes += data.length
+      signal.throwIfAborted()
+      const {fd,stat} = openInput(root,path)
+      const metadata = !scratch && incoming(path)
+      if (metadata && inputRevision(stat) !== args.base) {
+        closeSync(fd)
+        throw Error(changed)
       }
+      const hash = createHash('sha256')
+      const source = createReadStream('',{fd,end:Math.max(0,Number(stat.size)-1)})
+      source.on('data',part => hash.update(part))
+      await pipeline(source,createWriteStream(temporary,{flags:'wx',mode:0o600}),{signal})
+      signal.throwIfAborted()
+      const digest = hash.digest('hex')
+      if (BigInt(source.bytesRead) !== stat.size || !metadata && digest !== args.base) throw Error(changed)
+      recheckInput(root,path,stat)
+      // Preserve a simple extension as a decoder hint. The CLI decides
+      // which formats it can display, independently of browser previews.
+      const suffix = extname(path)
+      const name = digest + (/^\.[a-z0-9]{1,32}$/i.test(suffix) ? suffix : '')
+      renameSync(temporary,join(dir,'images',name))
       return {path:'/space/images/'+name}
-    } catch {
-      throw Object.assign(Error('Check the revision and use PNG, JPEG, GIF or WebP up to 20 MiB per file and 64 MiB per attempt.'),{name:'SpaceFeedback'})
-    }
+    } catch (error) {
+      if (signal.aborted) throw error
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      const message = error instanceof Error && error.message.startsWith('Input changed') ? changed :
+        code === 'ENOSPC' || code === 'EDQUOT' ? 'Not enough temporary disk space. Try a smaller script preview.' :
+        'Cannot prepare image. Check the current file, permissions, disk space and attempt. Links are unavailable.'
+      throw Object.assign(Error(message),{name:'SpaceFeedback'})
+    } finally { rmSync(temporary,{force:true}) }
   }
 }
 
 // A CLI path is private to the temporary runtime. Accept only inline image bytes.
 export async function publishImage(turn:Turn, value:unknown) {
   try {
-    const {hash,ext} = raster(value)
+    const {hash,ext} = generatedRaster(value)
     const path = 'Generated-'+hash.slice(0,16)+'.'+ext
     const result = await turn.call({action:'upload',args:{path,base64:value},op:'image-'+hash}) as Result
     if ('change' in result && result.change.state === 'Applied' && result.change.paths.includes(path))

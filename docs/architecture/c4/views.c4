@@ -54,6 +54,23 @@ views {
     space.scripts -> space.installation 'Reads sdk/README.md at /sdk/README.md'
     space.api.tools -> space.codex 'Returns the requested results'
   }
+  dynamic view temporaryInputs {
+    title 'How Incoming files become a gallery'
+    description 'The user keeps originals separately. Only the chosen copies and gallery enter file history. Processing records and previews stay local. Chat text still travels in Git.'
+    autoLayout TopBottom
+    user -> space.files 'Puts copies in Incoming'
+    space.web -> space.api.jobs 'Asks for a gallery and cleanup'
+    space.codex -> space.api.tools 'Enumerates temporary inputs'
+    space.api.tools -> space.scripts 'Runs an optional offline analysis'
+    space.scripts -> space.files 'Reads the inputs'
+    space.api.tools -> space.codex 'Exposes one original or preview'
+    space.codex -> modelService 'Sends the selected image for inspection'
+    space.codex -> space.api.inputs 'Marks inputs and selects copies'
+    space.api.inputs -> space.api.actions 'Checks each selected revision'
+    space.api.actions -> space.git 'Records copies and the gallery'
+    space.codex -> space.api.inputs 'Requests permanent cleanup'
+    space.api.inputs -> space.files 'Verifies results and clears inputs'
+  }
   dynamic view downloadAttachment {
     title 'How a film poster reaches a note'
     description 'For a poster or other attachment, the main agent supplies a direct public URL and a filename. The VM service checks the destination and saves a local copy. The browser reads the saved file even if the source goes offline.'

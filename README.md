@@ -10,6 +10,8 @@ You choose the folders, note formats and routines. Start writing offline or [ask
 
 Use **Chat** for a discussion or **Ask Codex** in **Search Space** for a one-off request. Try “Sort the receipts in Inbox by year. Ask about undated ones.” Space repairs links after moves. Codex can delete files and folders without confirmation. Use [Change history](docs/product/history.md) to review or undo its edits.
 
+Put temporary copies in [`Incoming/`](docs/product/workspace.md#temporary-files-in-incoming) at the workspace root. Ask Codex to [choose photos and build a gallery](docs/product/knowledge.md#choose-photos-for-a-gallery). Only saved copies enter Git. Cleanup requested by you or a workspace skill permanently removes processed inputs without Undo. Keep the originals elsewhere.
+
 | Question | Guide |
 | --- | --- |
 | What can Codex read, change or open? | [Agent tools, window commands and safeguards](docs/architecture/tools.md) |

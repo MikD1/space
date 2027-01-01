@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer'
 import { csvPath, joinCsvText } from '../shared/csv.ts'
-import { checkPath, planSave, readCsvSource } from './files.ts'
+import { checkPermanent, planSave, readCsvSource } from './files.ts'
 import { rev, type Store } from './store.ts'
 import { type ViewCatalog, variants } from './views.ts'
 
@@ -77,7 +77,7 @@ export function planPatch(store:Store,views:ViewCatalog,base:string,patch:string
   const header = /^\*\*\* (Add|Delete|Update) File: (.+)$/.exec(lines.shift() ?? '')
   if (!header) throw Error('Expected one Add, Update or Delete File header')
   const [,kind,path] = header
-  checkPath(path)
+  checkPermanent(path)
   const code = /^\.space\/views\/([^/]+)\/(view\.js|styles\.css|index\.html)$/.exec(path)
   if (code) views.requireCustom(code[1])
   const csv = csvPath(path)

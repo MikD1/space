@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2027-01-01
 ---
@@ -18,7 +18,9 @@ Let Codex work through large collections and read files of any size or type. A w
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+[Agent reads](../docs/architecture/tools.md#working-through-a-folder) can page through collections, stream arbitrary files through offline scripts or continue at a byte offset. Codex can inspect a selected original or the output of its own script. The installation imposes no image format list or per-attempt input budget. Preview generation and selection stay with the agent.
+
+Offline tests covered 406 entries, three distinct 22 MiB PNGs, a 6 GiB sparse input, script reads beyond 256 MiB and a simulated provider receiving a selected preview. Live model acceptance, selection quality, latency and account consumption remain unverified. No follow-up task was created.
 
 ---
 
@@ -38,8 +40,13 @@ Depends on [wz84](wz84-keep-incoming-files-outside-git.md). Implement [agent acc
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Add bounded, resumable raw reads with no aggregate input limit.
+- [x] Prepare originals and scratch images privately without the old format and size filters.
+- [x] Exercise large inputs, isolation and cancellation with simulated responses.
+- [x] Align agent instructions and runtime docs, run checks and get independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Keep each raw tool reply small with 4 KiB byte ranges. Scripts avoid many round trips. Inline reads and document extraction above 32 MiB point to these alternatives, so callers may have to switch tools.
+- Stream to a private file and expose the checked copy to the CLI. This keeps incomplete copies and the scratch mount private. Preparing large images uses temporary disk space.
+- Review identified an unreadable directory that could block a whole attempt. Mask inaccessible temporary subtrees in the command sandbox and report unreadable inventory entries so a partial review is visible.

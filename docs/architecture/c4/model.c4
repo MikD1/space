@@ -21,6 +21,9 @@ model {
       tools = component 'Private tools' 'Serves action schemas on demand and binds calls to each attempt and window' {
         technology 'MCP, Unix socket'
       }
+      inputs = component 'Temporary inputs' 'Checks input identity, records progress locally and clears processed copies on request' {
+        technology 'TypeScript, Linux file descriptors'
+      }
       actions = component 'Workspace actions' 'Validates edits, previews manual deletions and applies Codex changes directly' {
         technology 'TypeScript, Zod'
       }
@@ -64,6 +67,10 @@ model {
     codex -> tools 'requests private tools' { technology 'stdio MCP, Unix socket' }
     jobs -> tools 'grants and revokes each attempt'
     tools -> scripts 'runs offline scripts and commands'
+    tools -> inputs 'requests temporary file operations'
+    inputs -> actions 'saves selected copies'
+    inputs -> store 'checks Git exclusions and keeps local receipts'
+    inputs -> files 'verifies and removes temporary copies'
     scripts -> installation 'reads the mounted view SDK'
     scripts -> files 'reads user materials'
     tools -> http 'requests checked actions for the originating window'

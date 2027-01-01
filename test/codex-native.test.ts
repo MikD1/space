@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { appServer } from '../server/codex-sandbox.ts'
+import { readRange } from '../server/input-file.ts'
 import { privateTools } from '../server/mcp.ts'
 import { rev } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
@@ -31,7 +32,11 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   mkdirSync(home)
   writeFileSync(join(root,'Signal.md'),marker)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64')
-  writeFileSync(join(root,'Pixel.png'),png)
+  const preview = mode==='standalone CLI'
+  const original = preview ? Buffer.concat([Buffer.from('raw:'),png]) : png
+  const path = preview ? 'Incoming/Original.xyz' : 'Pixel.png'
+  if (preview) mkdirSync(join(root,'Incoming'))
+  writeFileSync(join(root,path),original)
   const workspace = new Workspace(root)
   const provider = fileURLToPath(new URL('./fixture-responses.mjs',import.meta.url))
   // A standalone installation can have the CLI without the sibling Code Mode host.
@@ -75,11 +80,13 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   assert.equal(approvalPolicy,'never')
   const threadId = thread.id
   await request('mcpServerStatus/list',{threadId,serverName:'space'})
-  const prompt = JSON.stringify({text:'Read Signal.md and delegate pwd.',image:{path:'Pixel.png',base:rev(png)}})
+  const script = preview ? 'tail -c +5 Incoming/Original.xyz > /scratch/preview.png && sha256sum /scratch/preview.png' : undefined
+  const image = {path,base:workspace.store.revision(path)}
+  const prompt = JSON.stringify({text:'Read Signal.md and delegate pwd.',image,script})
   tools.activate({
     root,prompt,codex:fixtureChoice,signal:t.signal,progress:()=>{},delta:()=>{},completed:()=>{},
     call:async ({action,args,op}) => {
-      assert.ok(action==='read' || action==='resource' || action==='save')
+      assert.ok(action==='read' || action==='save')
       return workspace.execute(action,args,op,{window:'fixture'})
     }
   },threadId)
@@ -112,7 +119,8 @@ for (const mode of ['Code Mode','standalone CLI']) test(
     }
     assert.equal(params.threadId,tool==='exec_command' ? probe : threadId)
     assert.equal(status,'completed',tool)
-    results.set(tool,JSON.parse(result.content[0].text))
+    const key = item.arguments.script && item.arguments.script===script ? 'preview' : tool
+    results.set(key,JSON.parse(result.content[0].text))
   }
   assert.partialDeepStrictEqual(results.get('space'),{text:marker})
   assert.deepEqual(results.get('run_script'),{code:0,stdout:marker,stderr:''})
@@ -125,8 +133,17 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   assert.equal(childDenied,true)
   assert.match(JSON.stringify(helper.save),/main thread/i)
   assert.equal(workspace.store.read('Forbidden.md'),null)
-  const parent = reports.get(threadId) as {view:{type:string,text?:string,image_url?:string}[]}
+  const parent = reports.get(threadId) as {invalid?:unknown,view:{type:string,text?:string,image_url?:string}[]}
   assert.partialDeepStrictEqual(parent,{...policy,spawn:true})
+  if (preview) {
+    assert.match(JSON.stringify(parent.invalid),/unsupported|invalid|could not|unable/i)
+    assert.deepEqual(results.get('preview'),{code:0,stdout:rev(png)+'  /scratch/preview.png\n',stderr:''})
+    assert.equal(readRange(workspace.store,image).base64,original.toString('base64'))
+    assert.equal(workspace.store.read('preview.png'),null)
+    assert.equal(workspace.store.git(['ls-files','--','Incoming']).length,0)
+    assert.equal(workspace.store.git(['status','--porcelain']).length,0)
+    assert.equal(workspace.store.git(['log','--format=%H']).toString().trim().split('\n').length,1)
+  }
   assert.equal(viewed,'/space/images/'+rev(png)+'.png')
   assert.deepEqual(results.get('prepare_image'),{path:viewed})
   assert.ok(parent.view.some(c => c.type==='input_image' && c.image_url==='data:image/png;base64,'+png.toString('base64')))

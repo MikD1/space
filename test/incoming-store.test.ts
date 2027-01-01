@@ -1,0 +1,163 @@
+import { strict as assert } from 'node:assert'
+import { execFileSync } from 'node:child_process'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { Store, rev } from '../server/store.ts'
+import { Workspace } from '../server/workspace.ts'
+
+function fixture(t:test.TestContext) {
+  const root = mkdtempSync(join(tmpdir(),'space-incoming-'))
+  t.after(() => rmSync(root,{recursive:true,force:true}))
+  const file = (path:string) => join(root,path)
+  const write = (path:string,text:string) => writeFileSync(file(path),text)
+  const git = (...args:string[]) => execFileSync('git',['-c','user.name=Tester','-c','user.email=test@localhost',
+    '-c','commit.gpgSign=false',...args],{cwd:root,encoding:'utf8'}).trimEnd()
+  return {root,file,write,git}
+}
+
+test('Incoming is local from baseline through disk changes and restart, nested namesakes are ordinary',t => {
+  const {root,file,write,git} = fixture(t)
+  mkdirSync(file('Incoming/Empty'),{recursive:true})
+  mkdirSync(file('Nested/Incoming'),{recursive:true})
+  write('Nested/Incoming/note.md','outside')
+  for (let i=0;i<300;i++) write('Incoming/'+i+'.md','temporary '+i)
+  const store = new Store(root)
+  assert.equal(store.warning,'')
+  assert.equal(git('ls-files'),'Nested/Incoming/note.md')
+  assert.equal(git('check-ignore','Incoming/0.md'),'Incoming/0.md')
+  assert.equal(store.tree().filter(e => !e.dir && e.path.startsWith('Incoming/')).length,300)
+  assert.equal(store.revision('Incoming/Empty'),'dir')
+  for (let i=300;i<600;i++) write('Incoming/'+i+'.md','arrived '+i)
+  assert.equal(store.observe(),true)
+  assert.equal(git('rev-list','--count','HEAD'),'1')
+  write('Other.md','ordinary change')
+  store.observe()
+  assert.equal(git('show','HEAD:Other.md'),'ordinary change')
+  const reopened = new Store(root)
+  assert.equal(reopened.tree().filter(e => !e.dir && e.path.startsWith('Incoming/')).length,600)
+  assert.deepEqual(reopened.filePaths([]),['Nested/Incoming/note.md','Other.md'])
+  for (const commit of git('rev-list','--all').split('\n')) {
+    assert.equal(git('ls-tree','-r',commit,'--','Incoming'),'')
+    assert.doesNotMatch(git('show','-s','--format=%B',commit),/Incoming/)
+  }
+})
+
+test('temporary revisions distinguish replacements without hashing large files and guard reads and ordinary edits',t => {
+  const {root,file,write,git} = fixture(t)
+  const app = new Workspace(root)
+  const run = (action:string,args:object) => app.execute(action,args,'test',{window:'test'})
+  assert.equal(app.store.revision('Incoming'),'dir')
+  const path = 'Incoming/sample.md'
+  write(path,'same text')
+  const base = app.store.revision(path)
+  assert.notEqual(base,rev(Buffer.from('same text')))
+  assert.equal(app.store.tree().find(e => e.path === path)?.rev,base)
+  assert.deepEqual(run('read',{path}),{path,rev:base,text:'same text'})
+  assert.deepEqual(run('resource',{path,base}),{path,rev:base,base64:Buffer.from('same text').toString('base64')})
+  write('Incoming/replacement','same text')
+  renameSync(file('Incoming/replacement'),file(path))
+  assert.equal(app.store.observe(),true)
+  assert.notEqual(app.store.revision(path),base)
+  assert.throws(() => run('resource',{path,base}),/changed/)
+  const fresh = app.store.revision(path)
+  assert.throws(() => run('save',{path,base:fresh,text:'replace'}),/Incoming/)
+  assert.throws(() => run('move',{path,base:fresh,to:'Out.md'}),/Incoming/)
+  assert.throws(() => run('delete',{path,base:fresh}),/Incoming/)
+  assert.throws(() => run('mkdir',{path:'Incoming/new'}),/Incoming/)
+  assert.throws(() => run('icon',{path:'Incoming',icon:'Heart'}),/Incoming/)
+  assert.throws(() => app.store.writeDraft(path,fresh,'new','w','test','hash'),/Incoming/)
+  assert.equal(readFileSync(file(path),'utf8'),'same text')
+  write('Outside.md','outside')
+  assert.throws(() => run('move',{path:'Outside.md',base:app.store.revision('Outside.md'),to:'Incoming/X.md'}),/Incoming/)
+  const huge = 'Incoming/large.bin'
+  write(huge,'start')
+  truncateSync(file(huge),12*1024**3)
+  const item = app.store.tree().find(e => e.path === huge)!
+  assert.deepEqual(app.store.readPreview(huge,item.rev,5),{size:12*1024**3,data:Buffer.from('start')})
+  assert.throws(() => run('read',{path:huge}),/readRange/)
+  assert.equal(git('ls-files'),'')
+})
+
+test('ineffective exclusions flag a conflict without adding inputs or suppressing unrelated commits',t => {
+  const {root,file,write,git} = fixture(t)
+  mkdirSync(file('Incoming'))
+  write('Incoming/private','secret')
+  write('.gitignore','!/Incoming/\n')
+  const store = new Store(root)
+  assert.match(store.warning,/exclude Incoming/)
+  assert.throws(() => store.checkIncoming(),/exclude Incoming/)
+  assert.equal(git('ls-files'),'.gitignore')
+  write('Incoming/also-private','secret')
+  write('Public.md','public')
+  store.observe()
+  assert.equal(git('ls-files'),'.gitignore\nPublic.md')
+  write('.gitignore','')
+  store.observe()
+  assert.equal(store.warning,'')
+  write('.git/info/exclude','')
+  assert.equal(store.observe(),true)
+  assert.throws(() => store.checkIncoming(),/exclude Incoming/)
+  assert.equal(new Store(root).warning,'')
+})
+
+test('staged and tracked inputs stay untouched, even when staged for removal',t => {
+  const {root,write,git} = fixture(t)
+  const store = new Store(root)
+  write('Incoming/private','original')
+  git('add','-f','Incoming/private')
+  assert.throws(() => store.checkIncoming(),/tracked or staged/)
+  assert.equal(store.observe(),true)
+  assert.match(store.warning,/tracked or staged/)
+  write('Incoming/private','private revision')
+  write('Ordinary.md','public')
+  store.observe()
+  assert.equal(git('ls-tree','HEAD','--','Incoming'),'')
+  assert.equal(git('show',':Incoming/private'),'original')
+  git('commit','-qm','outside')
+  git('rm','--cached','-q','Incoming/private')
+  const reopened = new Store(root)
+  assert.match(reopened.warning,/tracked or staged/)
+  write('Incoming/private','another change')
+  write('Ordinary.md','public revision')
+  reopened.observe()
+  assert.equal(git('show','HEAD:Incoming/private'),'original')
+  assert.equal(git('show','HEAD:Ordinary.md'),'public revision')
+  assert.equal(git('diff','--cached','--name-status'),'D\tIncoming/private')
+})
+
+test('root conflicts, aliases and malicious recovery records cannot repurpose temporary files',t => {
+  const {root,file,write} = fixture(t)
+  write('Incoming','not a directory')
+  assert.match(new Store(root).warning,/real directory/)
+  assert.equal(readFileSync(file('Incoming'),'utf8'),'not a directory')
+  rmSync(file('Incoming'))
+  mkdirSync(file('Data'))
+  write('Data/file','other')
+  symlinkSync('Data',file('Incoming'))
+  const store = new Store(root)
+  assert.match(store.warning,/real directory/)
+  assert.throws(() => store.revision('Incoming/file'))
+  rmSync(file('Incoming'))
+  mkdirSync(file('Incoming'))
+  linkSync(file('Data/file'),file('Incoming/alias'))
+  assert.throws(() => store.read('Incoming/alias'))
+  const unreadable:string[] = []
+  store.tree(true,unreadable)
+  assert.deepEqual(unreadable,['Incoming/alias'])
+  store.localIncoming('progress',Buffer.from('{}'))
+  assert.deepEqual(store.localIncomingIds(),['progress'])
+  assert.deepEqual(store.localJobIds(),[])
+  store.localIncoming('progress',null)
+  assert.deepEqual(store.localIncomingIds(),[])
+  const interrupted = new Workspace(new Store(root,point => { if (point === 'before-ref') throw Error('crash') }))
+  assert.throws(() => interrupted.execute('mkdir',{path:'Folder'},'create',{window:'local'}),/crash/)
+  const pending = '.space/pending/write.json'
+  const journal = JSON.parse(readFileSync(file(pending),'utf8'))
+  journal.rows[0].path = 'Incoming/Empty'
+  write(pending,JSON.stringify(journal))
+  mkdirSync(file('Incoming/Empty'))
+  assert.match(new Store(root).warning,/Incoming/)
+  assert.ok(existsSync(file('Incoming/Empty')))
+})

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { script } from '../server/codex-sandbox.ts'
+import { privateTools } from '../server/mcp.ts'
 import { terminals } from '../server/terminal.ts'
 
 function fixture(t:TestContext) {
@@ -41,6 +42,27 @@ test('terminal reads materials offline and shares scratch only within the attemp
   assert.equal(readFileSync(join(root,'Note.md'),'utf8'),'original')
   assert.equal((await run('cat /scratch/result')).stdout,'original')
   assert.equal((await fixture(t).shell.exec({cmd:'test ! -f /scratch/result'})).code,0)
+})
+
+test('a locked Incoming subtree is masked while other files remain readable',async t => {
+  const {root,home,run} = fixture(t)
+  const locked = join(root,'Incoming/locked')
+  mkdirSync(locked,{recursive:true})
+  writeFileSync(join(locked,'secret'),'unavailable')
+  writeFileSync(join(root,'Incoming/sibling'),'ok')
+  try {
+    for (const mode of [0,0o100,0o400]) {
+      chmodSync(locked,mode)
+      const tools = await privateTools(root,{offline:{home}})
+      try {
+        const command = 'set -eu\ntest -d Incoming/locked\ntest ! -w Incoming/locked\ntest ! -e Incoming/locked/secret\ncat Incoming/sibling'
+        assert.deepEqual(await run(command),{code:0,stdout:'ok',stderr:''})
+      } finally { await tools.close() }
+    }
+  } finally { chmodSync(locked,0o700) }
+  assert.equal(readFileSync(join(locked,'secret'),'utf8'),'unavailable')
+  symlinkSync('.',join(locked,'.git'))
+  await assert.rejects(privateTools(root,{offline:{home}}),/isolation failed/)
 })
 
 test('terminal drains each stream once, preserves split UTF-8 and accepts interactive input and EOF',

@@ -41,6 +41,14 @@ End with decisions and open tasks. Link to the transcript.
 
 Ask “From now on, include the owner of each task” to revise the skill. “Skip owners for this meeting” leaves it intact.
 
+## Working with Incoming
+
+A [gallery skill](knowledge.md#choose-photos-for-a-gallery) can tell Codex how to choose photos, when to inspect originals and when to make smaller previews with an offline script. It can name the destination and describe the gallery layout. Adding files to [Incoming](workspace.md#temporary-files-in-incoming) alone never runs a skill.
+
+**A cleanup instruction in an applicable skill authorizes permanent deletion without another prompt.** Omit it if you want to decide each time. For a shared result, specify that Codex must save and verify every selection and the result before clearing any processed input, including rejected photos. For independent work, clear only successful items. Ask for counts and reasons for skips.
+
+Codex can page through `enumerate`, read bytes with `readRange` and inspect a selected original or script preview with `prepare_image` followed by `view_image`. It marks each completed input with `processed` at its current revision. Listing a file or failing to read it does not count. Codex saves selections with `copyIncoming` and requests `cleanupIncoming` separately. The [tools guide](../architecture/tools.md#working-through-a-folder) covers verification and retry.
+
 ## What Codex receives
 
 [Diagram of each request](../architecture/c4/README.md#what-codex-receives-on-each-attempt) · [Diagram of on-demand reads](../architecture/c4/README.md#what-codex-loads-on-demand)
@@ -55,4 +63,4 @@ A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `re
 
 Try “Which records use this cover?” or “Find broken links in Travel/Trips.csv.” Codex can [check CSV links](../architecture/tools.md#editing-csv-files) and report the table, row and column, including when a view is closed.
 
-**Retry** uses current guidance with the original request, completed changes and their undo states. Personal rules cannot grant tool permissions or bypass history. You can [undo a deletion](workspace.md#deletion-and-recovery) even if Codex removed an instruction or skill.
+**Retry** uses current guidance with the original request, completed changes and their undo states. Personal rules cannot grant new tool permissions or bypass history for saved files. You can [undo a deletion](workspace.md#deletion-and-recovery) even if Codex removed an instruction or skill.

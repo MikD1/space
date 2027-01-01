@@ -8,9 +8,9 @@ Space gives five private tools to the Codex sessions it starts from Chat or **Se
 | `run_script` | Analyze read-only files in an isolated environment. | Count messages in a large export before creating notes. |
 | `exec_command` | Start an offline Bash command with an input pipe. | Run a Python filter that reads lines. |
 | `write_stdin` | Send text, close the pipe or poll a running command. | Send a keyword and read matching rows. |
-| `prepare_image` | Make a temporary read-only copy of one image at its current revision. | Inspect a diagram with Codex's `view_image`. |
+| `prepare_image` | Prepare one workspace file or script output for direct viewing. | Inspect a diagram with Codex's `view_image`. |
 
-Only `space` can apply an agent edit. Codex deletions take effect without confirmation, including through `patch`, `invokeView`, undo or redo. You can [review and undo them](../product/workspace.md#deletion-and-recovery) in **Change history**. Codex cannot confirm a manual deletion, save tab snapshots or start assignments.
+Only `space` can apply an agent edit. Codex deletions take effect without confirmation, including through `patch`, `invokeView`, undo or redo. You can [review and undo ordinary deletions](../product/workspace.md#deletion-and-recovery) in **Change history**. Only [cleanup of temporary copies](#working-through-a-folder) is irreversible. Codex cannot confirm a manual deletion, save tab snapshots or start assignments.
 
 [Codex capabilities](#codex-capabilities) · [GitHub](#github-repository-reads) · [Action list](#space-actions) · [Window controls](#window-controls) · [Example calls](#from-request-to-result) · [Bulk work](#working-through-a-folder) · [Isolation](#isolation)
 
@@ -21,7 +21,7 @@ Follow the arrows from the installation, workspace and browser to [the start of 
 | When | What Space provides | Source |
 | --- | --- | --- |
 | `thread/start` | The CLI receives the exact [installed core](../../guidance/instructions.md) as developer instructions in `developerInstructions`. | [Codex adapter](../../server/codex.ts) |
-| `turn/start` | One JSON request with `assignment`, optional `conversation`, `mode` (`chat` or `search`), `retry`, send-time `context`, `messages`, `completed` and `processed`. | [Assignments](../../server/assignments.ts) |
+| `turn/start` | One JSON request with `assignment`, optional `conversation`, `mode` (`chat` or `search`), `retry`, send-time `context`, `messages`, `completed` and `processed`. Retry can add local `incoming` counts and cleanup operation summaries. | [Assignments](../../server/assignments.ts) |
 | Same JSON request | Optional `instructions` with path and text, plus `skills` with names, paths and optional summaries. A missing or blank preference file contributes nothing. Invalid UTF-8, NUL or over 64 KiB stops the attempt for repair. | [Personal guidance](../../server/guidance.ts) and [file format](../product/skills.md#what-codex-receives) |
 | During work | The five private tool interfaces, [selected action schemas](#space-actions), skill bodies through `read`, other requested materials and the [SDK](../../sdk/README.md) through offline commands at `/sdk/README.md`. | [MCP](../../server/mcp.ts) and [action handler](../../server/tools.ts) |
 
@@ -38,7 +38,7 @@ Run `node --test test/guidance.test.ts` for an [offline example](../../test/guid
 - **Web search** uses [live mode](https://learn.chatgpt.com/docs/config-file/config-basic#web-search-mode). The CLI can send queries outside Space. A search updates progress. The answer can include direct source links. Space does not add raw search events to the transcript.
 - **Attachment downloads** use [`downloadAttachment`](#saving-a-web-attachment) inside the existing `space` tool. The main agent can save a public file in the workspace without sending its bytes through the model.
 - **Code Mode** runs JavaScript in the CLI's optional host. The five Space tools stay directly callable through MCP. The native shell stays off in the process with the login.
-- **Image viewing** starts with `prepare_image` and the file's `path` and `base` revision. Pass the returned path to `view_image`. The CLI sees only selected copies under `/space/images`. Space accepts PNG, JPEG, GIF and WebP up to 20 MiB each and 64 MiB total per attempt.
+- **Image viewing** starts with `prepare_image` and the file's `path` and `base` revision. Pass the returned path to `view_image`. The CLI sees only selected copies under `/space/images`. Use a workspace-relative path and its inventory revision or a path under `/scratch/` with the lowercase SHA-256 from `sha256sum` as `base`. Only the checked copy is exposed. Images viewed this way reach the model. The CLI and model determine which images they can decode. If viewing fails, use a script to produce a compatible preview or report the gap.
 - **Image generation** depends on the model and account. Space takes inline bytes from a completed generation in the main turn and uses `upload` to create a `Generated-<hash>` image at the workspace root. The reply embeds that file. Space ignores private CLI paths. An unsupported or missing result produces a warning.
 - **Subagents** run one level deep with up to three helpers. The main thread supplies the task without the full conversation. Space checks the CLI's MCP thread identity. Delegated and unidentified calls can read workspace data, prepare images and use offline commands. They cannot change workspace data, run batches, ask the user or control the window. All threads in an attempt share its scratch area and terminal sessions. Stop revokes them together.
 
@@ -72,7 +72,8 @@ Codex asks `space` for the current catalog with `{"action":"actions","argsJson":
 | Built-in sources, new custom views and shared code | `example`, `saveCustom`, `loadSource`, `updateSource` |
 | Reverse or restore changes individually or by assignment | `undo`, `redo`, `undoGroup`, `redoGroup` |
 | Ask a question, read messages or pin a note in the original chat | `ask`, `transcript`, `pin` |
-| Bulk work and document extraction | `enumerate`, `processed`, `document`, `batch` |
+| Bulk work and document extraction | `enumerate`, `readRange`, `processed`, `document`, `batch` |
+| Save selections or permanently clear temporary copies | `copyIncoming`, `cleanupIncoming` |
 | Live window | `inspect`, `command`, `invokeView` |
 
 Search, link and task queries report `coverage` and return `next` when more results are available. For [note link passages](../../sdk/README.md#note-links), query `links` by exact `target` for backlinks or `source` for outgoing links. Compare targets with `sources` to find missing notes. Use `references` for verified incoming file or folder references.
@@ -193,16 +194,26 @@ Codex edits commit immediately. The editor’s temporary writes and their public
 ## Edits and retries
 
 - Supply a distinct `op` of 1–96 ASCII letters, digits, hyphens or underscores when `requiresOperationId` is true. If the reply to a direct edit such as `save` is lost, repeat the request with the same ID and arguments. Space rejects changed arguments for a committed ID.
-- Set `requested` to true only for explicit requests. Other edits initially show their diff.
+- Set `requested` to true only for explicit requests or for `cleanupIncoming` instructed by an applicable workspace skill. Other edits initially show their diff.
 - `delete` removes a file or a folder with all its contents as one change. Space rejects deletion if Git exclusions or the [file size limit](../product/workspace.md#deletion-and-recovery) would block undo.
 - [Background work](../product/codex.md#long-running-assignments) can continue without a browser. A call to `ask` waits for your answer. **Stop** revokes access. **Retry** creates a fresh attempt and supplies completed operations with their current undo states.
 
 ## Working through a folder
 
-- `enumerate` walks a `folder` in pages of 200 files with revisions and completion flags. Pass the entire `next` as `cursor`. Restart if the inventory changes.
+- `enumerate` walks a `folder` in pages of up to 200 files with revisions and completion flags. Set `limit` for smaller pages. Report entries marked `unreadable`, including inaccessible temporary folders. Pass the entire `next` as `cursor`. Restart if the inventory changes.
+- `readRange` takes `path`, `base`, an optional zero-based byte `offset` and an optional `length` of 1–4096 bytes. It returns Base64 in `base64`, total `size` and the next offset in `next` while more bytes remain. Use a script for bulk reads. The 32 MiB inline limit for agent `read`, `resource` and `document` calls does not limit total input.
 - `document` takes `path`, `base` and optional one-based PDF `page`. Follow `next` as `cursor` for up to 16,000 UTF-16 units per chunk of PDF or UTF-8 text. Scans may require external OCR.
 - `processed` records a completed input's `path` and verified `rev` for this assignment.
 - `batch` takes 1–100 `items`, each with `action`, object `args` and its own `op` and `requested` where applicable. Check each outcome. Completed edits survive interruption.
+
+### Temporary copies
+
+Only the main agent can save and clear [Incoming files](../product/workspace.md#temporary-files-in-incoming). Use distinct, neutral operation IDs such as `select-1`. Change IDs, operation IDs and Chat text travel in Git. Keep temporary names, revisions and lists of rejected files out of those fields.
+
+1. Enumerate `Incoming/Event` and process each readable file. Use `processed` for the exact revision only after successful review, including deliberate rejections. Space keeps these records locally. Retry can enumerate again to check which revisions still match.
+2. Call `copyIncoming` with `path`, the observed revision as `base` and a new ordinary destination as `to`. The service copies the original bytes. Check `change.state`, `change.paths[0]` and `rev`. If a previous copy was undone or moved, check the current files before continuing. Save the gallery with relative links to the saved files and verify every link.
+3. Only when instructed by the request or an applicable skill, call `cleanupIncoming` with `requested: true`, `items` of the form `{path, rev}` (1–100 per call) and `results` listing all shared outputs such as `["Events/Gallery.md"]`. The service also checks the assignment’s selected copies. Pass `[]` only for independent processing. Keep the entire set if a shared result is incomplete.
+4. Cleanup has **no trash or Undo**. Count only `removed`. Check `changed`, `unprocessed`, `unsaved` and `uncertain` entries before reporting. After an interruption retry the same operation with identical arguments when available. A receipt refers to the original input, even if a replacement now occupies the path.
 
 ## Isolation
 
@@ -210,4 +221,4 @@ Space starts a private Model Context Protocol (MCP) connection for each attempt.
 
 `run_script` takes Bash code in `script`. For interactive input, start `exec_command` with `cmd`. Pass a returned `session_id` to `write_stdin` with optional `chars` and `eof`. Both calls accept `yield_time_ms` and return new output. A numeric exit code ends the session. Up to four sessions can be pending. Pipes support line input. Full-screen terminal programs need a pseudo-terminal, which Space does not provide.
 
-Python, Node and ripgrep can read `/workspace` and the [view SDK](../../sdk/README.md) in `/sdk`. Commands share temporary files in `/scratch` during one attempt. They have no network, Codex login, Git internals or service records. [Limits](../operations/README.md#codex-in-the-vm) are 30 seconds, 512 KiB per output stream and 256 MiB per file.
+Python, Node and ripgrep can read `/workspace` and the [view SDK](../../sdk/README.md) in `/sdk`. Commands share temporary files in `/scratch` during one attempt. They have no network, Codex login, Git internals or service records. [Limits](../operations/README.md#codex-in-the-vm) are 30 seconds, 512 KiB per output stream and 256 MiB per file written by a command. Stream or resume long reads. Space sets no total input size, count or format limit.

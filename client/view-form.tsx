@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Bookmark, X } from 'lucide-react'
+import { incoming } from '../shared/incoming.ts'
 import { join, parent, regular, viewPath, type Page, type SpaceWindow } from './window.ts'
 import './view-form.css'
 
@@ -37,7 +38,7 @@ function ViewForm({app,page,close}: Props & {close:()=>void}) {
       <label>Name<input ref={nameField} name="name" required autoComplete="off" placeholder="View name" defaultValue={suggested}/></label>
       <label>Folder<select name="folder" defaultValue={parent(page.path)}>
         <option value="">Workspace root</option>
-        {app.data.tree.filter(f => f.dir && regular(f)).map(f => <option key={f.path}>{f.path}</option>)}
+        {app.data.tree.filter(f => f.dir && regular(f) && !incoming(f.path)).map(f => <option key={f.path}>{f.path}</option>)}
       </select></label>
       {error && <p role="alert">{error}</p>}
       <footer>

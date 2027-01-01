@@ -3,14 +3,15 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { imageMime } from './file-preview.ts'
 import { matchesImage } from './attachments.ts'
+import { incoming } from '../shared/incoming.ts'
 import { indexedNote } from '../shared/search.ts'
 import { defaultIcon, implementation, parseMetadata, parseView, serializeCustom, serializeMetadata,
   viewName, viewPath, type CustomView, type Source } from '../shared/views.ts'
 import type { MoveEvent } from '../shared/api.ts'
 import { rev, type Store } from './store.ts'
-import { allowed, checkName, checkPath, referenceHandlers, viewMetadata } from './files.ts'
+import { allowed, checkName, checkPermanent, referenceHandlers, viewMetadata } from './files.ts'
 
-const ordinary = (path: string) => allowed(path) && !/^\.space(?:\/|$)/i.test(path)
+const ordinary = (path: string) => !incoming(path) && allowed(path) && !/^\.space(?:\/|$)/i.test(path)
 
 function readText(store: Store, path: string) {
   const data = store.read(path)
@@ -43,7 +44,7 @@ export function viewReferences(settings:CustomView['settings']) {
   const paths = [source,folder,...sources].filter(p => p !== undefined && p !== '')
   for (const path of paths) {
     if (typeof path !== 'string') throw Error('Expected source paths')
-    checkPath(path)
+    checkPermanent(path)
   }
   return paths as string[]
 }

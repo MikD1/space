@@ -21,7 +21,9 @@ Suppose you ask, “Record our decision in the trip plan.”
 3. Codex uses the [private tools](tools.md). It can read the note and request a targeted patch through `space`. Scripts and terminal commands run separately with read-only workspace access and no network. The model service handles web search. The VM service can [download a requested attachment](c4/README.md#how-a-film-poster-reaches-a-note) directly into the workspace.
 4. The service checks the revision, commits the edit and shows it in the conversation and **Change history**. Both point to the same change. Undo from either place preserves subsequent edits when Space can identify the original change safely.
 
-Codex can delete files and folders without an open window or a separate confirmation. Space records each deletion for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
+Codex can delete files and folders without an open window or a separate confirmation. Space records deletions of permanent files for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
+
+For an [event gallery](c4/README.md#how-incoming-files-become-a-gallery), Codex reads temporary copies in the root `Incoming/` folder. Scripts can stream the files and provide private previews. The service commits selected copies and the gallery through ordinary history. [Requested cleanup](design.md#temporary-inputs) permanently deletes processed inputs without Undo.
 
 For a [project timeline from GitHub](c4/README.md#how-github-history-reaches-a-project-note), the service checks the VM account’s Codex configuration and the token variable it names. The CLI can read files and commits directly from GitHub’s read-only MCP server. The model receives the results. The note uses the same edit and undo path as the trip plan.
 

@@ -1,3 +1,5 @@
+import { incoming } from './incoming.ts'
+
 export const csvLimit = 1024 * 1024
 const fieldLimit = 100_000
 export const csvColumnLimit = 1_000
@@ -5,7 +7,7 @@ export const csvColumnLimit = 1_000
 // Editable and indexed tables share the ordinary workspace boundary of indexedNote.
 export function csvPath(path: string) {
   return path.length <= 4096 && path.isWellFormed() && /\.csv$/i.test(path) &&
-    !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
+    !incoming(path) && !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
     !path.split('/').some(part => !part || ['.','..','.git'].includes(part.toLowerCase()))
 }
 

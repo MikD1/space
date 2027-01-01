@@ -48,7 +48,9 @@ test('absent CLI, unavailable isolation, expired login and API keys all fail clo
     })
   }
   for (const [failure,message] of [
-    ['usageLimitExceeded',/limit/],['responseStreamDisconnected',/network/],['unauthorized',/Sign in/]
+    ['usageLimitExceeded',/limit/],['responseStreamDisconnected',/network/],['unauthorized',/Sign in/],
+    ['invalid_image',/model.*image size.*script preview/],['image_size_limit_exceeded',/compatible script preview/],
+    ['image_rate_limit_exceeded',/usage limit/]
   ] as const) {
     const {turn,deltas} = capture(root)
     await assert.rejects(fixture([{delta:'partial'},{failure}]).run(turn),(error:Error) => {
@@ -272,8 +274,9 @@ test('only CLI metadata for the active main thread authorizes Space edits or use
     assert.equal((await invoke(thread,'save',{_meta:{threadId:'main'}})).isError,true)
   }
   assert.equal((await invoke('child','read')).isError,undefined)
+  assert.equal((await invoke('child','readRange')).isError,undefined)
   assert.equal((await invoke('main','save')).isError,undefined)
-  assert.deepEqual(calls.map(call => call.action),['read','save'])
+  assert.deepEqual(calls.map(call => call.action),['read','readRange','save'])
 })
 
 test('native CLI can start a signed-out thread, list private tools and run commands offline',
@@ -319,6 +322,8 @@ test('native CLI can start a signed-out thread, list private tools and run comma
     assert.match(op.description,/retry.*same mutation/)
     assert.match(requested.description,/explicitly requested/)
     assert.match(prepare_image.description,/returned path.*view_image/)
+    assert.match(prepare_image.inputSchema.properties.path.description,/\/scratch/)
+    assert.match(prepare_image.inputSchema.properties.base.description,/sha256sum/)
     const invoke = async (tool:string,args:object) => request('mcpServer/tool/call',
       {threadId,server:'space',tool,arguments:args})
     const args = {action:'actions',argsJson:'{}'}

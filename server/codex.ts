@@ -41,6 +41,9 @@ function addModels(catalog:Map<string,AgentModel>, page:unknown) {
 function failure(error:unknown) {
   const hint = JSON.stringify(error ?? {})
   if (/unauthorized|\b401\b|sign.in|token.expired|authenticat/i.test(hint)) return new Disconnected(login)
+  if (!/usage.?limit|rate.?limit|quota|\b429\b/i.test(hint) &&
+      /(?:invalid|unsupported|cannot process|does not support).{0,50}image|image.{0,50}(?:too.?large|unsupported|not.?supported|size.?limit|invalid|cannot be decoded)/i.test(hint))
+    return new Failure('Codex could not accept this image. Check the model, format and image size. Retry with a compatible script preview. The original remains available.')
   if (/limit|quota|budget|\b429\b/i.test(hint)) return new Failure('Codex usage limit reached. Wait for your limit to reset and retry.')
   if (/model.*(unavailable|not.?found|not.?supported|access|denied)|unsupported.*(model|effort)|reasoning.?effort/i.test(hint))
     return new Failure(unavailableChoice)

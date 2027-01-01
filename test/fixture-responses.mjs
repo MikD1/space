@@ -15,6 +15,8 @@ function respond({input,tools},emit) {
     const available = namespace ? has(namespace,name) : tools.some(t => t.name===name)
     if (available) emit({type:'function_call',name,namespace,id:'fc_'+id,call_id:id,arguments:JSON.stringify(args)})
   }
+  const json = id => output(id)?.find(c => c.text?.startsWith('{'))?.text
+  const prompt = () => JSON.parse(input.findLast(i => i.role==='user').content[0].text)
   const live = tools.some(t => t.type==='web_search' && t.external_web_access===true && !t.indexed_web_access)
   const spawn = has('collaboration','spawn_agent')
   const directShell = tools.some(t => ['exec_command','write_stdin','shell','shell_command'].includes(t.name))
@@ -34,11 +36,17 @@ function respond({input,tools},emit) {
     if (live) emit({type:'web_search_call',id:'ws_1',status:'completed',action:{type:'search',query:'test'}})
     call('mcp__space','space',{action:'read',argsJson:JSON.stringify({path:'Signal.md'})})
     call('mcp__space','run_script',{script:'test ! -w /workspace && cat /workspace/Signal.md'})
-    const user = input.findLast(i => i.role==='user')
-    call('mcp__space','prepare_image',JSON.parse(user.content[0].text).image)
+    call('mcp__space','prepare_image',prompt().image)
     return
+  } else if (prompt().script && !output('invalid')) {
+    return call(undefined,'view_image',JSON.parse(json('prepare_image')),'invalid')
+  } else if (prompt().script && !output('preview')) {
+    return call('mcp__space','run_script',{script:prompt().script},'preview')
+  } else if (prompt().script && !output('selected')) {
+    const [base,path] = JSON.parse(json('preview')).stdout.trim().split(/\s+/)
+    return call('mcp__space','prepare_image',{path,base},'selected')
   } else if (!output('code') && !output('view_image')) {
-    const prepared = output('prepare_image')?.find(c => c.text?.startsWith('{'))?.text
+    const prepared = json('selected') ?? json('prepare_image')
     if (!prepared) return
     if (tools.some(t => t.name==='exec'))
       return emit({type:'custom_tool_call',name:'exec',id:'ctc_1',call_id:'code',
@@ -49,6 +57,7 @@ function respond({input,tools},emit) {
   } else if (spawn && !output('wait_agent') && !input.some(i => i.type==='agent_message')) {
     return call('collaboration','wait_agent',{timeout_ms:10000})
   }
+  if (!child) report.invalid = output('invalid')
   if (!child) report.view = output('code') ?? output('view_image')
   emit({type:'message',role:'assistant',id:child?'msg_probe':'msg_parent',phase:'final_answer',status:'completed',
     content:[{type:'output_text',text:JSON.stringify(report)}]})

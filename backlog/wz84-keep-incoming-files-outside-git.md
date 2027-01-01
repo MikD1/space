@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2027-01-01
 ---
@@ -19,7 +19,9 @@ Give each workspace an `Incoming/` folder for temporary copies of files the user
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Space creates a temporary, read-only [Incoming folder](../docs/product/workspace.md#temporary-files-in-incoming) at the root. Its contents are available to Files and Codex and stay out of automatic Git history, search, Tasks and views. A full backup keeps them. A clone omits them. Conflicts disable permanent cleanup.
+
+Disposable workspaces covered 300 files before startup and another 300 during use, replacements, exclusions, staged and tracked paths, nested folders, restarts, browser previews and a fresh clone. No migration or follow-up task was needed.
 
 ---
 
@@ -52,8 +54,15 @@ flowchart TD
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Reserve the temporary root before Git capture and isolate ordinary edits.
+- [x] Show temporary files in Files and exclude them from search, tasks and views.
+- [x] Keep processing progress local through interruptions and retries.
+- [x] Check the boundaries and update the guides and architecture.
+- [x] Run project checks and independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Use a repository-local exclusion and a separate publication guard. A conflicting ignore rule can still affect external Git commands, so Files warns about conflicts and cleanup stops.
+- Identify temporary files through device, inode, nanosecond timestamps and size. This avoids reading all file contents on each scan. A metadata change or restore can require another review.
+- Keep temporary progress under the excluded pending directory and remove incidental file references from send-time context. A clone loses local progress. Text deliberately included in Chat still travels in Git.
+- Independent review found a move could repair a link to a temporary file. The link planner now skips these targets as well as temporary sources.

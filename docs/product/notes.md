@@ -53,7 +53,7 @@ If a diagram cannot render, its block shows the source with an error message. Ch
 
 ## Attachments and images
 
-Paste a screenshot or drop an image from your computer into the editor. Space saves a copy in `.space/attachments/YYYY-MM/` using the current month in your browser. The folder starts hidden. If the name is taken, Space adds a number. Drag an image from **Files** to reuse it in place.
+Paste a screenshot or drop an image from your computer into the editor. Space saves a copy in `.space/attachments/YYYY-MM/` using the current month in your browser. The folder starts hidden. If the name is taken, Space adds a number. Drag a saved image from **Files** to reuse it in place. To link or embed a [temporary input](workspace.md#temporary-files-in-incoming), save a copy outside `Incoming/` first.
 
 You can also [ask Codex for a web attachment](codex.md#search-the-web-analyze-files-and-work-with-images) when creating or editing a note. Downloads use the same monthly folders and naming rules. A web link by itself leaves no local copy. Reading mode only shows images saved in your workspace.
 

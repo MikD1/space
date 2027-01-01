@@ -14,6 +14,8 @@ Use the pinned Node version in `.node-version`, Git 2.53.0 and the lockfile. Ins
 
 Run only one service per workspace. Use a trusted folder dedicated to your notes. Starting Space initializes Git if needed and records eligible files on the local branch. Changes by other programs can also enter Git automatically. Check ignore rules, secrets and backups first. Leave synchronization and branch changes until Space has stopped.
 
+Space reserves the root [`Incoming/`](../product/workspace.md#temporary-files-in-incoming) directory for temporary copies. It adds `/Incoming/` to `.git/info/exclude` before baseline capture and independently skips that subtree when recording changes. Verify the **Temporary** label in **Files** and check for [conflicts](#incoming-conflicts-and-recovery). A nested folder such as `Events/Incoming/` remains ordinary.
+
 For an offline check, open an empty disposable workspace and another with existing notes. Verify that **New note** and **Open note** appear on the start page, existing material stays intact and Space creates no personal instructions or skills. After building, run `node --test test/setup.test.ts` to check [a user request in Chat](../product/skills.md#plan-a-workflow-in-chat), consent and undo with a substitute driver.
 
 ### Offline PDF reader
@@ -35,11 +37,16 @@ Space runs with [one workspace per instance](../architecture/design.md#one-works
 
 ## Backups and restore
 
-Space reads at most 256 MiB per Git blob for **Undo**. Git ignore rules can also prevent recovery of a previously tracked path. Codex checks these limits before deleting. Before a manual deletion, check the file size and ignore rules and keep a backup.
+Ordinary **Undo** reads at most 256 MiB per Git blob. Git ignore rules can also prevent recovery of a previously tracked path. Codex checks these limits before ordinary deletions. Before a manual deletion, check file sizes and ignore rules and keep a backup. **Copy from Incoming** has separate support for large files. Redo streams the saved version directly from Git.
 
 Include `.space/attachments/` in backups and allow Git to track new [note images](../product/notes.md#attachments-and-images). After restoring, open a note with a pasted image and check that it renders.
 
-The prototype stores no durable work. For a service workspace, finish editing each note and CSV by switching to another tab, resolve any warnings and stop the service cleanly. Check that the last edits reached Git before cloning. A clone carries only committed versions. For a [complete backup](../architecture/design.md#portable-markdown-workspace), copy the whole folder including `.space` and `.git`. Reopen a copy at a different path. Check tabs, a note link, a saved view, a citation, a previous version and undo. A full clone includes `.space/settings.json` when configured and the commits that identify completed work. Preserve the complete branch and its commit messages for undo, change cards and duplicate request detection. Only a folder copy includes local tabs and pending output. The search index is disposable. A new VM needs its own Codex login for new requests.
+Finish editing each note and CSV by switching to another tab. Resolve warnings, stop the service cleanly and check that the last edits reached Git.
+
+- A [complete backup](../architecture/design.md#portable-markdown-workspace) copies the whole folder including `.space/`, `.git/` and `Incoming/`. It preserves local tabs, pending output, temporary files and processing records. Keep originals separately. A restored file can have a new identity even with identical bytes. Check it again before cleanup.
+- A Git clone carries committed versions, settings, conversations and saved selections. It omits temporary inputs and local progress. Space creates an empty Incoming folder on first launch. Preserve the complete branch and its commit messages for undo, change cards and duplicate request detection.
+
+Reopen a copy at a different path. Check a note link, a saved view, a citation, a previous version and Undo. For a folder copy, check tabs and temporary files too. The search index is disposable. A new VM needs its own Codex login for new requests.
 
 ## Monitoring and recovery
 
@@ -55,9 +62,17 @@ A pending note or CSV edit leaves the updated file on disk and a recovery record
 
 The local journal `.space/pending/write.json` records a pending publication. A `historyOnly` entry publishes already saved bytes. Leave the live file untouched in that case. For other writes, recovery checks whether its candidate commit is reachable, reconciles matching index entries or restores matching partial writes. If the branch or files have diverged, compare both versions and the journal in your backup before reconciling. Preserve intervening edits. For a conflict at a single file, keep its outside version separately. With the service stopped and the branch unchanged, use the journal to identify the expected tree. A published candidate needs its resulting version. An unpublished candidate needs the original version. Restore only that path after comparison, restart and verify the warning clears before merging the outside text back. Never reset a branch or discard a journal to recover an individual change.
 
+### Incoming conflicts and recovery
+
+Space disables cleanup if `Incoming` is tracked, staged, occupied by a file or link, or its exclusion is ineffective. Stop Space and back up the directory. Inspect `git ls-files -- Incoming`, `git ls-tree HEAD -- Incoming`, `git status` and `git check-ignore -v --no-index -- Incoming/`. Preserve existing material under an ordinary path and resolve any conflicting Git rules before using the root directory for temporary copies. Space does no migration or history rewrite. Previously committed files still travel with the repository. No other ignored folder qualifies for cleanup.
+
+An unfinished assignment keeps processed revisions, copy attempts and cleanup receipts in `.space/pending/incoming-<id>.json`. Keep that file with its workspace. Use **Retry** on the same assignment to reconcile an interruption. If a replacement has appeared at the same path, its predecessor’s processing record cannot authorize deletion.
+
+If Space reports an interrupted cleanup, stop the service and preserve a full backup including any `.space/pending/cleanup-<token>` file. This is a file held during deletion. Check the matching claim in the assignment’s local record and compare the held file, the current path and your separate original. Preserve both versions if the path is occupied. Recovery can return a held file to an empty slot. Never overwrite a replacement or delete pending records to clear a warning. A completed cleanup has no Undo.
+
 ## Search and saved tasks
 
-Search runs locally in the VM. While Space is indexing, partial counts can change. If a path is skipped, check its permissions and UTF-8 encoding, then use **Retry**. The worker rebuilds its in-memory database from files after restart. No index file needs backing up. Keep notes, CSV files, `*.view.md` settings and any `.space/chats/` transcripts. A skipped CSV can leave [record search](../product/search.md#find-a-csv-record) and file link checks incomplete. Check the [table limits](../product/workspace.md#edit-csv-files) before relying on an empty result.
+Search runs locally in the VM. The index excludes the root `Incoming/` directory. While Space is indexing, partial counts can change. If a path is skipped, check its permissions and UTF-8 encoding, then use **Retry**. The worker rebuilds its in-memory database from files after restart. No index file needs backing up. Keep notes, CSV files, `*.view.md` settings and any `.space/chats/` transcripts. A skipped CSV can leave [record search](../product/search.md#find-a-csv-record) and file link checks incomplete. Check the [table limits](../product/workspace.md#edit-csv-files) before relying on an empty result.
 
 The browser supplies its time zone. Check the browser clock and time zone if **Today** and **Tomorrow** give unexpected results. Changing the VM time zone leaves stored calendar dates intact.
 
@@ -83,9 +98,11 @@ Keep [`guidance/instructions.md`](../../guidance/instructions.md) and `sdk/` wit
 
 For Code Mode, keep the executable `codex-code-mode-host` from the same package next to the native CLI. Without this file Space starts with direct tools. Live web search uses the model service. A command reporting no network is expected. Check the search status and the source link in the answer. Image generation availability depends on the account and model.
 
-The working directory of a script or terminal command is a read-only view of workspace materials. Per-attempt scratch lives outside the workspace. Each command has 30 seconds, 512 KiB per output stream and 256 MiB per file, including across polls. Up to four terminal sessions can be pending. PDF text extraction runs locally. No OCR is included.
+Scripts and terminal commands see workspace materials read-only. Each command has 30 seconds, 512 KiB per output stream and 256 MiB per file **written**, including across polls. Up to four terminal sessions can be pending. For large inputs, stream the file or continue at the next offset with a script or `readRange`. These command limits do not cap file size, file count or aggregate input bytes. PDF text extraction runs locally. No OCR is included.
 
-The service continues accepted work, including deletions, after the browser closes. Return to Chat or Search Space to answer questions. Use [Change history](../product/history.md) to undo a deletion. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
+Allow temporary disk space outside the workspace for each attempt’s `/scratch` and private copies of images selected for viewing. Codex can inspect originals or script previews. Images it views reach the model. The CLI, model, available memory and disk constrain what can be displayed. For a rejected image try a smaller preview or compatible format. [Browser preview limits](../product/workspace.md#read-files) and the [download limit](#public-attachment-downloads) apply separately.
+
+The service continues accepted work, including deletions, after the browser closes. Return to Chat or Search Space to answer questions. Use [Change history](../product/history.md) to undo ordinary deletions. [Incoming cleanup](#incoming-conflicts-and-recovery) is permanent. **Stop Codex** cancels future actions. After service interruption inspect the card and choose **Retry** after connecting. Keep `.space/pending/job-<id>.json` for partial output and one-off recovery. A clone carries transcripts, unfinished assignments in `.space/assignments/` and results in Git. Retrying an interrupted one-off request requires the original copy.
 
 ### GitHub through Codex
 

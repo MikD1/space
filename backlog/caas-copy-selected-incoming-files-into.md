@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2027-01-01
 ---
@@ -18,7 +18,9 @@ Let Codex keep selected files from Incoming in an ordinary workspace folder. For
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+The main agent can [copy a selection](../docs/architecture/tools.md#temporary-copies) into an unused ordinary path. The destination gets full history, a change card and individual or grouped Undo and Redo. The service copies the bytes directly without routing them through the model. Git records the selected bytes at their destination.
+
+The gallery check compared 30 saved PNGs with their inputs, verified all links in a clone and checked that none of the other 270 file objects appeared in reachable commits. A 256 MiB plus one byte copy survived grouped Undo, restart and Redo without its source. General large-file history remains with [s38c](s38c-handle-undo-limits-for-large-files-and.md).
 
 ---
 
@@ -38,8 +40,13 @@ Depends on [wz84](wz84-keep-incoming-files-outside-git.md). Can proceed alongsid
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Copy a verified selection through a service action and record only the saved path.
+- [x] Support recovery and streamed Undo and Redo for large copies.
+- [x] Test selection, collisions, retry and recovery in disposable workspaces.
+- [x] Update documentation, run project checks and independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Stream through Git with filters disabled and record the saved content revision. Large copies incur extra disk reads to validate both the source and Git blob. Change details show the size above 16 MiB.
+- Keep destinations outside service paths and active view definitions to avoid installing temporary files as workspace configuration. The agent must choose an ordinary name.
+- Review exposed rollback based solely on identical bytes. Record the identity of installed entries in the local journal and preserve an uncertain external creation. An interrupted install can require manual recovery.

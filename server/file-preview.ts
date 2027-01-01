@@ -1,5 +1,6 @@
 import { extname } from 'node:path'
 import { pdfPath, type FilePreviewData } from '../shared/api.ts'
+import { markdownPath } from '../shared/tabs.ts'
 import type { Store } from './store.ts'
 
 const MiB = 1024 * 1024
@@ -13,7 +14,7 @@ export function imageMime(path:string) {
 }
 
 export function preview(store:Store,path:string,base:string):FilePreviewData {
-  if (/\.md$/i.test(path)) throw Error('File preview unavailable.')
+  if (markdownPath(path)) throw Error('File preview unavailable.')
   if (pdfPath(path)) {
     const {size,data} = store.readPreview(path,base,32*MiB,'PDFs over 32 MiB cannot be previewed.')
     if (!data.toString('utf8',0,512).trimStart().startsWith('%PDF-')) throw Error('Invalid PDF header.')

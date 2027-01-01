@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2027-01-01
 ---
@@ -19,7 +19,9 @@ Let Codex permanently remove processed temporary copies when the request or an a
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+[Permanent cleanup](../docs/product/workspace.md#temporary-files-in-incoming) is a separate main-agent action. A user request or applicable skill can instruct it. It has no trash or Undo. The service verifies the processed revisions, saved copies and declared shared results. It retains changed, failed and unprocessed items.
+
+A simulated assignment processed 300 inputs, kept 30 copies and a gallery and removed 300 temporary files. A separate gallery without a cleanup instruction kept every input. Additional checks covered failure, replacement, interrupted cleanup, lost replies, cloning and Undo. Two independent reviews were completed. The final project check passed all 456 tests and the build. No authenticated model calls were made. There are no new follow-up tasks.
 
 ---
 
@@ -39,8 +41,14 @@ Depends on [wz84](wz84-keep-incoming-files-outside-git.md), [euaq](euaq-let-code
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Restrict irreversible deletion to verified, processed temporary files.
+- [x] Keep local receipts through stop, retry and replacement of a file.
+- [x] Exercise the combined gallery scenario and failure cases with a simulated agent.
+- [x] Document the exception, run project checks and independent review.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Codex interprets the request or skill, marks successful processing and declares shared results. Space requires the explicit cleanup flag and checks files. A mistaken instruction or judgment by Codex can permanently remove a processed copy. Originals must stay separate.
+- Claim each entry by rename and keep a local receipt before advancing. Recovery preserves a conflicting replacement. A crash or filesystems that cannot rename across directories may leave work for manual review.
+- Review identified missing checks for extra destinations, changed outputs during cleanup, stale copy attempts and retries without local state. Reconcile Git receipts, verify every shared selection on disk and in HEAD, and recheck identities after journaling each claim. This adds filesystem work to cleanup.
+- Operation IDs cannot be shared across cleanup and ordinary changes. Use neutral IDs in the agent guidance and digest IDs containing revisions because ordinary operation IDs travel in Git.

@@ -7,7 +7,7 @@ const actions = {
   save: 'Save note', restore: 'Restore note version', task: 'Update task', icon: 'Set folder icon',
   setModel: 'Set Codex default',
   mkdir: 'Create folder', move: 'Move item', delete: 'Delete item', upload: 'Add image',
-  downloadAttachment: 'Download attachment',
+  downloadAttachment: 'Download attachment', copyIncoming:'Keep file',
   saveView: 'Save view', saveCustom: 'Save custom view', updateSource: 'Update view code',
   patch: 'Apply patch', editCsv: 'Edit CSV row',
   undo: 'Undo change', redo: 'Redo change', conversation: 'Save conversation state'
@@ -21,6 +21,7 @@ const changeRecord = z.strictObject({
     id: key.regex(/^[\w-]+$/), op: key, hash: z.string(), time: z.string(), origin: z.enum(['You','Codex','Space']),
     action: z.enum(Object.keys(actions) as (keyof typeof actions)[]), paths,
     assignment: key.optional(), attempt: key.optional(), effect: z.string().optional(),
+    savedRev: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     implementation: implementation.optional(), variants: paths.optional(),
     moves: z.array(z.strictObject({from:path, to:path})).optional(),
     dirsBefore: paths.optional(), dirsAfter: paths.optional(), inverse: key.optional(),

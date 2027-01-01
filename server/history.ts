@@ -1,6 +1,7 @@
 import type { FileChange } from '../shared/api.ts'
 import { diffChars, diffLines } from 'diff'
 import { isUtf8 } from 'node:buffer'
+import { incoming } from '../shared/incoming.ts'
 import type { Change, Edit, Move, Row } from '../shared/model.ts'
 import { parseMarkdown } from '../shared/markdown.ts'
 import { csvPath, csvRecords } from '../shared/csv.ts'
@@ -8,7 +9,7 @@ import { indexedNote } from '../shared/search.ts'
 import { allowed, planMove, reverseSettings, settings, within } from './files.ts'
 import { codeRoot, variants } from './views.ts'
 import { viewPath } from '../shared/views.ts'
-import { rev, type Store } from './store.ts'
+import { rev, type Store, type StoredEdit } from './store.ts'
 import { readRecord } from './change-record.ts'
 import type { CompletedAssignment } from './completion.ts'
 
@@ -198,7 +199,7 @@ function commits(store: Store, head: string, stop: string): {log:Commit[], reset
   return {log:result.reverse(), reset:!stop}
 }
 
-type Plan = { edits: Edit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
+type Plan = { edits: StoredEdit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
 export class History {
   store: Store
   private roots = new Set<string>()
@@ -230,12 +231,14 @@ export class History {
     for (const {commit,time,files,removed,root,firstParent,record} of log) {
       // A repeated message must not replace the identity of an earlier action.
       let change: Change | undefined = record?.change
+      if (change?.paths.some(incoming) || change?.moves?.some(move => incoming(move.from) || incoming(move.to)))
+        change = undefined
       if (change && (rows.has(change.id) || ops.has(change.op))) change = undefined
       if (change && record?.completion) this.completed.set(record.completion.id, record.completion)
       if (!firstParent) continue
       if (root) this.roots.add(commit)
       if (!change) {
-        const paths = files.filter(path => path && !internal.test(path))
+        const paths = files.filter(path => path && !internal.test(path) && !incoming(path))
         if (!paths.length) continue
         change = {id: commit, op: commit, hash: commit, action:'external', origin:'External', paths, time}
         // An external update lacks a Space receipt. Derive affected variants
@@ -327,6 +330,15 @@ export class History {
     const row = this.records.get(id)
     if (!row || row.hidden || row.inverse && !row.assignment) throw Error('Change unavailable')
     return row.paths.map(path => {
+      const original = row.inverse ? this.records.get(row.inverse) : row
+      if (original?.action === 'copyIncoming' && !row.dirsBefore?.includes(path) && !row.dirsAfter?.includes(path)) {
+        const size = Number(this.store.git(['cat-file','-s',original.commit + ':' + original.paths[0]]))
+        if (size > 16*1024*1024) {
+          const text = '[File, ' + size + ' bytes]'
+          return {path,before:row.action === 'undo' ? text : null,after:row.action === 'undo' ? null : text,
+            restoreUnavailable:'Use Undo or Redo for large files.'}
+        }
+      }
       const before = this.version(row,path,true), after = this.version(row,path,false)
       const file = {path, before:display(before), after:display(after)}
       if (indexedNote(path) && !row.inverse) {
@@ -382,7 +394,7 @@ export class History {
   inverse(id: string, redo: boolean): Plan {
     const row = this.get(id)
     if (row.state !== (redo ? 'Undone' : 'Applied')) throw new Error('Change state has changed')
-    const edits: Edit[] = []
+    const edits: StoredEdit[] = []
     const moves = row.moves?.map(({from, to}) => redo ? {from, to} : {from:to, to:from})
     const paths = new Set(row.paths)
     const add = (path: string, live: Content, data: Content) => edits.push({path, base:rev(live), data})
@@ -446,6 +458,26 @@ export class History {
     }
     for (const path of paths) {
       const current = row.currentPaths?.[row.paths.indexOf(path)] ?? path
+      if (incoming(path) || incoming(current)) throw Error('Incoming files have no workspace history.')
+      if (row.action === 'copyIncoming') {
+        // A copy only creates a new file. Verify against the committed blob,
+        // then let the store stream it directly from Git on Redo.
+        if (row.paths.length !== 1 || !row.savedRev ||
+            this.store.git(['ls-tree','-z',row.commit + '^','--',path]).length) throw Error('Invalid copy record')
+        const entry = this.store.git(['ls-tree','-z',row.commit,'--',path]).toString()
+        const object = /^100644 blob ([a-f0-9]{40,64})\t/.exec(entry)?.[1]
+        if (!object) throw Error('Cannot recover file version')
+        if (current !== path && this.store.revision(path) !== 'absent') throw Error('Original path has been reused: ' + path)
+        this.checkIdentity(row,path)
+        if (redo) {
+          if (this.store.revision(current) !== 'absent') throw Error('Name already taken: ' + current)
+          edits.push({path:current,base:'absent',data:{blob:object}})
+        } else {
+          if (!this.store.matchesCopy(current,row.savedRev,object)) return kept
+          edits.push({path:current,base:row.savedRev,data:null,copyUndo:true})
+        }
+        continue
+      }
       const from = this.version(row, path, redo), to = this.version(row, path, !redo)
       if (current !== path && this.store.read(path) !== null) throw Error('Original path has been reused: ' + path)
       if (from !== null) this.checkIdentity(row,path)

@@ -15,7 +15,9 @@ export function Explanation() {
     tool results and images it views. Searches can send queries to the public web.
     If configured, Codex can read GitHub repositories from any workspace. GitHub receives the requests.
     Attachment hosts can see download requests and the IP address of the Space server.
-    Codex can edit and delete files without confirmation. You can review and undo changes in Change history.</p>
+    Codex can edit and delete files without confirmation. You can review and undo changes in Change history.
+    Codex can permanently delete processed files from Incoming only when you ask or a workspace skill
+    calls for cleanup. You cannot undo this cleanup.</p>
 }
 
 export function Connect({app}:Props) {

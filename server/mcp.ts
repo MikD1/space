@@ -12,14 +12,14 @@ import { imageArgs, imageCopies } from './agent-images.ts'
 const space = z.strictObject({
   action:z.string().min(1),
   argsJson:z.string().describe('JSON object encoded as a string, "{}" for no arguments.'),
-  op:z.string().min(1).max(96).optional().describe('When requiresOperationId is true, use a unique ID matching ^[A-Za-z0-9_-]{1,96}$. Reuse it only to retry the same mutation.'),
-  requested:z.boolean().optional().describe('True only for a change the user explicitly requested.')
+  op:z.string().min(1).max(96).optional().describe('When requiresOperationId is true, use a unique ID matching ^[A-Za-z0-9_-]{1,96}$. Reuse it only to retry the same mutation. IDs can travel in Git. Use neutral IDs like select-1.'),
+  requested:z.boolean().optional().describe('True for a change the user explicitly requested. For cleanupIncoming an applicable skill can also instruct cleanup.')
 })
 const runScript = z.strictObject({script:z.string().min(1)})
 // Allow only non-mutating data requests from delegated threads. A batch can
 // contain writes, and even a window command can change the user's state.
 const delegatedReads = new Set([
-  'actions','snapshot','sources','references','detail','read','resource','attachment',
+  'actions','snapshot','sources','references','detail','read','readRange','resource','attachment',
   'search','links','csv','csvLinks','tasks','views','resolveView','readView','example','loadSource','transcript','enumerate','document'
 ])
 const tools = [{
@@ -28,11 +28,11 @@ const tools = [{
   inputSchema:z.toJSONSchema(space,{target:'draft-7'})
 },{
   name:'run_script',
-  description:'Run Bash in /workspace (read-only materials). Python 3, Node, rg, local view SDK at /sdk. Writable /scratch persists within this attempt. No network. 30 seconds, 512 KiB output.',
+  description:'Run offline Bash in /workspace (read-only). Python 3, Node, rg, local view SDK at /sdk. /scratch persists within this attempt. Each command has 30 seconds, 512 KiB per output stream, 256 MiB per file written. Read large inputs in ranges.',
   inputSchema:z.toJSONSchema(runScript,{target:'draft-7'})
 },{
   name:'exec_command',
-  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Active commands return a session_id for write_stdin. Pipes only. 30 seconds, 512 KiB per output stream.',
+  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Active commands return a session_id for write_stdin. Pipes only. 30 seconds, 512 KiB per output stream, 256 MiB per file written.',
   inputSchema:z.toJSONSchema(execArgs,{target:'draft-7'})
 },{
   name:'write_stdin',
@@ -40,7 +40,7 @@ const tools = [{
   inputSchema:z.toJSONSchema(writeArgs,{target:'draft-7'})
 },{
   name:'prepare_image',
-  description:'Copy a current workspace image to a private, read-only file. Pass the returned path to view_image. PNG, JPEG, GIF or WebP. Maximum 20 MiB each and 64 MiB per attempt.',
+  description:'Copy one current workspace or /scratch file privately. Pass the returned path to view_image. If the CLI or model cannot display it, report the issue and try a compatible script preview. Originals stay available to scripts and readRange.',
   inputSchema:z.toJSONSchema(imageArgs,{target:'draft-7'})
 }]
 
@@ -70,7 +70,7 @@ function remove(dir:string) {
 
 export async function privateTools(root:string,options:Options) {
   const sockets = new Set<Socket>()
-  const scripts = new Set<Promise<unknown>>()
+  const pending = new Set<Promise<unknown>>()
   const controller = new AbortController()
   let turn:Turn|undefined
   let mainThread:string
@@ -80,18 +80,18 @@ export async function privateTools(root:string,options:Options) {
   } catch { throw new Disconnected(isolation) }
   const path = join(dir,'space.sock')
   const terminal = terminals(root,dir,controller.signal,options)
-  const prepare = imageCopies(dir)
-  async function run(source:string) {
-    const task = script(root,dir,source,controller.signal,options)
-    scripts.add(task)
-    try { return await task } finally { scripts.delete(task) }
+  const prepare = imageCopies(dir,controller.signal)
+  async function track<T>(task:Promise<T>) {
+    pending.add(task)
+    try { return await task } finally { pending.delete(task) }
   }
+  const run = (source:string) => track(script(root,dir,source,controller.signal,options))
 
   async function tool(input:{name?:unknown,arguments?:unknown,_meta?:{threadId?:unknown}}) {
     if (!turn || turn.signal.aborted || controller.signal.aborted) throw Error()
     if (input.name === 'exec_command') return terminal.exec(input.arguments)
     if (input.name === 'write_stdin') return terminal.write(input.arguments)
-    if (input.name === 'prepare_image') return prepare(turn,input.arguments)
+    if (input.name === 'prepare_image') return track(prepare(turn,input.arguments))
     if (input.name === 'run_script') {
       const {script} = runScript.parse(input.arguments)
       return run(script)
@@ -154,7 +154,7 @@ export async function privateTools(root:string,options:Options) {
   async function close() {
     revoke()
     await terminal.close()
-    await Promise.allSettled(scripts)
+    await Promise.allSettled(pending)
     remove(dir)
   }
   try {
@@ -165,7 +165,7 @@ export async function privateTools(root:string,options:Options) {
     await once(server,'listening')
     if ((await run('test -d /sdk && test -w /scratch && ! test -w /workspace')).code) throw Error()
     return {path,activate:(active:Turn,threadId:string) => {
-      if (!threadId || turn || controller.signal.aborted) throw Error()
+      if (!threadId || active.root !== root || turn || controller.signal.aborted) throw Error()
       mainThread = threadId
       turn = active
     },revoke,close}

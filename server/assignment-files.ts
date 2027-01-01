@@ -5,9 +5,10 @@ import { modelChoice, requireChoice, sameChoice, type ModelChoice } from '../sha
 import type { Edit } from '../shared/model.ts'
 import { readTranscript, writeTranscript } from '../shared/search.ts'
 import { completedAssignment, type CompletedAssignment } from './completion.ts'
-import { checkPath } from './files.ts'
+import { checkPermanent } from './files.ts'
 import { rev, type InitialCheckpoint } from './store.ts'
 import type { Workspace } from './workspace.ts'
+import { finishIncoming } from './incoming.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
 const message = z.looseObject({
@@ -109,7 +110,7 @@ export class AssignmentFiles {
   }
 
   private pinTarget(path:string) {
-    checkPath(path)
+    checkPermanent(path)
     if (!/\.md$/i.test(path) || /\.view\.md$/i.test(path) || !Buffer.isBuffer(this.workspace.store.read(path)))
       throw Error('Choose an existing Markdown note')
     return path
@@ -201,6 +202,10 @@ export class AssignmentFiles {
     Object.assign(entry.job,next)
     entry.overlay = overlay
     if (status === 'done') entry.context = entry.overlay = undefined
+    if (status === 'done') {
+      try { finishIncoming(this.workspace.store,id) }
+      catch { this.workspace.store.warning ||= 'Check the local Incoming records for assignment ' + id }
+    }
     if (status === 'done' || conversation && status !== 'running' && status !== 'waiting') this.clear(id)
   }
 
@@ -217,6 +222,8 @@ export class AssignmentFiles {
       try {
         for (const id of store.localJobIds())
           if (entries.has(id) && store.read(assignmentPath(id)) === null) this.clear(id)
+        for (const id of store.localIncomingIds())
+          if (entries.has(id) && store.read(assignmentPath(id)) === null) finishIncoming(store,id)
       } catch { store.warning ||= 'Could not check for leftover assignment streams.' }
     }
     return entries

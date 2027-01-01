@@ -5,6 +5,7 @@ import { addDays, localDate } from '../shared/markdown.ts'
 import type { Row } from '../shared/model.ts'
 import type { FileChange, Note } from '../shared/api.ts'
 import { indexedNote } from '../shared/search.ts'
+import { markdownPath } from '../shared/tabs.ts'
 import { dateLabel, useLocalDay } from './editor.tsx'
 import { title, type SpaceWindow } from './window.ts'
 import './history.css'
@@ -85,7 +86,7 @@ function FileVersion({app,file,current,row,card}:{
   const [preview,setPreview] = useState<Preview>()
   const entry = app.data.tree.find(e => e.path === current)
   const exists = entry && !entry.dir
-  const isNote = /\.md$/i.test(current)
+  const isNote = markdownPath(current)
   const restorable = !card && !row.inverse && indexedNote(path) && indexedNote(current)
   // Avoid reading every linked note when a folder move is expanded.
   const read = compare || restorable && !restoreUnavailable && (!!selected || row.paths.length === 1)
@@ -182,7 +183,8 @@ export function ChangeLine({app,row,open,toggle,card=false}:{
   const Glyph = row.dirsAfter?.includes(path) || row.dirsBefore?.includes(path) ? FolderClosed :
     ['save','patch','task','restore','editCsv'].includes(row.action) ? Pencil : FileText
   const action = row.action === 'setModel' ? 'Set Codex default' :
-    row.action === 'editCsv' ? 'Edit CSV' : row.action === 'downloadAttachment' ? 'Download attachment' : row.action
+    row.action === 'editCsv' ? 'Edit CSV' : row.action === 'downloadAttachment' ? 'Download attachment' :
+    row.action === 'copyIncoming' ? 'Copy from Incoming' : row.action
   const info = action + ' · ' + row.origin
   const extra = row.paths.length > 1 && !moved && ' + ' + (row.paths.length - 1)
   const state = row.state !== 'Applied' && ' · ' + row.state
@@ -215,10 +217,10 @@ export function HistoryView({app}:{app:SpaceWindow}) {
   useLayoutEffect(() => { if (ref.current) ref.current.scrollTop = page.scroll }, [page.id])
   const groups = new Map<string,Row[]>()
   const partial = new Set<string>()
-  const choices = new Set(app.data.tree.filter(e => !e.dir && /\.md$/i.test(e.path)).map(e => e.path))
+  const choices = new Set(app.data.tree.filter(e => !e.dir && markdownPath(e.path)).map(e => e.path))
   for (const row of app.data.history) {
     const paths = row.currentPaths ?? row.paths
-    for (const path of paths) if (/\.md$/i.test(path)) choices.add(path)
+    for (const path of paths) if (markdownPath(path)) choices.add(path)
     if (scope && !paths.includes(scope)) {
       if (row.assignment) partial.add(row.assignment)
       continue

@@ -11,6 +11,7 @@ import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
 import { personalGuidance } from '../shared/agent.ts'
 import { pdfPath } from '../shared/api.ts'
+import { incoming } from '../shared/incoming.ts'
 import type { Entry } from '../shared/model.ts'
 import {
   addDays, destination, firstHeading, localDate, parseMarkdown, patch,
@@ -105,7 +106,8 @@ function insertImage(app: SpaceWindow, view: EditorView, event: ClipboardEvent |
   app.run(async () => {
     let target = path
     if (path) {
-      if (!imageType.test(path) || !app.data.tree.some(e => !e.dir && e.path === path)) throw Error('Drop an image from Files.')
+      if (incoming(path) || !imageType.test(path) || !app.data.tree.some(e => !e.dir && e.path === path))
+        throw Error('Drop a saved image from Files.')
     } else {
       if (!file) throw Error('Choose a PNG, JPEG, GIF, WebP, AVIF or BMP image.')
       const extension = file.name.match(imageType)![0]
@@ -504,7 +506,7 @@ export function Markdown({app,text,path='',rev,change,hit,showImages}:{
 }) {
   const {root, definitions} = useMemo(() => parseMarkdown(text, path), [text, path])
   const {tree} = app.data
-  if (!fileMaps.has(tree)) fileMaps.set(tree,new Map(tree.filter(f => !f.dir).map(f => [f.path,f])))
+  if (!fileMaps.has(tree)) fileMaps.set(tree,new Map(tree.filter(f => !f.dir && !incoming(f.path)).map(f => [f.path,f])))
   const files = fileMaps.get(tree)!
   let matched = false
   function render(node: Nodes, task?: Task): ReactNode {

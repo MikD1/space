@@ -8,7 +8,7 @@ Use **Chat** for a conversation you can resume. Use [Search Space](search.md) fo
 
 Codex can read materials across the current workspace, including selected sources under `.space`. There are no per-note or per-folder access controls. Use separate workspaces for material you want to keep apart. Space protects Git internals, recovery records and account credentials.
 
-Codex can delete notes, files and folders without asking you to click **Delete**. To recover a deleted item, find the change in [Change history](workspace.md#deletion-and-recovery) and choose **Undo**.
+Codex can delete notes, files and folders without asking you to click **Delete**. Use [Change history](workspace.md#deletion-and-recovery) to undo ordinary deletions. **Cleanup of processed [Incoming](workspace.md#temporary-files-in-incoming) files is permanent.** Codex can do it without another prompt when you ask or a workspace skill calls for it.
 
 ## Research a GitHub project
 
@@ -41,7 +41,11 @@ Changing the selection leaves work in progress alone. **Retry** uses the current
 
 Ask “Check the latest Node.js release online and link the official announcement.” Space shows **Searching the web** during a lookup. Codex should link the sources it checked and flag anything it could not verify. Queries may reach external services. Space asks Codex to keep private details out of queries, but cannot filter them before sending. Typing in **Search Space** alone stays local.
 
-Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Images it views go to the model. Ask for subagents to check several sources in parallel. They receive a separate task and can read across the workspace. Only the main agent can request edits or control the window.
+Codex can run offline Bash commands, use Code Mode for calculations and inspect selected images. Ask for subagents to check several sources in parallel. They receive a separate task and can read across the workspace. Only the main agent can request edits or control the window.
+
+For a [large collection](knowledge.md#choose-photos-for-a-gallery), Codex can list files in pages, read byte ranges or stream files through a script. Space sets no fixed file count, input size, format list or total byte limit for this access. Codex can inspect an original or a preview made by the script. **Images it views go to the model.** Temporary previews stay outside Git and last only for that attempt.
+
+An installed tool or the model may be unable to interpret a file. Disk space, command time, context and account limits still apply. Ask Codex to report anything it could not process. [Browser previews](workspace.md#read-files), public downloads and generated images have their own limits.
 
 Try “Create a note about the 2021 film Dune with its original poster and links to the sources.” Codex can find the poster and [save a local copy](notes.md#attachments-and-images) in the same request. You can also ask for a PDF, spreadsheet, archive or other file. The file host sees the requested URL and the Space server's IP address. Keep private details out of URLs.
 
@@ -55,7 +59,7 @@ When your account supports it, ask “Generate a cover for my travel journal.”
 
 Each request includes Space’s core instructions, your workspace preferences and a [catalog of your skills](skills.md#what-codex-receives). Codex can read a skill as needed. Tool results also reach the model.
 
-- Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. Open Tasks, filter to a project and ask “Which of these tasks are due tomorrow?”
+- Space includes the active tab's path, available settings, filters, custom view selection and browser time zone. An Incoming preview adds no path or selection automatically. Name the temporary folder or file you want Codex to use. For a view, try opening Tasks, filtering to a project and asking “Which of these tasks are due tomorrow?”
 - Select a passage in a note and open Chat or Search Space. Check the quotation and source, or choose **Remove quotation** before sending. In Chat, expand the note name above your sent message to reread the quotation.
 - Type `@` and choose a note by name, folder and preview. Mentions use a short name such as `@Apartment` or a path such as `@Projects/Kyoto` for duplicate names. [Links inside notes](notes.md#internal-note-links) use full workspace paths for wiki links.
 
@@ -77,7 +81,7 @@ You can also ask to save part of a reply as a note. Name the destination when it
 
 Enter a request in **Search Space** and select **Ask Codex**. **Connect and ask** connects and sends the request in one step. A short reply appears above the local results. Try “Find my Kyoto plan and open it in another tab.”
 
-A one-off request leaves no conversation in **Chats**. Changes still appear in a notification and in **Change history**. Reopen **Search Space** to answer a pending question or stop the assignment.
+A one-off request leaves no conversation in **Chats**. Changes to saved files still appear in a notification and in **Change history**. Reopen **Search Space** to answer a pending question or stop the assignment.
 
 If Space cannot accept your request because a model is unavailable, you can close the overlay, correct the choice in **Settings** and reopen **Search Space** to send the same draft. The unsent text lasts until you edit it or reload the page. If the last accepted one-off request failed, the same browser tab can show **Retry** after a reload. **Dismiss** hides that failure.
 
@@ -87,7 +91,7 @@ Each request starts an assignment. A clarification belongs to that same assignme
 
 - Hiding Chat or closing the browser lets accepted file work continue while the VM and service run. Window commands need the original browser and, for Chat, the original conversation visible.
 - The **Chat** and **Search Space** indicators show progress and let you know when Codex is waiting for an answer. When Chat is open, look for the indicator on **Chat history** for work in other conversations.
-- **Stop Codex** stops further work. Completed changes stay available for review and undo. After an interruption or service restart, check the results, reconnect and choose **Retry**. Space gives the new attempt the completed operations and their undo states.
+- **Stop Codex** stops further work. Saved changes stay available for review and undo. Already cleared temporary inputs stay deleted. After an interruption or service restart, check the results, reconnect and choose **Retry**. Space gives the new attempt the completed operations and their undo states. Incoming progress is local to this workspace copy.
 
 ## Chat history
 

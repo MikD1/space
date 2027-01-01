@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { pdfPath } from '../shared/api.ts'
 import { csvPath } from '../shared/csv.ts'
+import { incoming } from '../shared/incoming.ts'
 import type { Entry } from '../shared/model.ts'
 import { indexedNote } from '../shared/search.ts'
 import { SpaceWindow, notePath, viewPath, join, parent, title } from './window.ts'
@@ -24,9 +25,12 @@ const icons: Record<string, LucideIcon> = {
 }
 
 function folderIcon(app: SpaceWindow, path: string) {
+  if (path === 'Incoming') return Inbox
   const name = app.data.icons[path]
   return Object.hasOwn(icons, name) ? icons[name] : FolderClosed
 }
+
+const mutablePath = (path: string) => path !== '.space' && !incoming(path)
 
 export function fileIcon(path: string) {
   if (notePath(path)) return FileText
@@ -147,8 +151,9 @@ function Actions({app, menu, entries, close, move}: {
   const saved = !dir && viewPath(path)
   const selected = app.data.icons[path]
   const folder = parent(path)
+  const mutable = mutablePath(path)
   const destinations = ['', ...entries.filter(e => e.dir).map(e => e.path)]
-    .filter(p => p !== folder && p !== path && !p.startsWith(path + '/'))
+    .filter(p => !incoming(p) && p !== folder && p !== path && !p.startsWith(path + '/'))
   const [expanded, setExpanded] = useState(destinations.length <= 8)
   const [choosing, setChoosing] = useState(false)
   useLayoutEffect(() => {
@@ -196,7 +201,7 @@ function Actions({app, menu, entries, close, move}: {
       else { close(); anchor.focus() }
       return
     }
-    if (event.key === 'F2' && !choosing && path !== '.space') {
+    if (event.key === 'F2' && !choosing && mutable) {
       event.preventDefault()
       rename()
       return
@@ -231,7 +236,7 @@ function Actions({app, menu, entries, close, move}: {
         app.run(() => app.openHistory(path))
       }}><History/>Note history</button>}
       {dir && <button onClick={() => { close(); start(app, 'folder', path) }}><FolderPlus/>New folder</button>}
-      {path !== '.space' && <>
+      {mutable && <>
         <button onClick={rename}><Pencil/>Rename<kbd aria-hidden>F2</kbd></button>
         {dir && <button onClick={() => setChoosing(true)}><LayoutGrid/>Change icon</button>}
         {destinations.length > 0 && <>
@@ -308,7 +313,11 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
     const state = drag.current
     if (!state) return
     event.stopPropagation()
-    if (dir === state.entry.path || dir.startsWith(state.entry.path + '/')) return
+    if (incoming(dir) || dir === state.entry.path || dir.startsWith(state.entry.path + '/')) {
+      clearTimeout(state.timer)
+      setTarget(undefined)
+      return
+    }
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     if (target === dir) return
@@ -335,25 +344,34 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         const open = app.expanded.has(path)
         const note = !dir && notePath(path)
         const saved = !dir && viewPath(path)
+        const mutable = mutablePath(path)
+        const actions = !dir || !incoming(path)
+        const temporaryRoot = dir && path === 'Incoming'
         const Glyph = dir ? folderIcon(app, path) : fileIcon(path)
         return <div key={path}>
           {creating?.entry?.path === path ? <NameField app={app}/> :
             <div className={'tree-row' + (target === path ? ' drop' : '')}
-              draggable={path !== '.space'} onDragStart={e => {
+              draggable={mutable} onDragStart={e => {
                 e.dataTransfer.setData(dragKey, path)
                 e.dataTransfer.effectAllowed = 'copyMove'
                 drag.current = {entry, opened: new Set()}
               }}
               onDragOver={e => over(e, dir ? path : folder)}
               onDragEnd={() => finish(true)}
-              onContextMenu={e => {e.preventDefault(); show(entry, e.currentTarget.querySelector('button')!)}}
+              onContextMenu={e => {
+                if (!actions) return
+                e.preventDefault()
+                show(entry, e.currentTarget.querySelector('button')!)
+              }}
               onKeyDown={e => {
-                if (e.key === 'Shift' || e.target === e.currentTarget) return
-                if (e.key === 'F2' && path !== '.space') { e.preventDefault(); start(app, 'rename', folder, entry) }
+                if (!actions || e.key === 'Shift' || e.target === e.currentTarget) return
+                if (e.key === 'F2' && mutable) { e.preventDefault(); start(app, 'rename', folder, entry) }
                 if (e.shiftKey && e.key === 'F10') { e.preventDefault(); show(entry, e.target as HTMLElement) }
               }}>
               <button className="tree-item" title={path}
-                aria-keyshortcuts={path === '.space' ? 'Shift+F10' : 'F2 Shift+F10'}
+                aria-keyshortcuts={mutable ? 'F2 Shift+F10' : actions ? 'Shift+F10' : undefined}
+                aria-label={temporaryRoot ? path : undefined}
+                aria-description={temporaryRoot ? 'Temporary copies. Keep your originals elsewhere.' : undefined}
                 onClick={e => {
                   if (dir) {
                     app.folder = path
@@ -367,10 +385,11 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
                 {dir && (open ? <ChevronDown/> : <ChevronRight/>)}
                 <Glyph/>
                 <span className="ellipsis">{note || saved ? title(path) : path.split('/').at(-1)}</span>
+                {temporaryRoot && <span className="temporary" title="Keep your originals elsewhere.">Temporary</span>}
               </button>
-              {dir && <Icon label={'New note in ' + path} icon={Plus} click={() => start(app, 'note', path)}/>}
-              <Icon label={'Actions for ' + path} icon={Ellipsis} expanded={menu?.entry.path === path}
-                click={e => menu?.entry.path === path ? setMenu(undefined) : show(entry, e.currentTarget)}/>
+              {dir && actions && <Icon label={'New note in ' + path} icon={Plus} click={() => start(app, 'note', path)}/>}
+              {actions && <Icon label={'Actions for ' + path} icon={Ellipsis} expanded={menu?.entry.path === path}
+                click={e => menu?.entry.path === path ? setMenu(undefined) : show(entry, e.currentTarget)}/>}
             </div>}
           {dir && open && <div className="children" onDragOver={e => over(e, path)}>{tree(path)}</div>}
         </div>
@@ -381,6 +400,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
   // Expanded descendants under a closed root are invisible.
   const roots = folders.get('')?.filter(entry => entry.dir) ?? []
   const collapse = roots.some(entry => app.expanded.has(entry.path))
+  const empty = entries.every(entry => entry.dir && entry.path === 'Incoming')
   return <aside aria-label="Files" className="panel files" style={{flexBasis: app.filesWidth || undefined}}>
     <header className="toolbar">
       <strong><FolderClosed/>Files</strong>
@@ -388,14 +408,14 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
         <Icon label="New note at root" icon={PenLine} click={() => start(app, 'note')}/>
         <Icon label="New folder at root" icon={FolderPlus} click={() => start(app, 'folder')}/>
         <Icon label={collapse ? 'Collapse all folders' : 'Expand all folders'} icon={collapse ? ChevronsDownUp : ChevronsUpDown}
-          keepFocus disabled={!roots.length || !!app.creating} click={() => app.setFolders(!collapse)}/>
+          keepFocus disabled={!roots.length || empty && !collapse || !!app.creating} click={() => app.setFolders(!collapse)}/>
       </div>
       <span className="toolbar-separator"/>
       <Icon label="Hide Files" icon={PanelLeft} click={() => closePanel(app, 'files')}/>
     </header>
     <div ref={treeRef} className={'tree scroll' + (target === '' ? ' drop' : '')} onDragOver={e => over(e, '')} onDrop={drop}>
-      {!app.creating && !entries.length && app.link.connected && <div className="empty">No files yet</div>}
       {tree('')}
+      {!app.creating && empty && !collapse && app.link.connected && <div className="empty">No files yet</div>}
     </div>
     <footer><FolderClosed/><strong className="ellipsis">{app.link.session?.name}</strong>
       <ModelPicker app={app}/>

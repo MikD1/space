@@ -2,6 +2,12 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
+## 2027-01-01 · Reserve Incoming for disposable copies
+
+Keeping a large collection in ordinary history would make every clone carry rejected files. Reserve the root [Incoming folder](design.md#temporary-inputs), exclude it locally before baseline capture and independently omit it from publication. A clone loses local progress. A complete directory backup retains it. Keep the originals elsewhere. Space flags collisions with existing history and leaves them for the owner to resolve.
+
+An instructed cleanup is the sole exception to recoverable Codex edits. Require processed file identities, unchanged outputs and local receipts so retries cannot remove a replacement by name. A crash can leave an entry for manual recovery. Copying a selection creates ordinary Git history with streamed Undo and Redo. This keeps the saved result independent of the temporary source.
+
 ## 2026-12-31 · Keep view dependencies local to each watch
 
 The browser compares snapshots it already receives and tells the frame when queried files or the list of ordinary sources change. A [watch](../../sdk/README.md#watch-data) tracks reads through its own loader and reuses unchanged results. This avoids separate server subscriptions and keeps the full workspace inventory outside the frame. Independent watches can read the same file twice. Reconnecting reloads watched data to cover missed updates.

@@ -94,6 +94,7 @@ graph TB
   subgraph SpaceApi["`VM service`"]
     SpaceApi.Tools@{ shape: rectangle, label: "Private tools" }
     SpaceApi.Http@{ shape: rectangle, label: "Transport" }
+    SpaceApi.Inputs@{ shape: rectangle, label: "Temporary inputs" }
     SpaceApi.Jobs@{ shape: rectangle, label: "Assignments" }
     SpaceApi.Actions@{ shape: rectangle, label: "Workspace actions" }
     SpaceApi.History@{ shape: rectangle, label: "History" }
@@ -121,6 +122,10 @@ for the originating window`" .-> SpaceApi.Http
 and reconciles changes`" .-> SpaceApi.History
   SpaceApi.Jobs -. "`reads personal guidance and
 saves progress and conversations`" .-> SpaceApi.Store
+  SpaceApi.Tools -. "`requests temporary file operations`" .-> SpaceApi.Inputs
+  SpaceApi.Inputs -. "`saves selected copies`" .-> SpaceApi.Actions
+  SpaceApi.Inputs -. "`checks Git exclusions
+and keeps local receipts`" .-> SpaceApi.Store
   SpaceApi.Actions -. "`reads view definitions
 and plans edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations and
@@ -137,6 +142,8 @@ and request in separate steps`" .-> SpaceCodex
   SpaceApi.Jobs -. "`reads the core instructions`" .-> SpaceInstallation
   SpaceApi.Tools -. "`downloads requested attachments`" .-> PublicWeb
   SpaceApi.Tools -. "`runs offline scripts and commands`" .-> SpaceScripts
+  SpaceApi.Inputs -. "`verifies and removes
+temporary copies`" .-> SpaceFiles
   SpaceApi.Documents -. "`loads built-in view
 definitions and examples`" .-> SpaceInstallation
   SpaceApi.Queries -. "`observes and indexes current files`" .-> SpaceFiles
@@ -149,10 +156,10 @@ operation metadata`" .-> SpaceGit
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceWeb,SpaceCodex,SpaceScripts,SpaceInstallation,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
+  class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Inputs,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class PublicWeb gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### How a view updates a CSV record
@@ -241,6 +248,47 @@ graph TB
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class SpaceApiTools sky
   linkStyle 0,1,2,3,4,5,6,7 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How Incoming files become a gallery
+
+The user keeps originals separately. Only the chosen copies and gallery enter file history. Processing records and previews stay local. Chat text still travels in Git.
+
+```mermaid
+---
+title: "How Incoming files become a gallery"
+---
+graph TB
+  User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceApiJobs@{ shape: rectangle, label: "Assignments" }
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  SpaceApiTools@{ shape: rectangle, label: "Private tools" }
+  SpaceScripts@{ shape: rectangle, label: "Analysis process" }
+  ModelService@{ shape: rectangle, label: "OpenAI" }
+  SpaceApiInputs@{ shape: rectangle, label: "Temporary inputs" }
+  SpaceApiActions@{ shape: rectangle, label: "Workspace actions" }
+  SpaceGit@{ shape: disk, label: "Repository" }
+  User -. "`Puts copies in Incoming`" .-> SpaceFiles
+  SpaceWeb -. "`Asks for a gallery and cleanup`" .-> SpaceApiJobs
+  SpaceCodex -. "`Enumerates temporary inputs`" .-> SpaceApiTools
+  SpaceApiTools -. "`Runs an optional offline analysis`" .-> SpaceScripts
+  SpaceScripts -. "`Reads the inputs`" .-> SpaceFiles
+  SpaceApiTools -. "`Exposes one original or preview`" .-> SpaceCodex
+  SpaceCodex -. "`Sends the selected image for inspection`" .-> ModelService
+  SpaceCodex -. "`Marks inputs and selects copies`" .-> SpaceApiInputs
+  SpaceApiInputs -. "`Checks each selected revision`" .-> SpaceApiActions
+  SpaceApiActions -. "`Records copies and the gallery`" .-> SpaceGit
+  SpaceCodex -. "`Requests permanent cleanup`" .-> SpaceApiInputs
+  SpaceApiInputs -. "`Verifies results and clears inputs`" .-> SpaceFiles
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceFiles,SpaceWeb,SpaceCodex,SpaceScripts,SpaceGit primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class SpaceApiJobs,SpaceApiTools,SpaceApiInputs,SpaceApiActions sky
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class ModelService gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### How a film poster reaches a note

@@ -4,6 +4,7 @@ import type { Readable, Writable } from 'node:stream'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { incoming } from '../shared/incoming.ts'
 import { githubConnection, githubUrl } from './github.ts'
 
 export class Disconnected extends Error { override name = 'Disconnected' }
@@ -134,7 +135,19 @@ function workspace(root:string, empty:string, fds:number[]) {
     return fd
   }
   const walk = (folder:string,path:string) => {
-    for (const name of readdirSync(folder)) {
+    let names:string[]
+    try {
+      if (incoming(path)) accessSync(folder,constants.R_OK|constants.X_OK)
+      names = readdirSync(folder)
+    } catch (error) {
+      // An execute-only directory can still expose known filenames. Cover
+      // the entire subtree when we cannot inspect it for protected entries.
+      if (!incoming(path) || !(error instanceof Error && 'code' in error &&
+          (error.code === 'EACCES' || error.code === 'EPERM'))) throw error
+      args.push('--ro-bind',empty,join('/workspace',path))
+      return
+    }
+    for (const name of names) {
       const relative = join(path,name), from = join(folder,name), to = join('/workspace',relative)
       const entry = lstatSync(from)
       if (path === '.space' && /^(pending|chats|assignments|(?:tabs|settings)\.json)$/i.test(name)) continue
@@ -167,8 +180,6 @@ function workspace(root:string, empty:string, fds:number[]) {
 
 // Model-supplied commands use a separate PID, mount and network namespace.
 // No login, host home, service socket or inherited host environment is present.
-const limits = isolation + ' Scripts are limited to 30 seconds and 512 KiB of output.'
-
 export function bash(root:string, dir:string, signal:AbortSignal, options:Options, command?:string) {
   const fds:number[] = []
   try {
@@ -188,15 +199,18 @@ export function bash(root:string, dir:string, signal:AbortSignal, options:Option
       env:{},detached:true,
       stdio:['pipe','pipe','pipe',...fds,...(command === undefined ? [] : ['pipe' as const])]
     })
-    let failed = false, code:number|null = null
+    let failure:string|undefined, code:number|null = null
     // Stop can arrive while bubblewrap is still setting up its death signal.
     // Terminate the dedicated process group, including any startup helper.
     const stop = () => {
       if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
-      failed = true
+      failure ??= 'The command was stopped.'
       try { process.kill(-child.pid,'SIGKILL') } catch { child.kill('SIGKILL') }
     }
-    const timer = setTimeout(stop,30_000)
+    const timer = setTimeout(() => {
+      failure = 'The command exceeded 30 seconds. Process smaller ranges and resume at the next offset.'
+      stop()
+    },30_000)
     if (signal.aborted) stop()
     else signal.addEventListener('abort',stop,{once:true})
     // Draining a running terminal never resets the byte limit. Keep incomplete
@@ -206,12 +220,15 @@ export function bash(root:string, dir:string, signal:AbortSignal, options:Option
       let text = '', length = 0
       stream.on('data',(part:Buffer) => {
         length += part.length
-        if (length > 512*1024) { failed = true; stop() }
+        if (length > 512*1024) {
+          failure = 'Command output exceeded 512 KiB. Return a summary or process smaller ranges.'
+          stop()
+        }
         else text += decoder.decode(part,{stream:true})
       })
       stream.on('end',() => { text += decoder.decode() })
       return () => {
-        if (diagnostic && text.startsWith('bwrap:')) throw new Disconnected(limits)
+        if (diagnostic && text.startsWith('bwrap:')) throw new Disconnected(isolation)
         if (diagnostic && code === null && 'bwrap:'.startsWith(text)) return ''
         const output = text
         text = ''
@@ -221,25 +238,25 @@ export function bash(root:string, dir:string, signal:AbortSignal, options:Option
     const stdout = capture(child.stdout!), stderr = capture(child.stderr!,true)
     if (command !== undefined) {
       const source = child.stdio[fds.length+3] as NonNullable<typeof child.stdin>
-      source.on('error',() => { failed = true })
+      source.on('error',() => { failure ??= isolation })
       source.end(command)
     }
     child.stdin!.on('error',() => {})
     const done = new Promise<void>(resolve => {
-      child.on('error',() => { failed = true })
+      child.on('error',() => { failure ??= isolation })
       child.on('close',status => {
         clearTimeout(timer)
         signal.removeEventListener('abort',stop)
         code = status
-        if (code === null) failed = true
+        if (code === null) failure ??= 'The command ended unexpectedly. Check runtime resources and retry.'
         resolve()
       })
     })
     return {stdin:child.stdin!,stop,done,read() {
-      if (failed) throw new Disconnected(limits)
+      if (failure) throw new Disconnected(failure)
       return {code,stdout:stdout(),stderr:stderr()}
     }}
-  } catch { throw new Disconnected(limits) }
+  } catch { throw new Disconnected(isolation) }
   finally { for (const fd of fds) closeSync(fd) }
 }
 
@@ -248,6 +265,6 @@ export async function script(root:string, dir:string, script:string, signal:Abor
   task.stdin.end(script)
   await task.done
   const {code,stdout,stderr} = task.read()
-  if (code === null) throw new Disconnected(limits)
+  if (code === null) throw new Disconnected(isolation)
   return {code,stdout,stderr}
 }

@@ -1,10 +1,13 @@
 # Data model
 
-The [change types](../../shared/model.ts) and [completion schema](../../server/completion.ts) describe the metadata stored in commits. All paths are relative to one folder. Git stores the bytes of each version.
+The [change types](../../shared/model.ts) and [completion schema](../../server/completion.ts) describe the metadata stored in commits. All paths are relative to one folder. Git stores each permanent version. [Temporary copies](design.md#temporary-inputs) and their processing state stay on disk locally.
 
 ```mermaid
 erDiagram
   WORKSPACE ||--o{ FILE : contains
+  WORKSPACE ||--o{ TEMPORARY_INPUT : holds
+  ASSIGNMENT ||--o| INPUT_PROGRESS : tracks
+  INPUT_PROGRESS }o--o{ TEMPORARY_INPUT : identifies
   WORKSPACE ||--o| TAB_LIST : remembers
   TAB_LIST ||--o{ TARGET : orders
   WORKSPACE ||--o| SETTINGS : configures
@@ -35,6 +38,8 @@ erDiagram
 | Entity | Durable representation |
 |---|---|
 | Workspace | Selected directory and repository rooted there |
+| Temporary input | A regular file under the root `Incoming/`. Its revision identifies the device, inode, nanosecond change and modification times and byte length. It can change even if the bytes stay identical |
+| Input progress | Local `.space/pending/incoming-<id>.json` holds processed paths and revisions, copy intents and change IDs, cleanup operation IDs, argument digests, outcomes and an optional active claim. A claimed file temporarily occupies `.space/pending/cleanup-<token>`. Successful completion clears the local record |
 | File | Current bytes, a directory or an absent path. A content revision identifies an expected version |
 | [CSV record](design.md#csv-files) | A positional array of strings derived from the file. The first record gives the header. The SDK maps names to original column positions. One edit can address several columns in the same path, revision and zero-based data row. Only the CSV bytes persist |
 | [Attachment](design.md#documents-and-images) | A regular file that notes and CSV records can reference. Editor uploads and Codex web downloads use `.space/attachments/YYYY-MM/`. Several notes can share one file |
@@ -49,11 +54,11 @@ erDiagram
 | Transcript | A Markdown file under `.space/chats/` with a title, stable ID, optional pin and optional `codex` pair in its header. Omitting the pair follows the current Chat default |
 | Message | Stable ID, author and quoted Markdown body. The [codec](../../shared/search.ts) keeps the assignment, quotation, optional assistant phase, question flag and activity group boundary separate from searchable text |
 | Assignment | Tracked `.space/assignments/<id>.json` holds unfinished work and any chat context for retry. On success the final commit removes this file and stores the result in its `completion` field |
-| Completion | Assignment and attempt IDs, optional conversation ID, time, status, request digest, processed inputs and the IDs of changes and unsolicited edits |
+| Completion | Assignment and attempt IDs, optional conversation ID, time, status, request digest, processed permanent inputs and the IDs of changes and unsolicited edits |
 | Attempt | One fresh ID and revocable in-memory binding per run. Git preserves earlier assignment versions |
 | Partial output | Local `.space/pending/job-<id>.json` holds ordered Chat messages between turn boundaries or the text and working context of an incomplete one-off request |
 | Commit | Git object on the workspace branch. The first parent supplies the previous version |
-| Change | The `change` field in a commit’s `Space-Change` JSON trailer holds the change and operation IDs, argument hash, origin, time, action, paths, optional assignment, moves and directory lists |
+| Change | The `change` field in a commit’s `Space-Change` JSON trailer holds the change and operation IDs, argument hash, origin, time, action, paths, optional assignment, moves and directory lists. A `copyIncoming` change includes the destination and its content revision in `savedRev`. The source identity contributes to the operation digest |
 | Reversal | Another change with an inverse target. Group ID and member IDs let Space reconstruct a partial undo and redo only that group |
 | Pending note or CSV edit | Excluded `.space/pending/draft-<path digest>.json` holds the latest accepted text, base and resulting revisions, branch, starting commit, original blob and mode, writer, deadline, change ID, window sequence number and request hash. A single `draft.json` stages the next replacement |
 | Pending | Local `.space/pending/write.json` with the original and candidate commits, expected path states and optional initial checkpoint identity and digest. A history-only publication leaves live bytes untouched during recovery |

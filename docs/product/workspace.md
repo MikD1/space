@@ -16,7 +16,7 @@ To switch workspaces, restart the service with a different path and reload the b
 
 **Files** lists folders first, then files, alphabetically within each group. The pen and folder with a plus at the top create a note or folder at the workspace root, even when a folder is selected. Use **+** on a folder row to create a note inside it. Row controls appear on hover and stay visible on touchscreens.
 
-The paired chevrons collapse all folders, including nested ones. When every visible folder is closed, the same button expands the entire tree. It is disabled while you name an item or if there are no folders.
+The paired chevrons collapse all folders, including nested ones. When every visible folder is closed, the same button expands the entire tree. It is disabled while you name an item or if there is nothing to expand.
 
 Opening a note or file preview, following a link or switching tabs expands the file’s parent folders, highlights the row and scrolls it into view. Other branches stay as you left them. You can collapse the branch while reading or editing. It stays closed until you expand it or navigate into it again. If **Files** is hidden, the new location appears when you reopen the panel.
 
@@ -24,6 +24,18 @@ Opening a note or file preview, following a link or switching tabs expands the f
 - Use `F2` to rename, `Enter` to apply the [new name](notes.md#filenames-and-headings) and `Esc` to cancel. A folder rename shows how many files reference its contents.
 - Use **Move to** or drag an item. Hover over a folder for half a second to expand it. Canceling the drag closes only folders that opened automatically. Moves and [link repairs](notes.md#internal-note-links) take effect together.
 - Folders offer **Change icon** with 40 choices and **Use default**. Space saves your choice in `.space/settings.json` and commits it with the workspace.
+
+## Temporary files in Incoming
+
+Space creates `Incoming/` at the workspace root and marks it **Temporary** in **Files**. Keep your originals elsewhere. Copy files or folders into it on disk, before startup or while Space is running. Adding or opening files starts no model work.
+
+- Space excludes this folder from Git before the first scan. `Events/Incoming/` and `Inbox/` remain ordinary folders. If the root name conflicts with an existing file, Git tracking or ignore rules, Space warns you and disables cleanup. [Resolve the conflict](../operations/README.md#incoming-conflicts-and-recovery) before using it.
+- Browse the folder and [preview files](#read-files) read-only. Markdown, CSV and saved view files open as plain text. Ordinary editing, moving, deleting, pinning and linking are unavailable here. Search, Tasks and views skip these files.
+- Ask [Codex](codex.md#search-the-web-analyze-files-and-work-with-images) to read the inputs or copy selected files into an ordinary folder. A copy keeps the original bytes and has [Undo and Redo](history.md#undo-one-change-or-a-group). Existing files stay intact. Copying leaves the input in place.
+
+**Cleanup is permanent.** When you ask or an applicable [workspace skill](skills.md#working-with-incoming) calls for cleanup, Codex can remove processed copies without another prompt, including files it decided to leave out. There is no trash, Git version or Undo. Unprocessed, changed, unreadable and newly arrived files stay available. See the [gallery example](knowledge.md#choose-photos-for-a-gallery).
+
+A [full folder backup](../operations/README.md#backups-and-restore) includes temporary files and local progress. A Git clone omits both. Chat text, including filenames you or Codex write in messages, still travels in Git.
 
 ## Read files
 
@@ -50,7 +62,7 @@ Open `Data/Expenses.csv` from **Files** or a link. Space treats the first record
 
 Space [saves automatically and checks for conflicts](notes.md#save-and-resolve-conflicts). Use `Ctrl+S` or `Cmd+S` to write immediately. A [custom view](views.md#work-with-csv-data) reads the saved file. [Change history](history.md) records saved versions. [Search Space](search.md#find-a-csv-record) finds saved records in **All** and **CSV**. Task lists use Markdown only.
 
-Use ordinary UTF-8 `.csv` files up to 1 MiB outside `.space/`. Move a downloaded CSV into a workspace folder to edit it. Larger text files show a read-only prefix. Space recognizes comma or semicolon separators, double quotes and multiline values. It keeps leading zeros and displays formulas as text.
+Use ordinary UTF-8 `.csv` files up to 1 MiB outside `.space/` and the root `Incoming/`. Save a downloaded CSV in an ordinary folder to edit it. Larger text files show a read-only prefix. Space recognizes comma or semicolon separators, double quotes and multiline values. It keeps leading zeros and displays formulas as text.
 
 Tables support up to 1,000 columns and 100,000 fields including the header. If rows have different widths, quotes are broken or the table exceeds these limits, Space opens the source for editing. For quoting or row errors, **Go to error** jumps to the affected record. Correct the text and choose the book to view the table again.
 
@@ -79,7 +91,7 @@ Space keeps its files in `.space` at the root of your workspace.
 | `chats/` | Conversation transcripts in Markdown |
 | `settings.json`, `views/` | Folder icons, Codex defaults, custom view code and its original settings |
 | `assignments/` | A JSON file for each unfinished Codex request, including requests you can retry |
-| `tabs.json`, `pending/` | These stay on this copy. They hold open tabs and recovery data. |
+| `tabs.json`, `pending/` | These stay on this copy. They hold open tabs, recovery data and progress on [temporary inputs](#temporary-files-in-incoming). |
 
 Git keeps [change history](history.md) and completed assignments in the commits themselves. While you write, the file on disk can be newer than the last commit. Space keeps temporary recovery data in `.space/pending/` until it records the version. Finish editing before making a clone.
 
@@ -87,9 +99,9 @@ The `.space` folder starts hidden. [Showing it](#settings) reveals accessible fi
 
 ## Deletion and recovery
 
-Codex can delete notes, files and whole folders in [Chat or Search Space](codex.md) without a confirmation step, even while the browser is closed. To recover an item, open **Change history** → **All notes**, expand the Codex entry and choose **Undo** for that deletion.
+Codex can delete notes, files and whole folders in [Chat or Search Space](codex.md) without a confirmation step, even while the browser is closed. For ordinary deletions, open **Change history** → **All notes**, expand the Codex entry and choose **Undo**. [Incoming cleanup](#temporary-files-in-incoming) has no recovery step.
 
-Space blocks Codex from deleting files larger than 256 MiB or paths excluded by Git because **Undo** could fail. A single such file blocks deletion of the containing folder.
+Space blocks ordinary Codex deletions of files larger than 256 MiB or paths excluded by Git because **Undo** could fail. A single such file blocks deletion of the containing folder.
 
 When you delete something yourself, Space asks you to confirm and shows which links will break. For a folder, expand **Contents** to see the files behind the counts. You also confirm when clicking **Undo** or **Redo** would delete something.
 

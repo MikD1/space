@@ -9,6 +9,7 @@ import {
 import type { Row } from '../shared/model.ts'
 import { SpaceWindow, chatOverlay, filesOverlay, notePath, regular, pageTitle, parent, viewPath } from './window.ts'
 import { markdownPath } from '../shared/tabs.ts'
+import { incoming } from '../shared/incoming.ts'
 import { Files, Icon, start, closePanel, fileIcon } from './files.tsx'
 import { FilePreview } from './file-preview.tsx'
 import { CsvEditor } from './csv.tsx'
@@ -196,9 +197,10 @@ function Tabs() {
       <span className="path" title={page.kind === 'file' ? page.path : pageTitle(page)}>
         {folder && <><span className="ellipsis">{folder}</span><span className="separator">/</span></>}
         <span className="ellipsis current">{pageTitle(page)}
-          <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>
+          {markdownPath(page.path) && <span className="extension">{page.path.match(/(?:\.view)?\.md$/i)?.[0]}</span>}
         </span>
       </span>
+      {incoming(page.path) && <span className="temporary">{page.path === 'Incoming' ? 'Read-only' : 'Temporary · Read-only'}</span>}
       {page.custom && !page.viewError && <ViewSaveAction app={app} page={page} key={page.id}/>}
       {draft && <div className="tools">
         {draft.csv && <>

@@ -22,7 +22,10 @@ export function pageTitle(page:Page) {
   const id = catalogID(page)
   return id ? page.custom?.name ?? id : title(page.path)
 }
-export const title = (path: string) => path.split('/').at(-1)!.replace(/(?:\.view)?\.md$/i, '')
+export function title(path: string) {
+  const name = path.split('/').at(-1)!
+  return markdownPath(path) ? name.replace(/(?:\.view)?\.md$/i, '') : name
+}
 export const regular = (entry: Entry) => entry.path.split('/')[0] !== '.space'
 export const parent = (path: string) => path.split('/').slice(0, -1).join('/')
 export const join = (dir: string, name: string) => dir ? dir + '/' + name : name

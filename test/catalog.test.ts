@@ -155,7 +155,8 @@ test('the private catalog controls every browser command with an acknowledgment 
 
 test('all shared data actions run in a current attempt and only questions wait for input',async t => {
   const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')
-  const {call,app,job,agent,send} = await local(t,files,async () => ({data:gif,mediaType:'image/gif'}))
+  const temporary = 'Incoming/cover.gif'
+  const {call,app,job,agent,send,control} = await local(t,{...files,[temporary]:gif},async () => ({data:gif,mediaType:'image/gif'}))
   await send('data','c')
   const names = new Set((await call('actions') as {name:string}[]).map(row => row.name))
   const covered = new Set(['actions','command','inspect','invokeView'])
@@ -166,6 +167,14 @@ test('all shared data actions run in a current attempt and only questions wait f
   }
   const revision = (path:string) => app.workspace.store.revision(path)
   await use('snapshot')
+  const input = {path:temporary,base:revision(temporary)}
+  const range = await use('readRange',input) as {base64:string}
+  assert.equal(range.base64,gif.toString('base64'))
+  await use('copyIncoming',{...input,to:'Saved.gif'},'keep')
+  const done = await use('processed',{path:temporary,rev:input.base})
+  const cleared = await control.turn.call({action:'cleanupIncoming',args:{items:[done],results:[]},op:'clear',requested:true})
+  assert.deepEqual(cleared,[{path:temporary,status:'removed'}])
+  covered.add('cleanupIncoming')
   const choice = {model:'test-model',effort:'low'}
   app.workspace.models = [{model:choice.model,displayName:'Test',isDefault:true,defaultEffort:'low',efforts:['low']}]
   const settings = await use('modelSettings') as {base:string}

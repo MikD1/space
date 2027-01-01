@@ -9,7 +9,7 @@ Write one task per line in a [Markdown note](notes.md) such as `Projects/Apartme
 - [ ] Compare tiles
 ```
 
-All three tasks belong to the nearest preceding heading, “Kitchen”. Tasks without a heading also count. The task list skips fenced code examples, saved view files and notes under `.space`.
+All three tasks belong to the nearest preceding heading, “Kitchen”. Tasks without a heading also count. The task list skips fenced code examples, saved view files and notes under the root `.space/` and [`Incoming/`](workspace.md#temporary-files-in-incoming) folders.
 
 ## Due dates and completion
 

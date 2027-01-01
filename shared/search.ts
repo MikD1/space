@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { incoming } from './incoming.ts'
 
 // The cursor advances within a single query. A live refresh starts at zero.
 export const resultPage = {
@@ -32,7 +33,7 @@ export const searchResult = z.strictObject({ items: z.array(hit), coverage, next
 // Use the index's ordinary-note boundary even for targets that do not exist yet.
 export function indexedNote(path: string) {
   return path.length <= 4096 && path.isWellFormed() && /\.md$/i.test(path) && !/\.view\.md$/i.test(path) &&
-    !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
+    !incoming(path) && !/^\.space\//i.test(path) && !/[\\\x00-\x1f]/.test(path) &&
     !path.split('/').some(part => !part || ['.','..','.git'].includes(part.toLowerCase()))
 }
 const notePath = path.refine(indexedNote)
