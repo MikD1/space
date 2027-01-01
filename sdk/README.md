@@ -9,7 +9,7 @@ In **Search Space**, open **Views**. Space ships two implementations. Both use t
 
 Opening a view leaves your files unchanged. **Save view** creates a settings file. Updates to Space apply to every saved variant of a built-in view. For an independent implementation, read either example and create a new view with your own ID.
 
-For a custom view, start with [Watch data](#watch-data). List [files in a folder](#files-in-a-folder), read [notes and tasks](#notes-and-tasks) or work with [CSV columns by name](#csv-files). Add [controls](#optional-controls) as needed. The [expense editor](recipes/expenses/view.js) shows how to keep an open form separate from a changing list.
+For a custom view, start with [Watch data](#watch-data). List [files in a folder](#files-in-a-folder), [read or change a file](#read-or-change-a-file), read [notes and tasks](#notes-and-tasks) or work with [CSV columns by name](#csv-files). Add [controls](#optional-controls) as needed. The [expense editor](recipes/expenses/view.js) shows how to keep an open form separate from a changing list.
 
 When a subscription refreshes a list, restore keyboard focus only if the same control and source item still exist. Identify a row by source path, revision and checkbox offset. Include the group if the row appears twice. A list position alone can refer to a different action after sorting.
 
@@ -24,7 +24,7 @@ Space saves the first variant together with four files under `.space/views/<id>/
 - `styles.css` extends the [theme](theme.css).
 - `view.js` runs as a classic browser script after the fragment is in place.
 
-The root `Incoming/` folder contains temporary copies. Views cannot use them as sources, link targets or attachments. Use their saved copies in ordinary folders.
+Built-in and custom views can read ordinary files on startup, after a tab restore and after a code update. They run in an isolated frame without direct network or filesystem access. File operations exclude root `Incoming/`, `.space/`, Git internals, saved views and filesystem links. A nested `Travel/Incoming/` is ordinary. To use a temporary input, save a copy in an ordinary folder first. Shared images and known attachments have [dedicated controls](#reads).
 
 Each tab has its own `window.Space`. Use the bridge for reads and actions and DOM text nodes for workspace text. Keep credentials, confirmations and application controls outside the frame.
 
@@ -66,9 +66,9 @@ const shelf = Space.watch({
 })
 ```
 
-- **Read through the loader argument.** Calls to `data.files.list`, `data.csv.open`, `data.notes.list`, `data.tasks.list` and `data.query` track dependencies for this watch. Their counterparts on `Space` are one-off reads. Use `Space.settings` for paths so moves can repair them.
+- **Read through the loader argument.** Calls to `data.files.list`, `data.files.stat`, `data.files.read`, `data.csv.open`, `data.notes.list`, `data.tasks.list` and `data.query` track dependencies for this watch. Their counterparts on `Space` are one-off reads. Use `Space.settings` for paths so moves can repair them.
 - **Keep loading separate from drawing.** Return the data from `load(data, signal)`. The SDK runs `render(value, signal)` for the latest successful load. Both callbacks receive an AbortSignal. Check `signal.aborted` after your own asynchronous work before changing the DOM. Keep an editor with unsaved input outside the part you replace.
-- **Handle errors.** Provide `error` to show a failure. Catch failures of optional sources inside `load` so other data remains available. A missing file can appear later. A changed file, folder membership or index can trigger a new load. Unchanged file reads are reused within this watch. Connected covers track their images separately.
+- **Handle errors.** Provide `error` to show a failure. Catch failures of optional sources inside `load` so other data remains available. A missing file can appear later. A change to a file, folder or index can trigger a new load, including after Undo and Redo. Unchanged file reads are reused within this watch. Connected covers track their images separately.
 - **Manage lifetime.** Call `shelf.refresh()` to force a fresh load, for example after changing a query parameter. A reconnect refreshes all watched data. Call `shelf.stop()` when replacing the watch. Closing the frame ends all subscriptions.
 
 ### Files in a folder
@@ -96,7 +96,7 @@ Space.watch({
 })
 ```
 
-`files.list({folder, recursive})` defaults to the workspace root (`''`) and all subfolders. Use forward slashes without a leading or trailing slash. Set `recursive:false` for direct children. The result contains all eligible files in workspace path order. Folders, saved views, root `Incoming/`, root `.space/`, Git internals, symlinks and hard links are excluded.
+`files.list({folder, recursive, limit, cursor})` defaults to the workspace root (`''`) and all subfolders. Use forward slashes without a leading or trailing slash. Set `recursive:false` for direct children. The SDK follows the continuation on each page and returns all eligible files in workspace path order, starting at the first page unless you supply a cursor. The optional `limit` sets the page size from 1 to 200. If the inventory changes between pages, start again with no cursor. For one page use [the files query](#reads).
 
 | Result | Meaning |
 | --- | --- |
@@ -105,7 +105,43 @@ Space.watch({
 | `size`, `mtimeMs` | Bytes and last modification time in Unix milliseconds. Use `new Date(item.mtimeMs)` for the file date. |
 | `errors[]` | Skipped descendants with `path` and `message`. A missing or inaccessible source folder rejects the request. A watch retries when the folder becomes available. |
 
-For a photo gallery, use the [HTML](recipes/gallery/index.html), [CSS](recipes/gallery/styles.css) and [script](recipes/gallery/view.js) together in a custom view with `settings: {folder:'Travel/Italy'}`. The example filters for `type === 'image'`, mounts eight [covers](#optional-controls) per page and publishes an `open` action for each. Listing metadata loads no image bytes. Adding, removing, moving or changing a file refreshes the affected collection. A timestamp change alone leaves the connected cover image cached.
+For a photo gallery, use the [HTML](recipes/gallery/index.html), [CSS](recipes/gallery/styles.css) and [script](recipes/gallery/view.js) together in a custom view with `settings: {folder:'Travel/Italy'}`. The example filters for `type === 'image'`, mounts eight [covers](#optional-controls) per page and publishes an `open` action for each. Listing metadata loads no image bytes. To add a move button for each visible photo, set `moveTo` to an ordinary destination folder such as `Archive`. The gallery calls `stat` for the photos on the current page and publishes each move with that photo’s revision. Adding, removing, moving or changing a file refreshes the affected collection. A timestamp change alone leaves the connected cover image cached.
+
+### Read or change a file
+
+A file reference is `{path, rev}`. Keep the reference returned by `stat` or `read` with the data it describes. A first read requires only the path. Supplying `rev` asks Space to reject the read if the file changed. These methods work the same way on `Space.files` and in a watch on `data.files`.
+
+| Method | Result |
+| --- | --- |
+| `stat({path})` | `{ref, size, mtimeMs}` without transferring file contents. |
+| `read({path, rev?, as:'text'})` | `{ref, size, text}` for UTF-8 text without NUL up to 32 MiB. Text is the default. Use byte ranges for larger files. |
+| `read({path, rev?, as:'bytes', offset?, length?})` | `{ref, size, offset, bytes, next?}`. The SDK decodes each page into bytes and returns a `Uint8Array`. Without `length` it reads through the end of the file, checking the same revision on each page. |
+
+Sizes, offsets and lengths count bytes. For a large file use `length` from 1 to 262144. Continue with the returned `ref` and `offset:next` while `next` is present. A positive offset requires a revision. Restart after a conflict. For a copy, pass the reference directly to avoid loading or publishing file contents.
+
+For example, put `<main></main>` in the view and set `settings.source` to an invoice PDF. The view reads the first four bytes on open. The button saves an exact copy at a free path when clicked.
+
+```js
+const main = document.querySelector('main')
+const {files, ui} = Space
+const report = error => main.replaceChildren(ui.empty(error.message))
+Space.watch({
+  load: data => data.files.read({path:Space.settings.source, as:'bytes', length:4}),
+  async render({ref, bytes}, signal) {
+    if (new TextDecoder().decode(bytes) !== '%PDF') throw Error('Expected a PDF invoice.')
+    const actions = ui.controls(report)
+    const copy = files.create('copy', 'Keep an invoice copy', {
+      path:'Archive/Invoice.pdf', from:ref
+    })
+    const button = ui.button('Keep an invoice copy', actions.bind(copy))
+    await actions.publish()
+    if (!signal.aborted) main.replaceChildren(button)
+  },
+  error:report
+})
+```
+
+`Space.files.create(name, description, args)`, `replace`, `move` and `delete` return [named operation declarations](#named-operations). Publish each exact declaration before displaying its control. A view can offer the same action to Codex. Changing the data in the frame never changes the published operation.
 
 ### Notes and tasks
 
@@ -139,22 +175,23 @@ Use the [paged queries](#reads) directly to load a subset of a large result. Lim
 | `await Space.query(name, args)` | Read current data. See the table below. |
 | `Space.subscribe(refresh)` | Call `refresh()` on workspace or index updates. Returns an unsubscribe function. Render once at startup as well. Discard outdated responses when reads overlap. |
 | `await Space.publish({settings, selection, filters, actions})` | Replace the supplied fields of this instance's live state. Omitted fields survive. A supplied action list replaces the whole list. Publishing has no effect on files. |
-| `await Space.invoke(event, name)` | Invoke one published operation. Call synchronously inside the original trusted click, keydown or drop handler. A mutation resolves with its committed change or rejects with an error. Opening a note can replace this instance. Handle rejected promises in event handlers and refresh callbacks. Closing the frame cancels pending requests with `The view was closed.` |
+| `await Space.invoke(event, name)` | Invoke one published operation. Call synchronously inside the original trusted click, keydown or drop handler. A mutation resolves with `{change}` or rejects with an error. Create and replace also return `rev` for the saved contents. Opening a note can replace this instance. Handle rejected promises in event handlers and refresh callbacks. Closing the frame cancels pending requests with `The view was closed.` |
 
 ### Reads
 
 | Query | Arguments | Result |
 | --- | --- | --- |
 | `sources` | `{}` | `{notes, folders}` with arrays of ordinary workspace paths. |
-| `files` | `{folder?, recursive?}` | `{items, errors}` with [file metadata](#files-in-a-folder) for all matches. |
-| `read` | `{path}` | `{path, rev, text}` for an ordinary Markdown note. |
+| `files` | `{folder?, recursive?, limit?, cursor?}` | One page of [file metadata](#files-in-a-folder) as `{items, errors, next?}`. Pass `next` as `cursor` while present. |
+| `stat` | `{path}` | `{ref, size, mtimeMs}` for an ordinary file. |
+| `read` | `{path, rev?, as?, offset?, length?}` | `{ref, size, text}` by default. With `as:'bytes'`, one range as `{ref, size, offset, base64, next?}`. Use [files.read](#read-or-change-a-file) for decoded bytes. |
 | `csv` | `{path}` | `{path, rev, header, rows}` for an ordinary [CSV file](#csv-files). `header` is a string array and `rows` an array of string arrays. |
 | `attachment` | `{path}` | `{path, rev, mime, base64}` for a local PNG, JPEG, GIF, WebP, AVIF or BMP up to 20 MiB. Supply the exact workspace-relative image path. Only ordinary files and images in `.space/attachments/` qualify. |
 | `search` | `{query, scope?, cursor?, limit?}` | A page of note hits with `path`, `rev`, `title`, `excerpt`, `from`, `to` and highlight information. The only scope is `notes`. |
 | `links` | `{source?, target?, cursor?, limit?}` | One item per note link occurrence with `source`, `rev`, `target`, `from`, `to`, `excerpt`, `highlight` and `length`. |
 | `tasks` | `{filters, timezone, now?, note?, heading?, due?, cursor?, limit?}` | A page of task items with `path`, `rev`, `from`, `to`, `box`, `text`, `heading`, `done`, `due`, `dateFrom` and `dateTo`. |
 
-Pages contain `{items, coverage, next?}`. Request up to 200 items. Pass `next` as `cursor` while it exists. Restart at zero on refresh. Show incomplete results when `coverage.partial` is true. Check `coverage.indexing` and `coverage.skipped` for the cause.
+Search, link and task pages contain `{items, coverage, next?}`. Request up to 200 items. Pass `next` as `cursor` while it exists. Restart at zero on refresh. Show incomplete results when `coverage.partial` is true. Check `coverage.indexing` and `coverage.skipped` for the cause.
 
 #### Note links
 
@@ -179,7 +216,7 @@ Task filters require all four fields. Use `folder: ''` for the entire workspace,
 
 ### Named operations
 
-Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. Edits target ordinary notes or CSV records as specified below. Use the current `rev` as `base` and keep source offsets unchanged.
+Each action is `{name, description, action, args}`. Give each operation a unique name within the instance, up to 160 characters, and a description of 1–512 characters. Publish at most 2,000 actions. Each request and the combined live state can use up to 1,048,576 UTF-8 bytes of serialized JSON. For a large file publish a reference. Views have no private file staging area. For positional operations on tasks and CSV records, use the current `rev` as `base` and keep source offsets unchanged.
 
 Use `open` with just `{path}` to show an attachment in Space, including a known attachment under `.space/attachments/`. Hold Ctrl or Cmd while clicking to open a separate tab. The [host viewer](../docs/product/workspace.md#read-files) handles format and size limits. The frame receives no preview bytes from navigation. Markdown and CSV targets must be ordinary files. Saved views cannot be opened this way.
 
@@ -191,9 +228,12 @@ Use `open` with just `{path}` to show an attachment in Space, including a known 
 | `retryIndex` | `{}` retries indexing skipped files. |
 | `task` | `{path, base, box, edit}`. Choose one of `{done: true}`, `{done: false}`, `{due: '2026-12-21'}`, `{due: null}` or `{postpone: true}`. Postpone adds one day to an open, dated task. |
 | `editCsv` | `{path, base, edit}` for one [CSV record operation](#csv-files). |
-| `save` | `{path, base, text}`. Use `base: 'absent'` to create a note. |
-| `move` | `{path, base, to}`. |
-| `delete` | `{path, base}`. Space asks for confirmation on a user interaction. A Codex invocation deletes immediately and records the change for undo. |
+| `create` | `{path, from}` at an unused ordinary destination. A name collision fails. |
+| `replace` | `{path, rev, from}` replaces that exact file version at the same path, even when a Markdown heading changes. A conflicting draft blocks replacement. |
+| `move` | `{path, rev, to}` moves or renames a file and repairs verified links in one change. |
+| `delete` | `{path, rev}` leaves references intact. The host asks for confirmation after a user interaction. Codex can delete directly when Space can undo the change. |
+
+For `from`, supply a file reference from an ordinary file, `{text}` or `{base64}`. A referenced source remains in place. Markdown requires UTF-8 without NUL. Whole CSV files can exceed the table editor limits. Views can move and delete regular files only. On a conflict, inspect the current file before offering a new operation.
 
 Publish exact arguments before enabling an action. A user interaction can invoke one operation. Synthetic events, timers, subscriptions and old instances cannot authorize edits. Codex uses a separate host invocation for one published name and its exact arguments. No view can start an assignment or confirm a manual deletion.
 
@@ -230,7 +270,7 @@ Save is enabled only for the latest published change. A click commits all change
 
 When Space moves a configured source while a form is open, it disconnects the old view and offers **Reload view**. Copy the draft before reloading. The new view uses the repaired settings. This protection lasts only while the view is open.
 
-**Positional operations.** The lower-level `Space.query('csv', {path})` returns arrays of strings. Keep the revision and original zero-based positions from that same read. Publish one `editCsv` operation with `{path, base:rev, edit}`. Use the file editor to change headers. A view cannot save, move or delete the entire CSV.
+**Positional operations.** The lower-level `Space.query('csv', {path})` returns arrays of strings. Keep the revision and original zero-based positions from that same read. Publish one `editCsv` operation with `{path, base:rev, edit}`. Use the file editor to change headers, or publish a separate whole-file replacement after reading the complete file.
 
 | `edit` | Effect |
 | --- | --- |

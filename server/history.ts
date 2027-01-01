@@ -326,18 +326,26 @@ export class History {
     }
   }
 
+  private blobVersion(row:Row, path:string, prior:boolean) {
+    if (prior && this.roots.has(row.commit)) return
+    const tree = row.commit + (prior ? '^' : '')
+    const entry = this.store.git(['ls-tree','-lz',tree,'--',path]).toString()
+    if (!entry) return
+    const match = /^(100(?:644|755)) blob ([a-f0-9]{40,64}) +(\d+)\t/.exec(entry)
+    if (!match) throw Error('Cannot recover file version')
+    return {mode:match[1],blob:match[2],size:Number(match[3])}
+  }
+
   detail(id: string): FileChange[] {
+    this.refresh()
     const row = this.records.get(id)
     if (!row || row.hidden || row.inverse && !row.assignment) throw Error('Change unavailable')
     return row.paths.map(path => {
-      const original = row.inverse ? this.records.get(row.inverse) : row
-      if (original?.action === 'copyIncoming' && !row.dirsBefore?.includes(path) && !row.dirsAfter?.includes(path)) {
-        const size = Number(this.store.git(['cat-file','-s',original.commit + ':' + original.paths[0]]))
-        if (size > 16*1024*1024) {
-          const text = '[File, ' + size + ' bytes]'
-          return {path,before:row.action === 'undo' ? text : null,after:row.action === 'undo' ? null : text,
-            restoreUnavailable:'Use Undo or Redo for large files.'}
-        }
+      if (!row.dirsBefore?.includes(path) && !row.dirsAfter?.includes(path)) {
+        const before = this.blobVersion(row,path,true), after = this.blobVersion(row,path,false)
+        if (Math.max(before?.size ?? 0, after?.size ?? 0) > 16*1024*1024)
+          return {path,before:before ? '[File, ' + before.size + ' bytes]' : null,
+            after:after ? '[File, ' + after.size + ' bytes]' : null,restoreUnavailable:'Use Undo or Redo for large files.'}
       }
       const before = this.version(row,path,true), after = this.version(row,path,false)
       const file = {path, before:display(before), after:display(after)}
@@ -404,15 +412,16 @@ export class History {
       const {from,to} = moves[0]
       const current = row.currentPaths?.[row.paths.indexOf(from)]
       if (current && current !== from) throw new Error('Move target has moved again: ' + current)
-      if (this.store.read(to) !== null) throw new Error('Name already taken: ' + to)
-      const live = this.store.read(from)
-      if (live === null) return kept
+      if (this.store.revision(to) !== 'absent') throw new Error('Name already taken: ' + to)
+      const base = this.store.revision(from)
+      if (base === 'absent') return kept
       // Re-scan current sources. This also repairs links added since the move.
       // An H1-driven rename may include prose from the same save.
       let text: string | undefined
-      if (['save','patch'].includes(row.action) && Buffer.isBuffer(live)) {
+      if (['editText','patch'].includes(row.action) && base !== 'dir') {
+        const live = this.store.read(from)
         const result = apply(this.version(row,from,redo), this.version(row,to,!redo), live)
-        if (!Buffer.isBuffer(result)) return kept
+        if (!Buffer.isBuffer(result) || rev(live) !== base) return kept
         text = result.toString()
       }
       // The most recent reversal also contains the original spelling of CSV
@@ -440,7 +449,7 @@ export class History {
         return Buffer.isBuffer(previous) && Buffer.isBuffer(changed)
           ? {previous:previous.toString(), current:changed.toString(), previousPath,currentPath} : undefined
       })
-      if (plan.edits.find(e => e.path === from)?.base !== rev(live)) throw Error('Move source changed')
+      if (plan.edits.find(e => e.path === from)?.base !== base) throw Error('Move source changed')
       return plan
     }
     if (row.action === 'saveCustom' && row.implementation) {
@@ -459,23 +468,20 @@ export class History {
     for (const path of paths) {
       const current = row.currentPaths?.[row.paths.indexOf(path)] ?? path
       if (incoming(path) || incoming(current)) throw Error('Incoming files have no workspace history.')
-      if (row.action === 'copyIncoming') {
-        // A copy only creates a new file. Verify against the committed blob,
-        // then let the store stream it directly from Git on Redo.
-        if (row.paths.length !== 1 || !row.savedRev ||
-            this.store.git(['ls-tree','-z',row.commit + '^','--',path]).length) throw Error('Invalid copy record')
-        const entry = this.store.git(['ls-tree','-z',row.commit,'--',path]).toString()
-        const object = /^100644 blob ([a-f0-9]{40,64})\t/.exec(entry)?.[1]
-        if (!object) throw Error('Cannot recover file version')
-        if (current !== path && this.store.revision(path) !== 'absent') throw Error('Original path has been reused: ' + path)
-        this.checkIdentity(row,path)
-        if (redo) {
-          if (this.store.revision(current) !== 'absent') throw Error('Name already taken: ' + current)
-          edits.push({path:current,base:'absent',data:{blob:object}})
-        } else {
-          if (!this.store.matchesCopy(current,row.savedRev,object)) return kept
-          edits.push({path:current,base:row.savedRev,data:null,copyUndo:true})
-        }
+      if (row.action === 'create' || row.action === 'replace') {
+        // A whole-file save can be reversed only at the exact committed
+        // version. Never try to merge a later edit into a binary or a report.
+        const before = this.blobVersion(row,path,true), after = this.blobVersion(row,path,false)
+        if (row.paths.length !== 1 || !row.savedRev || !after ||
+            (row.action === 'create' ? before || after.mode !== '100644' : before?.mode !== after.mode))
+          throw Error('Invalid saved file record')
+        if (current !== path && this.store.revision(path) !== 'absent') return kept
+        try { if (this.checkIdentity(row,path) !== current) return kept }
+        catch { return kept }
+        const from = redo ? before : after, to = redo ? after : before
+        const base = this.store.matchesVersion(current,from ? from.mode + ' ' + from.blob : 'absent')
+        if (!base || !redo && base !== row.savedRev) return kept
+        edits.push({path:current,base,data:to ? {blob:to.blob} : null,wholeFile:true})
         continue
       }
       const from = this.version(row, path, redo), to = this.version(row, path, !redo)

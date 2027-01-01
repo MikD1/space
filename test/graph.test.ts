@@ -109,7 +109,7 @@ test('links and selection follow a move, undo and external changes without closi
   })
   const to = 'Places/City.md'
   const {change} = await service.execute('manual','move',{
-    path:kyoto,to,base:service.workspace.store.revision(kyoto)
+    path:kyoto,to,rev:service.workspace.store.revision(kyoto)
   },'rename') as {change:{id:string}}
   try {
     await view.locator('.node[data-id="Places/City.md"]').waitFor()

@@ -467,7 +467,7 @@ export class SpaceWindow {
       }
       return
     }
-    const disk = !file ? null : draft.csv ? await this.readCsv(path,file.rev) : await this.link.call<Note>('read', { path })
+    const disk = !file ? null : draft.csv ? await this.readCsv(path,file.rev) : await this.link.note(path)
     if (background && this.busy) return
     const {pending} = draft
     const accepted = pending && data.drafts?.find(d => d.path === path && d.op === pending.op && d.rev === disk?.rev)
@@ -639,7 +639,7 @@ export class SpaceWindow {
       return
     }
     if (base !== undefined || !this.drafts.has(path)) {
-      const note = await this.link.call<Note>('read',{path})
+      const note = await this.link.note(path)
       const draft = this.drafts.get(path)
       // Source offsets belong to the indexed revision. A tab may already have
       // a different buffer even if the file on disk still matches.
@@ -695,8 +695,8 @@ export class SpaceWindow {
   async saveVariant(page:Page, path:string) {
     if (page !== this.page || !page.custom) throw Error('View changed')
     const {implementation,settings} = page.custom
-    const row = await this.mutate('saveView',{path,implementation,settings:page.live?.settings ?? settings})
-    if (row) await this.open(path)
+    const result = await this.mutate('saveView',{path,implementation,settings:page.live?.settings ?? settings})
+    if (result) await this.open(path)
   }
 
   private async place(page:Page,newTab:boolean,background:boolean) {
@@ -775,7 +775,7 @@ export class SpaceWindow {
     this.changed()
   }
 
-  async mutate(action: string, args: object, op = crypto.randomUUID() as string, alive = () => true): Promise<Row | undefined> {
+  async mutate(action: string, args: object, op = crypto.randomUUID() as string, alive = () => true) {
     let result: Result
     try { result = await this.link.call<Result>(action, args, op) }
     catch (e) {
@@ -807,7 +807,7 @@ export class SpaceWindow {
         edit.due ? 'Due date updated' : 'Due date removed'}
     }
     this.changed()
-    return row
+    return result
   }
 
   changeTask(path: string, base: string, box: number, edit: TaskEdit) {
@@ -950,7 +950,7 @@ export class SpaceWindow {
         this.toast = row
         await this.persist()
         // A synchronized rename can also repair links inside this note.
-        const disk = await this.link.call<Note>('read', {path: file.path})
+        const disk = await this.link.note(file.path)
         if (disk.rev !== result.rev || (disk.text !== text && file.text !== text)) {
           file.conflict = disk
           throw Error('The file changed on disk after saving.')

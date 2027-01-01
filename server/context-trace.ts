@@ -8,7 +8,8 @@ export const contextTrace = channel('space.context')
 export function traceAction(attempt:string,{action,args}:AgentCall) {
   if (!contextTrace.hasSubscribers) return
   const source = action === 'actions' ? {names:args.names ?? []}
-    : ['read','resource','document','readView'].includes(action) ? {path:args.path}
+    : action === 'files' ? {folder:args.folder ?? ''}
+    : ['stat','read','document','readView'].includes(action) ? {path:args.path}
     : action === 'transcript' ? {conversation:args.conversation}
     : ['example','loadSource'].includes(action) ? {implementation:args.implementation}
     : {}

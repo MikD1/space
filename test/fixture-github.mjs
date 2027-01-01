@@ -51,12 +51,12 @@ function respond({input,tools},emit) {
     call('mcp__github','list_commits',{...repo,page:1,perPage:1},'latest')
     call('mcp__github','list_commits',{...repo,page:2,perPage:1},'first')
     call('mcp__github','get_commit',{...repo,sha:'abc'})
-  } else if (!output('save')) {
-    const {path,rev,text} = JSON.parse(output('read'))
+  } else if (!output('replace')) {
+    const {ref,text} = JSON.parse(output('read'))
     const summary = expired ? 'Local change.\n' :
       output('get_file_contents')+'\n'+output('first')+' '+output('get_commit')+'\n'+output('latest')+'\n'
-    call('mcp__space','space',{action:'save',op:'update',requested:true,
-      argsJson:JSON.stringify({path,base:rev,text:text+summary})},'save')
+    call('mcp__space','space',{action:'replace',op:'update',requested:true,
+      argsJson:JSON.stringify({...ref,from:{text:text+summary}})},'replace')
   } else {
     emit({type:'message',role:'assistant',id:'msg_done',phase:'final_answer',status:'completed',
       content:[{type:'output_text',text:'Updated Project.md.'}]})

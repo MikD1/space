@@ -19,8 +19,8 @@ const runScript = z.strictObject({script:z.string().min(1)})
 // Allow only non-mutating data requests from delegated threads. A batch can
 // contain writes, and even a window command can change the user's state.
 const delegatedReads = new Set([
-  'actions','snapshot','sources','files','references','detail','read','readRange','resource','attachment',
-  'search','links','csv','csvLinks','tasks','views','resolveView','readView','example','loadSource','transcript','enumerate','document'
+  'actions','snapshot','sources','files','references','detail','stat','read','attachment',
+  'search','links','csv','csvLinks','tasks','views','resolveView','readView','example','loadSource','transcript','document'
 ])
 const tools = [{
   name:'space',
@@ -40,7 +40,7 @@ const tools = [{
   inputSchema:z.toJSONSchema(writeArgs,{target:'draft-7'})
 },{
   name:'prepare_image',
-  description:'Copy one current workspace or /scratch file privately. Pass the returned path to view_image. If the CLI or model cannot display it, report the issue and try a compatible script preview. Originals stay available to scripts and readRange.',
+  description:'Copy one current workspace or /scratch file privately. Pass the returned path to view_image. If the CLI or model cannot display it, report the issue and try a compatible script preview. Use read with as=bytes for the original bytes.',
   inputSchema:z.toJSONSchema(imageArgs,{target:'draft-7'})
 }]
 
@@ -48,7 +48,7 @@ function argumentsForSpace(input:unknown) {
   const {argsJson,...request} = space.parse(input)
   const args = z.record(z.string(),z.unknown()).parse(JSON.parse(argsJson))
   if ((Object.hasOwn(args,'assignment') && !['undoGroup','redoGroup'].includes(request.action)) ||
-      ['attempt','assignmentId','attemptId','confirmed','confirmation','actor','origin']
+      ['scratchRoot','attempt','assignmentId','attemptId','confirmed','confirmation','actor','origin']
       .some(key => Object.hasOwn(args,key))) throw Error()
   return {...request,args}
 }
@@ -102,7 +102,7 @@ export async function privateTools(root:string,options:Options) {
     // Unidentified calls receive the same limited access as child threads.
     if (input._meta?.threadId !== mainThread && !delegatedReads.has(request.action))
       throw Object.assign(Error('Only the main thread can perform this action. Return your findings to it.'),{name:'SpaceFeedback'})
-    return turn.call(request)
+    return turn.call(request,{root:join(dir,'scratch'),signal:controller.signal})
   }
 
   async function handle(socket:Socket,line:string) {

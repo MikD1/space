@@ -94,9 +94,9 @@ graph TB
   subgraph SpaceApi["`VM service`"]
     SpaceApi.Tools@{ shape: rectangle, label: "Private tools" }
     SpaceApi.Http@{ shape: rectangle, label: "Transport" }
-    SpaceApi.Inputs@{ shape: rectangle, label: "Temporary inputs" }
     SpaceApi.Jobs@{ shape: rectangle, label: "Assignments" }
     SpaceApi.Actions@{ shape: rectangle, label: "Workspace actions" }
+    SpaceApi.Inputs@{ shape: rectangle, label: "Temporary inputs" }
     SpaceApi.History@{ shape: rectangle, label: "History" }
     SpaceApi.Queries@{ shape: rectangle, label: "Search worker" }
     SpaceApi.Documents@{ shape: rectangle, label: "Document operations" }
@@ -123,11 +123,14 @@ and reconciles changes`" .-> SpaceApi.History
   SpaceApi.Jobs -. "`reads personal guidance and
 saves progress and conversations`" .-> SpaceApi.Store
   SpaceApi.Tools -. "`requests temporary file operations`" .-> SpaceApi.Inputs
-  SpaceApi.Inputs -. "`saves selected copies`" .-> SpaceApi.Actions
+  SpaceApi.Tools -. "`requests file operations
+for the active attempt`" .-> SpaceApi.Actions
   SpaceApi.Inputs -. "`checks Git exclusions
 and keeps local receipts`" .-> SpaceApi.Store
-  SpaceApi.Actions -. "`lists files, reads view
-definitions and plans edits`" .-> SpaceApi.Documents
+  SpaceApi.Actions -. "`records dependencies
+and results locally`" .-> SpaceApi.Inputs
+  SpaceApi.Actions -. "`reads view definitions
+and plans edits`" .-> SpaceApi.Documents
   SpaceApi.Actions -. "`finds operations and
 requests restore or undo`" .-> SpaceApi.History
   SpaceApi.Actions -. "`invalidates affected paths`" .-> SpaceApi.Queries
@@ -156,10 +159,10 @@ operation metadata`" .-> SpaceGit
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceWeb,SpaceCodex,SpaceScripts,SpaceInstallation,SpaceFiles,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Inputs,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
+  class SpaceApi.Tools,SpaceApi.Http,SpaceApi.Jobs,SpaceApi.Actions,SpaceApi.Inputs,SpaceApi.History,SpaceApi.Queries,SpaceApi.Documents,SpaceApi.Store sky
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class PublicWeb gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### How a gallery follows a folder
@@ -302,25 +305,68 @@ graph TB
   ModelService@{ shape: rectangle, label: "OpenAI" }
   SpaceApiInputs@{ shape: rectangle, label: "Temporary inputs" }
   SpaceApiActions@{ shape: rectangle, label: "Workspace actions" }
+  SpaceApiStore@{ shape: rectangle, label: "Store" }
   SpaceGit@{ shape: disk, label: "Repository" }
   User -. "`Puts copies in Incoming`" .-> SpaceFiles
   SpaceWeb -. "`Asks for a gallery and cleanup`" .-> SpaceApiJobs
-  SpaceCodex -. "`Enumerates temporary inputs`" .-> SpaceApiTools
+  SpaceCodex -. "`Lists temporary inputs with revisions`" .-> SpaceApiTools
   SpaceApiTools -. "`Runs an optional offline analysis`" .-> SpaceScripts
   SpaceScripts -. "`Reads the inputs`" .-> SpaceFiles
   SpaceApiTools -. "`Exposes one original or preview`" .-> SpaceCodex
   SpaceCodex -. "`Sends the selected image for inspection`" .-> ModelService
-  SpaceCodex -. "`Marks inputs and selects copies`" .-> SpaceApiInputs
-  SpaceApiInputs -. "`Checks each selected revision`" .-> SpaceApiActions
-  SpaceApiActions -. "`Records copies and the gallery`" .-> SpaceGit
+  SpaceCodex -. "`Marks processed inputs`" .-> SpaceApiInputs
+  SpaceCodex -. "`Creates selected copies and gallery`" .-> SpaceApiActions
+  SpaceApiActions -. "`Records dependencies locally`" .-> SpaceApiInputs
+  SpaceApiActions -. "`Checks revisions and publishes files`" .-> SpaceApiStore
+  SpaceApiStore -. "`Records copies and the gallery`" .-> SpaceGit
   SpaceCodex -. "`Requests permanent cleanup`" .-> SpaceApiInputs
   SpaceApiInputs -. "`Verifies results and clears inputs`" .-> SpaceFiles
   classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class SpaceFiles,SpaceWeb,SpaceCodex,SpaceScripts,SpaceGit primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class SpaceApiJobs,SpaceApiTools,SpaceApiInputs,SpaceApiActions sky
+  class SpaceApiJobs,SpaceApiTools,SpaceApiInputs,SpaceApiActions,SpaceApiStore sky
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class ModelService gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### How a script saves a PDF
+
+The agent captures the input and destination versions before processing. Only the selected result enters history. The scans stay in Incoming until separately authorized cleanup.
+
+```mermaid
+---
+title: "How a script saves a PDF"
+---
+graph TB
+  User@{ icon: "fa:user", shape: rounded, label: "Workspace owner" }
+  SpaceApiHttp@{ shape: rectangle, label: "Transport" }
+  SpaceWeb@{ shape: rounded, label: "Browser window" }
+  SpaceApiJobs@{ shape: rectangle, label: "Assignments" }
+  SpaceCodex@{ shape: rectangle, label: "Codex App Server" }
+  SpaceApiTools@{ shape: rectangle, label: "Private tools" }
+  SpaceScripts@{ shape: rectangle, label: "Analysis process" }
+  SpaceFiles@{ shape: disk, label: "Workspace" }
+  SpaceApiActions@{ shape: rectangle, label: "Workspace actions" }
+  SpaceApiInputs@{ shape: rectangle, label: "Temporary inputs" }
+  SpaceApiStore@{ shape: rectangle, label: "Store" }
+  SpaceGit@{ shape: disk, label: "Repository" }
+  User -. "`Asks to update a report`" .-> SpaceWeb
+  SpaceWeb -. "`Starts an assignment`" .-> SpaceApiJobs
+  SpaceCodex -. "`Requests scan and report versions`" .-> SpaceApiTools
+  SpaceApiTools -. "`Builds a PDF in private scratch`" .-> SpaceScripts
+  SpaceScripts -. "`Reads scans`" .-> SpaceFiles
+  SpaceCodex -. "`Selects the output and declares inputs`" .-> SpaceApiTools
+  SpaceApiTools -. "`Requests replace for this attempt`" .-> SpaceApiActions
+  SpaceApiActions -. "`Records a pending save`" .-> SpaceApiInputs
+  SpaceApiActions -. "`Verifies and installs the PDF`" .-> SpaceApiStore
+  SpaceApiStore -. "`Commits the replacement for Undo`" .-> SpaceGit
+  SpaceApiActions -. "`Records the saved change`" .-> SpaceApiInputs
+  SpaceApiHttp -. "`Refreshes the report and history`" .-> SpaceWeb
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class SpaceApiHttp,SpaceApiJobs,SpaceApiTools,SpaceApiActions,SpaceApiInputs,SpaceApiStore sky
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class SpaceWeb,SpaceCodex,SpaceScripts,SpaceFiles,SpaceGit primary
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
@@ -342,7 +388,7 @@ graph TB
   SpaceCodex -. "`Calls downloadAttachment`" .-> SpaceApi
   SpaceApi -. "`Requests the file over HTTPS`" .-> PublicWeb
   SpaceApi -. "`Saves in .space/attachments/`" .-> SpaceFiles
-  SpaceApi -. "`Records the upload for undo`" .-> SpaceGit
+  SpaceApi -. "`Records the attachment for undo`" .-> SpaceGit
   SpaceApi -. "`Returns the saved path`" .-> SpaceCodex
   SpaceCodex -. "`Links the poster in Markdown`" .-> SpaceApi
   SpaceApi -. "`Saves the note`" .-> SpaceFiles

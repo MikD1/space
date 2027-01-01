@@ -64,8 +64,8 @@ export function closePanel(app: SpaceWindow, name: 'chat' | 'files') {
 }
 
 // A file action may have captured the revision just before this window's
-// own autosave. Advance that exact base only, never an external change.
-function fileBase(app:SpaceWindow,entry:Entry) {
+// own autosave. Advance that exact revision only, never an external change.
+function fileRevision(app:SpaceWindow,entry:Entry) {
   const draft = app.drafts.get(entry.path)
   return draft?.csv?.savedFrom === entry.rev ? draft.rev : entry.rev
 }
@@ -105,12 +105,12 @@ function NameField({app}: {app: SpaceWindow}) {
       throw Error('That name is already in use.')
     await app.save()
     if (entry) {
-      if (path !== entry.path) await app.mutate('move', {path: entry.path, base: fileBase(app,entry), to: path})
+      if (path !== entry.path) await app.mutate('move', {path: entry.path, rev: fileRevision(app,entry), to: path})
     } else if (note) {
       // The user can switch tabs or close the start page while choosing a name.
       const reuse = blankTab && app.tabs.includes(blankTab) && blankTab.stack[blankTab.index].kind === 'blank'
       if (reuse && blankTab !== app.tab) await app.activate(blankTab.id)
-      await app.mutate('save', {path, text: '', base: 'absent'})
+      await app.mutate('create', {path, from:{text:''}})
       await app.open(path, !!blankTab && !reuse, undefined, true)
     } else await app.mutate('mkdir', {path})
     app.creating = undefined
@@ -253,7 +253,7 @@ function Actions({app, menu, entries, close, move}: {
         </>}
         <button className="danger" onClick={() => {
           close()
-          app.run(async () => { await app.save(); await app.mutate('delete', {path, base: fileBase(app,entry)}) })
+          app.run(async () => { await app.save(); await app.mutate('delete', {path, rev: fileRevision(app,entry)}) })
         }}><Trash2/>Delete {dir ? 'folder' : note ? 'note' : saved ? 'view' : csvPath(path) ? 'CSV file' : 'attachment'}</button>
       </>}
     </>}
@@ -297,7 +297,7 @@ export function Files({entries, app}: {entries: Entry[], app: SpaceWindow}) {
     if (parent(entry.path) === to) return
     app.run(async () => {
       await app.save()
-      await app.mutate('move', {path: entry.path, base: fileBase(app,entry), to: join(to, entry.path.split('/').at(-1)!)})
+      await app.mutate('move', {path: entry.path, rev: fileRevision(app,entry), to: join(to, entry.path.split('/').at(-1)!)})
       if (to) app.expanded.add(to)
     })
   }

@@ -38,7 +38,7 @@ test('host, origin, session and window are mandatory and confined to this worksp
     assert.equal((await post(url, undefined, origin)).status, 403)
   }
   const credentials = await binding(url)
-  const data = { ...credentials, action: 'save', args: { path:'A.md', text:'ok', base:'absent' }, op:'write' }
+  const data = { ...credentials, action: 'create', args: { path:'A.md', from:{text:'ok'} }, op:'write' }
   for (const field of ['session','window']) assert.equal((await post(url,{...data,[field]:'no'})).status,403)
   assert.equal((await post(url, { ...data, args: { ...data.args, assignment:'fake' } })).status, 400)
   assert.equal((await post(url, { ...data, op:undefined })).status, 400)
@@ -46,10 +46,10 @@ test('host, origin, session and window are mandatory and confined to this worksp
   assert.equal((await post(url,data)).status, 200)
   assert.equal((await fetch(url + '/A.md')).status, 404)
   const {result: actions} = await (await post(url,{ ...credentials,action:'actions',args:{} })).json()
-  const save = actions.find((a:{name:string}) => a.name === 'save')
-  assert.ok(save.requiresOperationId && save.args && save.result)
+  const create = actions.find((a:{name:string}) => a.name === 'create')
+  assert.ok(create.requiresOperationId && create.args && create.result)
   assert.ok(!actions.some((a:{name:string}) => ['confirm','ask','batch'].includes(a.name)))
-  assert.equal((await post(url,{...credentials,action:'actions',args:{names:['save']}})).status,400)
+  assert.equal((await post(url,{...credentials,action:'actions',args:{names:['create']}})).status,400)
   const next = await start(folder(t), 0)
   t.after(() => next.close())
   assert.equal((await post(next.url,data)).status,403)
@@ -110,16 +110,16 @@ test('only the addressed window can acknowledge a command, without replay after 
 
 test('a committed operation survives a lost reply and restart, with current undo state', t => {
   const root = folder(t), actor = {window:'me'}
-  const args = {path:'A.md',base:'absent',text:'intro'}
+  const args = {path:'A.md',from:{text:'intro'}}
   const first = new Workspace(root)
-  first.execute('save',args,'op',actor)
+  first.execute('create',args,'op',actor)
   const app = new Workspace(root)
-  const replay = () => app.execute('save',args,'op',actor) as {change:Row}
+  const replay = () => app.execute('create',args,'op',actor) as {change:Row}
   const {change} = replay()
   assert.equal(app.history.rows().length,1)
   assert.equal(change.origin,'You')
-  assert.throws(() => app.execute('save',{...args,text:'different'},'op',actor), /reused/)
-  assert.throws(() => app.execute('save',args,'op2',actor), /Stale/)
+  assert.throws(() => app.execute('create',{...args,from:{text:'different'}},'op',actor), /reused/)
+  assert.throws(() => app.execute('create',args,'op2',actor), /already taken/)
   const {token} = app.execute('undo',{id:change.id},'reverse',actor) as {token:string}
   app.execute('confirm',{token},undefined,actor)
   assert.equal(replay().change.state,'Undone')
@@ -131,8 +131,8 @@ test('manual deletion and redo require a fresh exact user decision, even for nes
   const app = new Workspace(root)
   const execute = (action:string,args:object,op?:string) => app.execute(action,args,op,actor)
   execute('mkdir',{path:'folder/empty'},'empty')
-  execute('save',{path:'folder/A.md',base:'absent',text:'first'},'first')
-  const ask = () => execute('delete',{path:'folder',base:'dir'},'delete') as {token:string,targets:unknown[]}
+  execute('create',{path:'folder/A.md',from:{text:'first'}},'first')
+  const ask = () => execute('delete',{path:'folder',rev:'dir'},'delete') as {token:string,targets:unknown[]}
   const confirm = (token:string) => execute('confirm',{token}) as {change:Row}
   const preview = ask()
   assert.equal(preview.targets.length,3)
@@ -162,13 +162,13 @@ test('only an active agent can skip the browser preview, and the original file m
   t.after(() => app.close())
   const key = await binding(app.url)
   const {store} = app.workspace
-  const args = {path,base:store.revision(path)}
+  const args = {path,rev:store.revision(path)}
   const release = app.activateAttempt('job','run',key.window)
   const request = {...key,action:'delete',args,op:'remove'}
   assert.equal((await post(app.url,{...request,assignment:'job',attempt:'run'})).status,400)
   await assert.rejects(app.execute(key.window,'delete',args,'remove','job'),/attempt/)
   const remove = (target:typeof args) => app.execute(key.window,'delete',target,'remove','job','run')
-  await assert.rejects(remove({...args,base:'stale'}),/changed/)
+  await assert.rejects(remove({...args,rev:'stale'}),/changed/)
   await assert.rejects(remove({...args,path:'.space/settings.json'}),/Protected/)
   await assert.rejects(remove({...args,path:'private.bin'}),/ignored/)
   assert.deepEqual(store.read('private.bin'),data)
@@ -189,7 +189,7 @@ test('a later Git exclusion that would block Undo prevents the entire Codex fold
   writeFileSync(join(root,'Inbox/Original.bin'),'Tracked')
   const app = new Workspace(root)
   writeFileSync(join(root,'.gitignore'),'*.bin\n')
-  assert.throws(() => app.execute('delete',{path:'Inbox',base:'dir'},'remove',actor),/ignored by Git/)
+  assert.throws(() => app.execute('delete',{path:'Inbox',rev:'dir'},'remove',actor),/ignored by Git/)
   assert.equal(String(app.store.read('Inbox/Plan.md')),'Plan')
   assert.equal(String(app.store.read('Inbox/Original.bin')),'Tracked')
   assert.deepEqual(app.history.rows(),[])
@@ -207,7 +207,7 @@ test('undo of a Codex folder deletion restores the latest saved text, bytes and 
   const path = 'Inbox/Notes.md', op = 'draft:'+user.window+':1'
   app.execute('writeDraft',{path,base:app.store.revision(path),text:'Recent edit'},op,user)
   assert.deepEqual(app.history.rows(),[])
-  const {change} = app.execute('delete',{path:'Inbox',base:'dir'},'remove',
+  const {change} = app.execute('delete',{path:'Inbox',rev:'dir'},'remove',
     {...user,assignment:'cleanup',attempt:'first'}) as {change:Row}
   assert.equal(app.store.read('Inbox'),null)
   app = new Workspace(root)
@@ -229,7 +229,7 @@ test('record paths, aliases and symlinks are inaccessible through text and binar
   for (const path of ['.git/HEAD','.space/settings.json','.space/pending/write.json','.space/chats/x.md',
     '.space/assignments/x.json','.space/tabs.json','.space/SETTINGS.JSON','.space/../x.md','/x.md','./x.md','link/x.md']) {
     for (const [action,args] of Object.entries({
-      save:{path,base:'absent',text:'x'}, resource:{path,base:'absent'}, read:{path}
+      create:{path,from:{text:'x'}}, stat:{path}, read:{path,as:'bytes'}, editText:{path,base:'a'.repeat(64),text:'x'}
     })) assert.throws(() => app.execute(action,args,'test',{window:'me'}))
   }
   assert.equal(app.history.rows().length,0)
@@ -241,7 +241,7 @@ test('group retry resumes the recorded set, preserving unrelated changes and ind
   let app = new Workspace(root)
   const ids = ['A.md','B.md','C.md'].map(path => {
     const args = {path,base:app.store.revision(path),text:'After\n'}
-    const saved = app.execute('save',args,path,{...actor,assignment}) as {change:Row}
+    const saved = app.execute('editText',args,path,{...actor,assignment}) as {change:Row}
     return saved.change.id
   })
   app.execute('undo',{id:ids[0]},'separate',actor)
@@ -283,8 +283,8 @@ test('undo of a nested note never claims a replacement parent, even after redo o
     const run = (action:string,args:object,op?:string) =>
       app.execute(action,args,op,{window:'me'}) as {change:Row,token:string,targets:{path:string}[]}
     const path = 'Trips/Plan.md'
-    const {id} = run('save',{path,base:'absent',text:'By rail'},'start').change
-    if (move) run('move',{path:'Trips',to:'Journeys',base:'dir'},'rename')
+    const {id} = run('create',{path,from:{text:'By rail'}},'start').change
+    if (move) run('move',{path:'Trips',to:'Journeys',rev:'dir'},'rename')
     else run('confirm',{token:run('undo',{id},'first').token})
     run('mkdir',{path:'Trips'},'replacement')
     if (!move) run('redo',{id},'restore')

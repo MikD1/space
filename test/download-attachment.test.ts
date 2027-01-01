@@ -153,7 +153,7 @@ test('only a safe local filename and matching file can reach history from a publ
   assert.match(path,/^\.space\/attachments\/\d{4}-\d{2}\/Материалы \(2026\)\.custom$/)
   assert.deepEqual(app.workspace.store.read(path),bytes)
   assert.match(app.workspace.store.git(['ls-tree','HEAD','--',path]).toString(),/^100644 blob/)
-  await assert.rejects(call('upload',{path:'outside.custom',base64:bytes.toString('base64')},'raw'),/Expected an image/)
+  await assert.rejects(call('pasteImage',{path:'outside.custom',base64:bytes.toString('base64')},'raw'),/User action required/)
 })
 
 test('redirects, error status, compression, empty files and excess length all fail closed',async t => {

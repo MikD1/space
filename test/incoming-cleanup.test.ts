@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { crc32 } from 'node:zlib'
 import { start } from '../server/http.ts'
-import { rev } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
 import type { Turn } from '../server/driver.ts'
 import { controller, helpers, local } from './control.ts'
@@ -19,7 +18,7 @@ const clear = (turn:Turn,items:Item[],op='cleanup',results:string[]=[]) =>
   turn.call({action:'cleanupIncoming',args:{items,results},requested:true,op}) as Promise<{path:string,status:string}[]>
 const mark = (turn:Turn,item:Item) => turn.call({action:'processed',args:{path:item.path,rev:item.rev}})
 const copy = (turn:Turn,item:Item,to:string,op='keep') =>
-  turn.call({action:'copyIncoming',op,args:{path:item.path,base:item.rev,to},requested:true})
+  turn.call({action:'create',op,args:{path:to,from:{path:item.path,rev:item.rev}},requested:true})
 
 // The ID is part of the PNG bytes, so each rejected fixture has a unique Git object.
 function pixel(index:number) {
@@ -50,13 +49,13 @@ test('300 temporary files, a skill, 30 verified copies and an independent galler
       const items:Item[] = []
       let cursor:unknown
       do {
-        const page = await turn.call({action:'enumerate',args:{folder,cursor,limit:40}}) as {items:Item[],next:unknown}
+        const page = await turn.call({action:'files',args:{inventory:true,folder,cursor,limit:40}}) as {items:Item[],next:unknown}
         items.push(...page.items.map(({path,rev})=>({path,rev})))
         cursor = page.next
       } while (cursor)
       assert.deepEqual(items.map(i=>i.path),names)
-      for (const [i,{path,rev:base}] of items.entries()) {
-        const range = await turn.call({action:'readRange',args:{path,base}}) as {base64:string,next?:number}
+      for (const [i,{path,rev}] of items.entries()) {
+        const range = await turn.call({action:'read',args:{path,rev,as:'bytes'}}) as {base64:string,next?:number}
         assert.deepEqual(Buffer.from(range.base64,'base64'),pixel(i))
         assert.equal(range.next,undefined)
       }
@@ -67,8 +66,8 @@ test('300 temporary files, a skill, 30 verified copies and an independent galler
       }
       for (const [i,name] of album.entries()) await copy(turn,items[i*10],'Birthday/'+name,'select-'+i)
       const text = album.map(name=>'![Photo]('+name+')').join('\n')
-      const args = {path:gallery,base:'absent',text}
-      await turn.call({action:'save',args,op:'gallery',requested:true})
+      const args = {path:gallery,from:{text}}
+      await turn.call({action:'create',args,op:'gallery',requested:true})
       for (let i=0;i<300;i+=100) {
         const result = await clear(turn,items.slice(i,i+100),'clear-'+i,[gallery])
         assert.equal(result.length,100)
@@ -127,10 +126,10 @@ test('a completed gallery without a cleanup instruction leaves all temporary inp
   writeFileSync(join(root,source),pixel(1))
   writeFileSync(join(root,folder,'two.png'),pixel(2))
   const app = await start(root,0,{connect:connectFixture,async run(turn) {
-    const page = await turn.call({action:'enumerate',args:{folder}}) as {items:Item[]}
+    const page = await turn.call({action:'files',args:{inventory:true,folder}}) as {items:Item[]}
     for (const item of page.items) await mark(turn,item)
     await copy(turn,page.items[0],'Saved.png')
-    await turn.call({action:'save',args:{path:'Gallery.md',text:'![One](Saved.png)',base:'absent'},op:'save'})
+    await turn.call({action:'create',args:{path:'Gallery.md',from:{text:'![One](Saved.png)'}},op:'gallery'})
     turn.completed('Saved one photo.',{id:'summary',phase:'final_answer'})
   }})
   t.after(async () => {await app.close();rmSync(root,{recursive:true,force:true})})
@@ -153,14 +152,13 @@ test('temporary progress stays local, survives restart and never approves unproc
   }})
   assert.doesNotMatch(control.turn.prompt,/private.md|private text/)
   const item = {path,rev:app.workspace.store.revision(path)}
-  assert.equal((await call('document',{path,base:item.rev}) as {text:string}).text,original)
+  assert.equal((await call('document',item) as {text:string}).text,original)
   await assert.rejects(call('pin',{path}))
   await assert.rejects(call('cleanupIncoming',{items:[item],results:[]},'missing-flag'),/requested/)
   assert.equal((await clear(control.turn,[item],'early'))[0].status,'unprocessed')
   await mark(control.turn,item)
-  for (const action of ['copyIncoming','cleanupIncoming']) {
-    await assert.rejects(app.execute('local',action,{path},'spoof'))
-  }
+  await assert.rejects(app.execute('local','create',{path:'Private.md',from:item},'spoof'))
+  await assert.rejects(app.execute('local','cleanupIncoming',{items:[item],results:[]},'spoof'))
   await assert.rejects(clear(control.turn,[{...item,path:'Ordinary.md'}]))
   await assert.rejects(clear(control.turn,[{...item,path:'Incoming/../Ordinary.md'}]))
   assert.equal(readFileSync(join(root,path),'utf8'),original)
@@ -177,7 +175,7 @@ test('temporary progress stays local, survives restart and never approves unproc
     await resume.agent({action:'connect'})
     await resume.agent({action:'retry',id:'test',attempt})
     const {turn} = next
-    const list = await turn.call({action:'enumerate',args:{folder}}) as {items:{processed:boolean}[]}
+    const list = await turn.call({action:'files',args:{inventory:true,folder}}) as {items:{processed:boolean}[]}
     assert.ok(list.items[0].processed)
     assert.equal(JSON.parse(turn.prompt).incoming.processed,1)
     put(folder+'/another',original)
@@ -204,9 +202,12 @@ test('cleanup verifies the whole result and protects unsaved inputs and aliases'
   await assert.rejects(copy(turn,items[0],'Taken'))
   assert.equal((await clear(turn,[items[0]],'unsaved'))[0].status,'unsaved')
   await copy(turn,items[0],to,'keep-new')
-  await assert.rejects(call('save',{path:gallery,base:'wrong',text:'incomplete'},'fail'))
+  assert.equal((await clear(turn,[items[0]],'still-pending'))[0].status,'unsaved')
+  await call('move',{path:'Taken',rev:app.workspace.store.revision('Taken'),to:'Original'},'free')
+  await copy(turn,items[0],'Taken','keep-retry')
+  await assert.rejects(call('replace',{path:gallery,rev:'0'.repeat(64),from:{text:'incomplete'}},'fail'))
   await assert.rejects(clear(turn,items,'missing',[gallery]),/Expected/)
-  await call('save',{path:gallery,base:'absent',text:'[one](one)'},'save')
+  await call('create',{path:gallery,from:{text:'[one](one)'}},'gallery')
   put(to,'different')
   await assert.rejects(clear(turn,items,'changed',[gallery]),/Expected/)
   put(to,'keep')
@@ -215,9 +216,9 @@ test('cleanup verifies the whole result and protects unsaved inputs and aliases'
   assert.ok(items.every(item=>existsSync(join(root,item.path))))
   linkSync(join(root,path),join(root,'extra'))
   rmSync(join(root,other))
-  symlinkSync(join(root,'Taken'),join(root,other))
+  symlinkSync(join(root,'Original'),join(root,other))
   assert.deepEqual((await clear(turn,items)).map(i=>i.status),['changed','changed'])
-  assert.equal(readFileSync(join(root,'Taken'),'utf8'),'user')
+  assert.equal(readFileSync(join(root,'Original'),'utf8'),'user')
   assert.ok(existsSync(join(root,path)))
 })
 
@@ -248,15 +249,19 @@ test('cleanup verifies every destination on disk and in HEAD, including earlier 
   const old = {path,rev:store.revision(path)}
   put(path,'current')
   await assert.rejects(copy(turn,old,'First'))
+  assert.equal((await clear(turn,[old],'stale'))[0].status,'unprocessed')
   const item = {path,rev:store.revision(path)}
   await mark(turn,item)
   await copy(turn,item,'First','one')
-  await call('save',{path:gallery,base:'absent',text:'[one](First)'},'save')
+  await call('create',{path:gallery,from:{text:'[one](First)'}},'gallery')
   await assert.rejects(copy(turn,item,'Taken','two'))
   await assert.rejects(clear(turn,[item],'failed',[gallery]),/Expected all selected/)
   await copy(turn,item,'First','one')
   await assert.rejects(clear(turn,[item],'replayed',[gallery]),/Expected all selected/)
-  await copy(turn,item,'Second','retry-two')
+  await copy(turn,item,'Second','other')
+  await assert.rejects(clear(turn,[item],'other-destination',[gallery]),/Expected all selected/)
+  await call('move',{path:'Taken',to:'Original',rev:store.revision('Taken')},'free')
+  await copy(turn,item,'Taken','retry-two')
   put('First','edited')
   await assert.rejects(clear(turn,[item],'edited',[gallery]),/Expected all selected/)
   put('First','current')
@@ -345,7 +350,7 @@ test('cleanup and ordinary mutations cannot reuse each other’s operation IDs',
   assert.ok(!app.workspace.store.git(['log','--format=%B','--all']).includes(item.rev))
   await assert.rejects(clear(control.turn,[item],op),/Operation ID/)
   assert.equal((await clear(control.turn,[item]))[0].status,'removed')
-  await assert.rejects(call('save',{path:'New.md',base:'absent',text:'Hi'},'cleanup'),/Operation ID/)
+  await assert.rejects(call('create',{path:'New.md',from:{text:'Hi'}},'cleanup'),/Operation ID/)
 })
 
 test('interruption after copy publication can be reconciled without repeating the copy',async t => {
@@ -356,7 +361,7 @@ test('interruption after copy publication can be reconciled without repeating th
   const item = {path,rev:store.revision(path)}
   await mark(control.turn,item)
   store.localIncoming = (key,data) => {
-    if (data && JSON.parse(data.toString()).copies[0]?.change) throw Error('interrupted')
+    if (data && JSON.parse(data.toString()).saves[0]?.change) throw Error('interrupted')
     return persist(key,data)
   }
   await assert.rejects(copy(control.turn,item,'Saved'),/interrupted/)
@@ -389,7 +394,7 @@ test('losing an output while journaling a claim preserves the entire shared inpu
   const items = paths.map(path=>({path,rev:store.revision(path)}))
   for (const item of items) await mark(control.turn,item)
   await copy(control.turn,items[0],'Saved')
-  await call('save',{path:'Gallery.md',text:'[One](Saved)',base:'absent'},'gallery')
+  await call('create',{path:'Gallery.md',from:{text:'[One](Saved)'}},'gallery')
   store.localIncoming = (id,data) => {
     const result = persist(id,data)
     if (data && JSON.parse(data.toString()).claim) rmSync(join(root,'Saved'),{force:true})
@@ -407,7 +412,7 @@ test('shared cleanup verifies copies from the assignment history after retry in 
   const item = {path,rev:app.workspace.store.revision(path)}
   await mark(control.turn,item)
   await copy(control.turn,item,'Saved')
-  await call('save',{path:'Gallery.md',text:'[One](Saved)',base:'absent'},'gallery')
+  await call('create',{path:'Gallery.md',from:{text:'[One](Saved)'}},'gallery')
   const {attempt} = await job('travel')
   await agent({action:'stop',id:'travel',attempt})
   const clone = mkdtempSync(join(tmpdir(),'space-travel-'))

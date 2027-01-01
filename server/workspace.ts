@@ -1,13 +1,13 @@
-import { isUtf8 } from 'node:buffer'
 import { createHash, randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import { catalog, describe, validate, type Request, type Result } from '../shared/api.ts'
 import { editCsv, parseCsv } from '../shared/csv.ts'
 import { incoming } from '../shared/incoming.ts'
-import { copyEffect } from './incoming.ts'
+import { inspectFile, readFile, type FileAccess } from './input-file.ts'
+import { writeFile } from './file-write.ts'
 import type { Change, Move, Row } from '../shared/model.ts'
 import { requireChoice, type AgentModel } from '../shared/models.ts'
-import { viewPath } from '../shared/views.ts'
+import { ordinaryViewFile } from '../shared/view-files.ts'
 import { Store, rev, type StoredEdit } from './store.ts'
 import { planPatch } from './patch.ts'
 import { transcriptPath } from './citations.ts'
@@ -22,13 +22,12 @@ import { allowed, availableUploadPath, checkName, checkPath, iconEdit, modelEdit
   readCsvSource, references, removeIcons, settings, settingsPreview, viewMetadata, within, workspaceSettings } from './files.ts'
 export { checkPath } from './files.ts'
 
-export type Actor = {
-  window: string, assignment?: string, attempt?: string,
+export type Actor = FileAccess & {
+  window: string,
   invocation?: { instance:string, name:string, revision:number }
 }
 type Plan = { edits: StoredEdit[], moves?: Move[], kept?: boolean, implementation?:string, variants?:string[] }
-// Only the private download action creates this request. The browser's
-// upload schema and its image-only destination rules stay unchanged.
+// Only the private download action creates this request.
 type Download = {action:'downloadAttachment', args:{path:string,data:Buffer}, hash:string}
 type Pending = { request: Request | Download, window: string, op: string, fingerprint: string, expires: number }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -47,8 +46,7 @@ function draftReceipt(history: History, row: Row, path: string, text: string) {
   return {rev:rev(Buffer.from(saved)), change:row}
 }
 
-// A mutation runs synchronously from validation through publication. No other request,
-// watcher or confirmation can interleave with a partially committed workspace action.
+// A script result can be prepared asynchronously. Publication is synchronous.
 export class Workspace {
   store: Store
   history: History
@@ -78,8 +76,11 @@ export class Workspace {
   execute(action: string, args: unknown, op: string | undefined, actor: Actor) {
     const request = validate(action, args)
     const result = this.run(request, op, actor)
-    catalog[request.action].result.parse(result)
-    return result
+    const validated = (value:unknown) => {
+      catalog[request.action].result.parse(value)
+      return value
+    }
+    return result instanceof Promise ? result.then(validated) : validated(result)
   }
 
   private priorOperation(op:string, hash:string) {
@@ -105,34 +106,32 @@ export class Workspace {
     }}
   }
 
-  copyIncoming(op:string, actor:Required<Pick<Actor,'window'|'assignment'|'attempt'>>,
-    {path,base,to}:{path:string,base:string,to:string}) {
+  private saveFile(request:Extract<Request,{action:'create'|'replace'}>,op:string,actor:Actor) {
+    const {action,args} = request
     const {assignment,attempt} = actor
-    if (!assignment || !attempt || !actor.window || !/^[\w:-]{1,160}$/.test(op))
+    if (!op || op.length > 160 || /^draft:/.test(op) || !actor.window || assignment && !attempt)
       throw Error('Provide a stable op for this change.')
-    checkPath(path)
-    checkPath(to)
-    if (!path.startsWith('Incoming/') || !/^[a-f0-9]{64}$/.test(base)) throw Error('Expected an Incoming file and revision.')
-    if (incoming(to) || /^\.space(?:\/|$)/i.test(to) || viewPath(to))
-      throw Error('Expected a new ordinary workspace file.')
-    const hash = copyEffect(assignment,path,base,to)
-    // A reply may be lost even after cleanup, a move or an explicit Undo.
-    // Return the original receipt and current state without recreating it.
-    let saved = this.priorOperation(op,hash) ?? this.priorEffect(actor,hash)
-    if (!saved) {
-      checkName(this.store.tree(),to)
-      const change:Change = {
-        id:randomUUID(), op, hash, effect:hash, time:new Date().toISOString(),
-        action:'copyIncoming', origin:'Codex', assignment, attempt, paths:[to]
-      }
-      this.store.commit(change,[{path:to,base:'absent',data:{source:path,revision:base}}])
-      this.update([to])
-      this.notify()
-      saved = this.history.findOp(op)
-      if (saved?.id !== change.id) throw Error('Change unavailable. Check recovery status.')
+    // Scratch filenames can change when an interrupted job rebuilds the same bytes.
+    const normalized = 'path' in args.from && args.from.path.startsWith('/scratch/')
+      ? {...args,from:{scratch:args.from.rev},inputs:args.inputs?.toSorted((a,b)=>a.path < b.path ? -1 : 1)}
+      : args
+    const hash = digest([action,normalized,assignment,actor.invocation])
+    const effect = assignment ? hash : undefined
+    const prior = () => this.priorOperation(op,hash) ?? (effect ? this.priorEffect(actor,effect) : undefined)
+    const change:Change = {
+      id:randomUUID(),op,hash,effect,time:new Date().toISOString(),action,assignment,attempt,
+      origin:assignment ? 'Codex' : 'You',paths:[args.path]
     }
-    if (!saved.savedRev) throw Error('Saved version unavailable.')
-    return {change:saved,rev:saved.savedRev}
+    const finish = (saved:Row) => {
+      if (!saved.savedRev) throw Error('Saved version unavailable.')
+      if (saved.id === change.id) {
+        this.update(saved.paths)
+        this.notify()
+      }
+      return {change:saved,rev:saved.savedRev}
+    }
+    const result = prior() ?? writeFile(this,actor,args,change,prior)
+    return result instanceof Promise ? result.then(finish) : finish(result)
   }
 
   private update(paths: string[]) {
@@ -142,11 +141,17 @@ export class Workspace {
 
   private run(request: Request | Download, op: string | undefined, actor: Actor, approval?: string): unknown {
     const { action, args } = request
+    if (action === 'read') return readFile(this.store,actor,args)
+    if (action === 'stat') return inspectFile(this.store,actor,args)
     if ('path' in args) {
       checkPath(args.path)
       if (incoming(args.path) && (action === 'downloadAttachment' || catalog[action].mutation))
         throw Error('Incoming is temporary. Ordinary workspace edits are unavailable there.')
     }
+    if (action === 'create' || action === 'replace') return this.saveFile(request,op ?? '',actor)
+    if (actor.invocation && (action === 'move' || action === 'delete') &&
+      (args.rev === 'dir' || !ordinaryViewFile(args.path) || action === 'move' && !ordinaryViewFile(args.to)))
+      throw Error('Expected an ordinary workspace file.')
     if (action === 'move' && incoming(args.to)) throw Error('Cannot move files into Incoming.')
     if ((action === 'writeDraft' || action === 'finishDraft') &&
         (actor.assignment || actor.invocation || !actor.window)) throw Error('Only the editor can save drafts.')
@@ -164,7 +169,7 @@ export class Workspace {
       }
       case 'modelSettings': return {...modelSettings(this.store), models:this.models}
       case 'sources': return sources(this.store)
-      case 'files': return listFiles(this.store,args)
+      case 'files': return listFiles(this.store,args,actor)
       case 'csv': {
         const data = readCsvSource(this.store,args.path)
         if (!data) throw Error('File unavailable: ' + args.path)
@@ -206,22 +211,6 @@ export class Workspace {
       case 'preview':
         if (actor.assignment || actor.invocation || !actor.window) throw Error('Only the browser can preview files.')
         return preview(this.store,args.path,args.base)
-      case 'read':
-      case 'resource': {
-        const base = actor.assignment || incoming(args.path)
-          ? action === 'resource' ? args.base : this.store.revision(args.path)
-          : undefined
-        const data = base === undefined ? this.store.read(args.path) : this.store.readPreview(args.path,base,32*1024*1024,
-          'Use the readRange action or a script for large files.').data
-        if (!Buffer.isBuffer(data)) throw Error('File unavailable: ' + args.path)
-        const revision = base ?? rev(data)
-        if (action === 'resource') {
-          if (revision !== args.base) throw Error('Resource changed')
-          return { path: args.path, rev: revision, base64: data.toString('base64') }
-        }
-        if (!isUtf8(data) || data.includes(0)) throw Error('Not a UTF-8 text file')
-        return { path: args.path, rev: revision, text: data.toString() }
-      }
       case 'confirm': {
         const item = this.pending.get(args.token)
         if (actor.assignment || !item || item.expires < Date.now() || item.window !== actor.window)
@@ -234,8 +223,8 @@ export class Workspace {
       case 'inspect': throw Error('Window unavailable')
     }
     if (!op || op.length > 160) throw Error('An operation ID is required')
-    const identity = request.action === 'downloadAttachment' ? request.hash : digest([action,args,actor.assignment])
-    const hash = actor.invocation ? digest([action,args,actor.assignment,actor.invocation]) : identity
+    const hash = request.action === 'downloadAttachment' ? request.hash :
+      digest([action,args,actor.assignment,actor.invocation])
     const prior = this.priorOperation(op,hash)
     if (prior && !prior.members) return action === 'writeDraft'
       ? draftReceipt(this.history,prior,args.path,args.text) : { change: prior }
@@ -244,7 +233,7 @@ export class Workspace {
     if (action !== 'writeDraft' && /^draft:[a-f0-9-]{36}:\d+$/.test(op)) throw Error('Operation ID reused outside the editor')
     // A fresh temporary thread may choose a new operation ID after losing
     // a reply. Match the exact logical request across attempts as well.
-    const effect = actor.attempt ? identity : undefined
+    const effect = actor.attempt ? hash : undefined
     if (effect && !prior && !['undoGroup','redoGroup'].includes(action)) {
       const completed = this.priorEffect(actor,effect)
       if (completed) return {change:completed}
@@ -297,8 +286,8 @@ export class Workspace {
           plan = this.history.restore(args)
           break
         case 'writeDraft':
-        case 'save':
-          if (action === 'writeDraft' && (args.base === 'absent' || within(args.path,'.space/views')))
+        case 'editText':
+          if (args.base === 'absent' || within(args.path,'.space/views'))
             throw Error('Expected an existing editable file.')
           plan = planSave(this.store,args.path,args.base,args.text)
           if (action === 'writeDraft' && !plan.moves) {
@@ -310,7 +299,7 @@ export class Workspace {
           if (action === 'writeDraft') accepted = this.store.checkWrite(actor.window,op)
           break
         case 'move':
-          plan = planMove(this.store,args.path,args.to,undefined,args.base)
+          plan = planMove(this.store,args.path,args.to,undefined,args.rev)
           break
         case 'icon':
           plan = { edits:[iconEdit(this.store,args.path,args.icon)] }
@@ -320,9 +309,11 @@ export class Workspace {
           plan = { edits:[modelEdit(this.store,args.base,args.scope,args.choice)] }
           break
         case 'downloadAttachment':
-        case 'upload': {
+        case 'pasteImage': {
+          if (action === 'pasteImage' && !/^\.space\/attachments\/\d{4}-(?:0[1-9]|1[0-2])\/[^/]+$/.test(args.path))
+            throw Error('Expected an editor attachment path.')
           const extension = extname(args.path)
-          if (action === 'upload' && (!/^\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(extension) || !args.base64))
+          if (action === 'pasteImage' && (!/^\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(extension) || !args.base64))
             throw Error('Expected an image')
           const tree = this.store.tree()
           const rename = action === 'downloadAttachment' || args.onConflict === 'rename'
@@ -337,10 +328,10 @@ export class Workspace {
           plan = { edits: [{ path: args.path, base: 'absent', data: 'dir' }] }
           break
         case 'delete': {
-          if (this.store.revision(args.path) !== args.base || args.base === 'absent')
-            throw Error('Deletion target changed')
           const entries = this.store.tree().filter(e => e.path === args.path || e.path.startsWith(args.path + '/'))
-          if (!entries.length) throw Error('Target missing')
+          const target = entries.find(e => e.path === args.path)
+          if (!target || target.rev !== args.rev || target.dir !== (args.rev === 'dir'))
+            throw Error('Deletion target changed')
           plan = { edits: [
             ...entries.reverse().map(e => ({ path: e.path, base: e.rev, data: null })),
             ...removeIcons(this.store,new Set(entries.map(e => e.path)))
@@ -388,7 +379,7 @@ export class Workspace {
         implementation:plan.implementation, variants:plan.variants,
         origin: actor.assignment ? 'Codex' : 'You', assignment: actor.assignment,
         attempt:actor.attempt, effect,
-        action: inverse ? (redo ? 'redo' : 'undo') : action === 'writeDraft' ? 'save' : action,
+        action: inverse ? (redo ? 'redo' : 'undo') : action === 'writeDraft' ? 'editText' : action,
         paths: edits.map(e => e.path).filter(path => !transcriptPath(path)),
         dirsBefore: edits.filter(e => e.base === 'dir').map(e => e.path),
         dirsAfter: edits.filter(e => e.data === 'dir').map(e => e.path),

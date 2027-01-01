@@ -125,7 +125,7 @@ test('Chat keeps questions, unclassified text, partial answers and edits outside
       delta('I found your travel notes.',{id:'one',phase:'commentary'})
       const path = await call({action:'ask',args:{question}})
       delta('I will save your guide.',{id:'two',phase:'commentary'})
-      await call({action:'save',op:'save',requested:true,args:{path,base:'absent',text:'Kyoto'}})
+      await call({action:'create',op:'save',requested:true,args:{path,from:{text:'Kyoto'}}})
       const stopped = once(signal,'abort')
       await Promise.race([ready.promise,stopped])
       delta('The list is unranked.',{id:'unclassified'})

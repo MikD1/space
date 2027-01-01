@@ -16,6 +16,8 @@ If the file changed on disk, choose **Compare**. Copy any text you need from bot
 
 ## Filenames and headings
 
+These rules apply to editing and renaming a note. [Replacing the entire file](workspace.md#create-or-replace-a-file) keeps its path even if the new heading differs.
+
 Space keeps the first level-one heading and filename in sync if they previously matched. For example, renaming `Apartment.md` in **Files** updates `# Apartment`. Editing that heading renames the file when you leave the line or save. Independent headings and code blocks stay unchanged. [Personal instructions and skills](skills.md#customize-a-workspace) have fixed filenames. Their headings are independent.
 
 Names must be nonempty and unique in the folder, ignoring case. A leading dot and the characters `\ / : * ? " < > |` are invalid. The `.view.md` suffix is reserved for saved views.

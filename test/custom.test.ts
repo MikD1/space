@@ -300,10 +300,10 @@ test('a pulled shelf can render and subscribe but only one deliberate edit chang
     const blocked = () => {statusNode.textContent = 'Rejected ' + (++denied)}
     button.onclick = event => Space.invoke(event,'read').catch(blocked)
     async function update() {
-      const {path,rev,text} = await Space.query('read',{path:Space.settings.source})
+      const {ref,text} = await Space.files.read({path:Space.settings.source})
       await Space.publish({actions:[{
-        name:'read',description:'Mark as read',action:'save',
-        args:{path,base:rev,text:text.replace('[ ]','[x]')}
+        name:'read',description:'Mark as read',action:'replace',
+        args:{...ref,from:{text:text.replace('[ ]','[x]')}}
       }]})
       await Space.invoke(undefined,'read').catch(blocked)
       button.click()
@@ -343,7 +343,7 @@ test('a view opened without a file follows its source through a move and undo',a
   const view = frame(page)
   await view.getByText('3 books').waitFor()
   const to = 'Books/Library.md'
-  await service.execute('manual','move',{path:shelf,to,base:service.workspace.store.revision(shelf)},'rename')
+  await service.execute('manual','move',{path:shelf,to,rev:service.workspace.store.revision(shelf)},'rename')
   await view.locator('option[value="Books/Library.md"]:checked').waitFor({state:'attached'})
   await view.getByText('3 books').waitFor()
   await save(page,'Shelf')

@@ -6,6 +6,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
 import { Diagram } from './diagram.tsx'
 import { fillPreview } from './preview.ts'
+import { readBytes } from '../sdk/files.ts'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Nodes } from 'mdast'
@@ -83,7 +84,7 @@ function suggest(app: SpaceWindow, context: CompletionContext) {
   return {from: match.from + 2, to: context.pos + trailing.length, options, filter: false}
 }
 
-function base64(file: File) {
+function base64(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(reader.error)
@@ -113,9 +114,9 @@ function insertImage(app: SpaceWindow, view: EditorView, event: ClipboardEvent |
       const extension = file.name.match(imageType)![0]
       const stem = file.name.slice(0, -extension.length).replace(/[\\/:*?"<>|]/g, '-').replace(/^\.+/, '') || 'image'
       const desired = '.space/attachments/' + localDate().slice(0, 7) + '/' + stem + extension
-      const change = await app.mutate('upload', {path: desired, base64: await base64(file), onConflict: 'rename'})
-      if (!change?.paths[0]) throw Error('Could not determine where the image was saved.')
-      target = change.paths[0]
+      const result = await app.mutate('pasteImage', {path: desired, base64: await base64(file), onConflict: 'rename'})
+      if (!result?.change.paths[0]) throw Error('Could not determine where the image was saved.')
+      target = result.change.paths[0]
     }
     if (page !== app.page || !view.dom.isConnected) {
       const hint = target.startsWith('.space/') ? ' Enable “Show .space folder” in Settings.' : ''
@@ -252,12 +253,14 @@ function Image({app, file, alt}: {app: SpaceWindow, file: Entry, alt: string}) {
   const [src, setSrc] = useState('')
   const {path, rev} = file
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
+    const {signal} = controller
     const format = path.match(imageType)![1].toLowerCase().replace(/^jpg$/, 'jpeg')
-    app.link.call<{base64: string}>('resource', {path, base: rev}).then(data => {
-      if (active) setSrc('data:image/' + format + ';base64,' + data.base64)
-    }).catch(() => { if (active) setSrc('') })
-    return () => { active = false }
+    readBytes((action,args) => app.link.call(action,args),{path,rev},signal,32*1024*1024).then(async ({bytes}) => {
+      const data = await base64(new Blob([bytes]))
+      if (!signal.aborted) setSrc('data:image/' + format + ';base64,' + data)
+    }).catch(() => { if (!signal.aborted) setSrc('') })
+    return () => controller.abort()
   }, [app, path, rev, app.link.connected])
   return src ? <img src={src} alt={alt}/> : <span>{alt || path}</span>
 }

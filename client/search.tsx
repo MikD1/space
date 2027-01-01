@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, CornerDownLeft, Eye, EyeOff, FileSpreadsheet, FileT
   MessageSquareText, PanelLeft, Search, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import type { SpaceWindow } from './window.ts'
 import { fold, matchRange, type SearchHit, type SearchResult, type Coverage as Scope } from '../shared/search.ts'
-import type { WindowState } from '../shared/api.ts'
+import type { FileStat, WindowState } from '../shared/api.ts'
 import { viewIcon } from './view-icons.ts'
 import { pending } from './agent.ts'
 import { AgentError, Connect, Explanation, Progress } from './assignment.tsx'
@@ -194,8 +194,8 @@ export function SearchSpace({app}:{app:SpaceWindow}) {
           } else {
             close()
             app.run(async () => {
-              const disk = await app.link.call<{rev:string}>('read',{path:hit.path})
-              if (disk.rev !== hit.rev) throw Error('This search result changed. Search again.')
+              const {ref} = await app.link.call<FileStat>('stat',{path:hit.path})
+              if (ref.rev !== hit.rev) throw Error('This search result changed. Search again.')
               await app.open(hit.path,newTab,hit.to > hit.from ? [hit.from,hit.to] : undefined,false,false,true)
             })
           }

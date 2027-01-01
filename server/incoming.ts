@@ -5,23 +5,24 @@ import { setImmediate } from 'node:timers/promises'
 import { z } from 'zod'
 import { checkPath, checkPermanent } from './files.ts'
 import { inputRevision, openInput, openParent } from './input-file.ts'
+import type { Row } from '../shared/model.ts'
 import type { Store } from './store.ts'
 import type { Workspace } from './workspace.ts'
 
 const path = z.string().min(1).max(4096)
 const revision = z.string().regex(/^[a-f0-9]{64}$/)
 const input = z.strictObject({path:path.startsWith('Incoming/'),rev:revision})
+const dependencies = z.array(input).min(1)
 type Input = z.infer<typeof input>
-export const copyArgs = z.strictObject({path:input.shape.path,base:revision,to:path})
 export const cleanupArgs = z.strictObject({
   items:z.array(input).min(1).max(100).describe('Exact processed revisions, up to 100 per call. Never include a folder.'),
-  results:z.array(path).describe('Every shared result such as the saved gallery note. Space also verifies the copies. Use [] only for independent inputs.')
+  results:z.array(path).describe('Every shared result such as the saved gallery note. Space also verifies associated saves. Use [] only for independent inputs.')
 })
 const outcome = z.strictObject({path,status:z.enum(['removed','changed','unprocessed','unsaved','uncertain'])})
 const receipt = z.strictObject({op:z.string(),hash:revision,items:z.array(outcome)})
 const schema = z.strictObject({
   processed:z.array(input),
-  copies:z.array(input.extend({to:path,change:z.string().optional()})),
+  saves:z.array(z.strictObject({inputs:dependencies,to:path,effect:revision,previous:z.string().optional(),change:z.string().optional()})),
   cleanups:z.array(receipt),
   claim:z.strictObject({op:z.string(),path:input.shape.path,token:z.uuid()}).optional()
 })
@@ -31,7 +32,7 @@ type Receipt = z.infer<typeof receipt>
 // Neither the processed inputs nor cleanup receipts belong to the Git job.
 function load(store:Store,id:string):Progress {
   const data = store.localIncoming(id)
-  return data ? schema.parse(JSON.parse(data.toString())) : {processed:[],copies:[],cleanups:[]}
+  return data ? schema.parse(JSON.parse(data.toString())) : {processed:[],saves:[],cleanups:[]}
 }
 
 function save(store:Store,id:string,state:Progress) {
@@ -46,20 +47,45 @@ export function usedCleanupOp(store:Store,id:string,op:string) {
   return load(store,id).cleanups.some(entry => entry.op === op)
 }
 
-export function copyEffect(id:string,path:string,base:string,to:string) {
-  return createHash('sha256').update(JSON.stringify(['copyIncoming',id,path,base,to])).digest('hex')
+// A crash can leave Git ahead of the local receipt. Only a new change
+// matching the pending fingerprint can complete that particular intent.
+function reconcile(state:Progress,rows:Row[]) {
+  let changed = false
+  for (const intent of state.saves) {
+    if (intent.change) continue
+    const row = rows.find(row => row.incoming && row.effect === intent.effect && row.paths[0] === intent.to)
+    if (row && row.id !== intent.previous) {
+      intent.change = row.id
+      changed = true
+    }
+  }
+  return changed
 }
 
-// Git can publish a copy just before the local receipt is written. Reconcile
-// the intent with the committed operation without reissuing a write.
-function reconcileCopies(workspace:Workspace,id:string,state:Progress) {
-  if (!state.copies.some(copy => !copy.change)) return
-  const rows = workspace.history.rows().filter(row => row.assignment === id && row.action === 'copyIncoming')
-  for (const copy of state.copies) {
-    if (copy.change) continue
-    const effect = copyEffect(id,copy.path,copy.rev,copy.to)
-    copy.change = rows.find(row => row.effect === effect)?.id
+// Save and cleanup are mutually exclusive per assignment. A fresh rebuild
+// supersedes a pending intent only for the same destination and input set.
+export function trackSave(workspace:Workspace,id:string,inputs:Input[],to:string,effect:string,
+  publish:()=>Row|Promise<Row>) {
+  const {store,history} = workspace
+  const state = load(store,id)
+  const rows = history.rows().filter(row => row.assignment === id)
+  reconcile(state,rows)
+  inputs = dependencies.parse(inputs).sort((a,b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  const previous = rows.find(row => row.incoming && row.effect === effect)?.id
+  state.saves = state.saves.filter(item => item.change || item.to !== to || JSON.stringify(item.inputs) !== JSON.stringify(inputs))
+  state.saves.push({inputs,to,effect,previous})
+  save(store,id,state)
+  function complete(change:Row) {
+    // Processing another input can finish while the output streams.
+    const current = load(store,id)
+    const intent = current.saves.find(item => !item.change && item.effect === effect)
+    if (!intent) throw Error('Incoming save record unavailable.')
+    intent.change = change.id
+    save(store,id,current)
+    return change
   }
+  const result = publish()
+  return result instanceof Promise ? result.then(complete) : complete(result)
 }
 
 export function markInput(store:Store,id:string,record:Input) {
@@ -74,68 +100,65 @@ export function markInput(store:Store,id:string,record:Input) {
   return record
 }
 
-export function copyInput(workspace:Workspace,id:string,attempt:string,window:string,op:string,args:z.infer<typeof copyArgs>) {
-  checkPath(args.path)
-  checkPermanent(args.to)
-  const state = load(workspace.store,id)
-  reconcileCopies(workspace,id,state)
-  // Retain a failed or interrupted copy request as a cleanup blocker until
-  // a successful retry for that source, even if the original reply was lost.
-  let record = state.copies.find(item => item.path === args.path && item.rev === args.base && item.to === args.to)
-  const pending = state.copies.filter(item => !item.change && item.path === args.path)
-  const retry = !record && (pending.find(item => item.to === args.to) ?? pending.find(item => item.rev === args.base))
-  if (!record) {
-    record = {path:args.path,rev:args.base,to:args.to}
-    state.copies.push(record)
-    save(workspace.store,id,state)
-  }
-  const result = workspace.copyIncoming(op,{window,assignment:id,attempt},args)
-  record.change = result.change.id
-  // Only a new save can resolve a failed selection. A replay of another
-  // destination leaves outstanding copies blocked.
-  if (retry) state.copies.splice(state.copies.indexOf(retry),1)
-  save(workspace.store,id,state)
-  return result
-}
-
 function verifiedOutputs(workspace:Workspace,id:string,state:Progress,results:string[]) {
   const {store,history} = workspace
-  reconcileCopies(workspace,id,state)
   const rows = history.rows().filter(row => row.assignment === id)
-  const copies = rows.filter(row => row.action === 'copyIncoming')
-  const sources = new Map(state.copies.map(copy => [copy.change,copy]))
+  reconcile(state,rows)
+  const sources = new Map(state.saves.map(intent => [intent.change,intent]))
   const failed = new Set<string>()
-  const checks:{rev?:string,valid:()=>boolean}[] = []
-  function verify(path:string,commit:string,rev?:string) {
-    const current = store.verifiedOutput(path,commit)
-    if (!current || workspace.hasUnsavedDraft(path)) return false
-    checks.push({rev,valid:() => !workspace.hasUnsavedDraft(path) && current()})
-    return true
+  const processed = new Map(state.processed.map(item => [item.path,item.rev]))
+  const draft = (path:string) => workspace.hasUnsavedDraft(path) || store.draftWrites().some(item => item.path === path)
+  const checks:{revs?:Set<string>,valid:()=>boolean}[] = []
+  function verify(path:string,commit:string,revs?:Set<string>) {
+    try {
+      const current = store.verifiedOutput(path,commit)
+      if (!current || draft(path)) return false
+      checks.push({revs,valid:() => !draft(path) && current()})
+      return true
+    } catch { return false }
   }
-  for (const copy of state.copies) {
-    if (!copy.change || !copies.some(row => row.id === copy.change && row.paths[0] === copy.to))
-      failed.add(copy.rev)
+  // An assignment may have arrived in a clone without its local evidence.
+  // Git alone cannot identify which scans an output used.
+  for (const row of rows) {
+    if (!row.incoming) continue
+    const intent = sources.get(row.id)
+    if (intent?.effect !== row.effect || intent?.to !== row.paths[0])
+      throw Error('Expected all selected results to have local input records before cleanup.')
   }
-  // An unfinished assignment can travel in a clone without the local
-  // receipts. Every shared selection must still be present and applied.
-  for (const row of copies) {
-    const source = sources.get(row.id)
-    if (!results.length && !source) continue
-    if (row.state !== 'Applied' || !verify(row.paths[0],row.commit,source?.rev)) {
-      if (!source) throw Error('Expected all selected copies to be saved and unchanged before cleanup.')
-      failed.add(source.rev)
+  const destinations = new Set<string>()
+  for (const intent of state.saves) {
+    if (!intent.change || !rows.some(row => row.incoming && row.id === intent.change)) {
+      // A replacement with its own processed revision is a different input.
+      // Keep the unresolved intent, but do not attribute it to the new arrival.
+      for (const item of intent.inputs) {
+        if (!processed.has(item.path) || processed.get(item.path) === item.rev) failed.add(item.rev)
+      }
+    } else destinations.add(intent.to)
+  }
+  // Only the most recent applied whole-file save can cover inputs. Earlier
+  // inputs absent from that result stay in Incoming even when bytes match.
+  for (const path of destinations) {
+    const row = rows.find(row => row.state === 'Applied' && (row.action === 'create' || row.action === 'replace') && row.paths[0] === path)
+    const covered = new Set(row && sources.get(row.id)?.inputs.map(item => item.rev))
+    if (!row || !covered.size || !verify(path,row.commit,covered)) covered.clear()
+    for (const intent of state.saves) {
+      if (intent.change && intent.to === path)
+        for (const item of intent.inputs) if (!covered.has(item.rev)) failed.add(item.rev)
     }
   }
-  if (results.length && failed.size) throw Error('Expected all selected copies to be saved and unchanged before cleanup.')
+  let shared = false
   for (const path of results) {
     checkPermanent(path)
     const row = rows.find(row => row.state === 'Applied' && row.paths.includes(path))
     if (!row || !verify(path,row.commit))
       throw Error('Expected a saved, unchanged assignment result before cleanup.')
+    // A gallery note can refer to any selection in this assignment.
+    if (!row.incoming) shared = true
   }
+  if (shared && failed.size) throw Error('Expected all selected results to be saved and unchanged before cleanup.')
   return (rev:string) => {
     if (failed.has(rev)) return false
-    try { return checks.every(check => !results.length && check.rev !== rev || check.valid()) }
+    try { return checks.every(check => !shared && check.revs && !check.revs.has(rev) || check.valid()) }
     catch { return false }
   }
 }
@@ -180,11 +203,14 @@ function recoverClaim(store:Store,id:string,state:Progress) {
   } finally { closeSync(directory) }
 }
 
-export function resumeIncoming(store:Store,id:string) {
+export function resumeIncoming({store,history}:Workspace,id:string) {
   const state = load(store,id)
   recoverClaim(store,id,state)
-  if (state.processed.length || state.cleanups.length || state.copies.length)
-    return {processed:state.processed.length,cleanups:state.cleanups.map(({op,items}) => ({
+  if (state.saves.some(item => !item.change) && reconcile(state,history.rows().filter(row => row.assignment === id)))
+    save(store,id,state)
+  const pending = new Set(state.saves.filter(item => !item.change).map(item => item.to))
+  if (state.processed.length || state.cleanups.length || state.saves.length)
+    return {processed:state.processed.length,pending:[...pending],cleanups:state.cleanups.map(({op,items}) => ({
       op,removed:items.filter(i => i.status==='removed').length,skipped:items.filter(i => i.status!=='removed').length
     }))}
 }

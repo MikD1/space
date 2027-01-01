@@ -58,10 +58,10 @@ test('one row update keeps untouched fields and undo restores the entire edit',a
   const edit = {kind:'updateRow',row:0,changes:[{column:2,value:'19,50'},{column:1,value:'20'}]}
   const operation = binding('editCsv',{path,base,edit})
   const apply = (id:string) => app.execute('window',operation.action,operation.args,id) as Promise<{change:Row}>
-  const {change} = await apply('save')
+  const {change} = await apply('editText')
   const updated = original.replace('"010";001','"20";19,50')
   assert.equal(String(store.read(path)),updated)
-  assert.deepEqual(await apply('save'),{change})
+  assert.deepEqual(await apply('editText'),{change})
   await assert.rejects(apply('stale'),/Stale revision/)
   assert.equal(history.rows().length,1)
   assert.deepEqual(history.detail(change.id),[{path,before:original,after:updated}])
@@ -87,7 +87,7 @@ test('invalid changes reject the whole row before any cell is written',async t=>
   assert.equal(history.rows().length,0)
 })
 
-test('a view cannot replace a CSV, change its shape, escape ordinary paths or target a stale row',async t=>{
+test('a view can manage whole CSV files while row edits require a valid shape and current revision',async t=>{
   const files = {[path]:text,'Data.md':text,'.space/attachments/Table.csv':text}
   const {app,put} = await local(t,files)
   const run = (action:string,args:object) => app.execute('window',action,args,'attempt')
@@ -98,9 +98,9 @@ test('a view cannot replace a CSV, change its shape, escape ordinary paths or ta
     await assert.rejects(run('editCsv',{path:name,base,edit}))
   }
   assert.throws(()=>binding('open',{path,selection:[0,1]}))
-  assert.throws(()=>binding('save',{path,base,text:'Replacement'}))
-  assert.throws(()=>binding('delete',{path,base}))
-  assert.throws(()=>binding('move',{path,base,to:'Note.md'}))
+  assert.ok(binding('replace',{path,rev:base,from:{text:'Replacement'}}))
+  assert.ok(binding('delete',{path,rev:base}))
+  assert.ok(binding('move',{path,rev:base,to:'Note.md'}))
   for(const request of [{...edit,column:-1},{...edit,value:13},{...edit,row:0.1},{...edit,other:1},
     {kind:'deleteColumn',column:1},{kind:'renameColumn',column:0,name:'other'}]){
     assert.throws(()=>binding('editCsv',{path,base,edit:request}))
@@ -146,11 +146,11 @@ test('agent saves and patches preserve unrelated field line breaks and publish p
   const patch = '*** Begin Patch\n*** Update File: '+file+'\n@@\n "Coffee\n and cake",4\n-Porto,32\n+Lisbon,32\n*** End Patch'
   await call('patch',{base:revision(draft),patch},'city')
   const newPath = 'New.csv'
-  await call('save',{path:newPath,base:'absent',text:'key,value\n01,x'},'new')
+  await call('create',{path:newPath,from:{text:'key,value\n01,x'}},'new')
   assert.equal(String(store.read(newPath)),'key,value\n01,x')
   assert.equal(String(store.read(file)),draft.replace('Porto','Lisbon'))
   await assert.rejects(call('patch',{base:revision(draft),patch},'stale'))
-  await assert.rejects(call('save',{path:newPath,base:'absent',text:'bad'},'stale2'))
+  await assert.rejects(call('create',{path:newPath,from:{text:'bad'}},'stale2'))
   assert.deepEqual(app.workspace.history.rows().map(r=>r.origin),['Codex','Codex','You'])
 })
 
@@ -169,7 +169,7 @@ test('binary, oversized and protected originals cannot become CSV text through a
   const writer = store.openWriter()
   for(const [name,bytes] of Object.entries(bad)){
     const args = {path:name,base:store.revision(name)}
-    await assert.rejects(app.execute(writer,'save',{...args,text:'new'},'save'))
+    await assert.rejects(app.execute(writer,'editText',{...args,text:'new'},'editText'))
     await assert.rejects(app.execute(writer,'writeDraft',{...args,text:'new'},'draft:'+writer+':1'))
     await assert.rejects(app.execute(writer,'csv',{path:name}))
     await assert.rejects(app.execute(writer,'editCsv',{...args,edit},'bad'))
@@ -177,11 +177,11 @@ test('binary, oversized and protected originals cannot become CSV text through a
       patch:'*** Begin Patch\n*** Delete File: '+name+'\n*** End Patch'},'bad'))
     assert.deepEqual(store.read(name),Buffer.from(bytes))
   }
-  await assert.rejects(app.execute(writer,'save',{path,base,text:large},'too-large'))
+  await assert.rejects(app.execute(writer,'editText',{path,base,text:large},'too-large'))
   await assert.rejects(app.execute(writer,'editCsv',{path,base,edit:{...edit,value:large}},'too-large'))
   await assert.rejects(app.execute(writer,'csv',{path:'Broken.csv'}))
   assert.equal(app.workspace.history.rows().length,0)
-  await app.execute(writer,'save',{path:'Broken.csv',base:store.revision('Broken.csv'),text:'Name,Cost\nTrain,23'},'fix')
+  await app.execute(writer,'editText',{path:'Broken.csv',base:store.revision('Broken.csv'),text:'Name,Cost\nTrain,23'},'fix')
   assert.equal(String(store.read('Broken.csv')),'Name,Cost\nTrain,23')
 })
 
@@ -192,7 +192,7 @@ test('CSV undo preserves later edits on another record and keeps altered or ambi
   let counter = 0
   const run = async (action:string,args:object) =>
     (await app.execute('window',action,args,'step'+counter++) as {change:Row}).change.id
-  const replace = (text:string)=>run('save',{path,base:store.revision(path),text})
+  const replace = (text:string)=>run('editText',{path,base:store.revision(path),text})
   const change = ()=>run('editCsv',{path,base:store.revision(path),edit:{...edit,value:'42'}})
   const id = await change()
   const later = original.replace(',4',',6')

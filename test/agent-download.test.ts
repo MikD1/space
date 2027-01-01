@@ -20,7 +20,7 @@ test('Chat downloads a poster once and a nested film note displays the local cop
   const driver = fixture([
     {action:'actions',args:{names:['downloadAttachment']},expect:'"requiresOperationId":true'},
     {action:'downloadAttachment',args,op:'poster',requested:true,expect:path},
-    {action:'save',args:{path:note,base:'absent',text},op:'film',requested:true,expect:note},
+    {action:'create',args:{path:note,from:{text}},op:'film',requested:true,expect:note},
     {delta:'Poster saved.'}
   ])
   const requests:string[] = []
@@ -38,7 +38,7 @@ test('Chat downloads a poster once and a nested film note displays the local cop
   const job = (await agent({action:'status'})).jobs[0]
   const {history,store} = service.workspace
   const rows = history.rows().reverse()
-  assert.deepEqual(rows.map(row => row.action),['downloadAttachment','save'])
+  assert.deepEqual(rows.map(row => row.action),['downloadAttachment','create'])
   assert.deepEqual(job.changes,rows.map(row => row.id))
   assert.deepEqual(job.unsolicited,[])
   assert.deepEqual(store.git(['show','HEAD:'+path]),png)
@@ -98,18 +98,20 @@ test('downloaded documents and archives keep their bytes, revisions and relative
   assert.deepEqual(app.workspace.store.read(second),files.get('new-list')!.data)
   const note = 'Films/Festival.md'
   const text = '[Guide](../'+guide+'#page=1) [Films](../'+list+') [Archive](../'+zip+')'
-  await call('save',{path:note,base:'absent',text},'festival-note')
+  await call('create',{path:note,from:{text}},'festival-note')
   for (const [path,data] of [[guide,pdf],[list,csv],[zip,archive]] as const) {
     assert.match(path,/^\.space\/attachments\/\d{4}-\d{2}\//)
-    const base = rev(data)
-    assert.deepEqual(await call('resource',{path,base}),{path,rev:base,base64:data.toString('base64')})
+    const ref = {path,rev:rev(data)}
+    assert.partialDeepStrictEqual(await call('read',{...ref,as:'bytes'}),{
+      ref,offset:0,size:data.length,base64:data.subarray(0,4096).toString('base64')
+    })
     assert.deepEqual(await call('references',{path}),{references:[note]})
     await assert.rejects(call('attachment',{path}),/Expected a local workspace image/)
   }
-  assert.partialDeepStrictEqual(await call('document',{path:guide,base:rev(pdf),page:1}),{text:'Festival programme'})
-  assert.partialDeepStrictEqual(await call('document',{path:list,base:rev(csv)}),{text:csv.toString()})
+  assert.partialDeepStrictEqual(await call('document',{path:guide,rev:rev(pdf),page:1}),{text:'Festival programme'})
+  assert.partialDeepStrictEqual(await call('document',{path:list,rev:rev(csv)}),{text:csv.toString()})
   const to = 'Films/Programme.pdf'
-  const {change} = await call('move',{path:guide,to,base:rev(pdf)},'move') as {change:Row}
+  const {change} = await call('move',{path:guide,to,rev:rev(pdf)},'move') as {change:Row}
   const {store} = app.workspace
   assert.equal(String(store.read(note)),text.replace('../'+guide,'Programme.pdf'))
   assert.deepEqual(store.read(to),pdf)

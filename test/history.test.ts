@@ -27,7 +27,7 @@ test('interrupted group undo survives restart and skips a separate undo', t => {
   function commit(edits:StoredEdit[], fields:Partial<Change> = {}) {
     const id = randomUUID()
     store.commit({id, op:id, hash:id, time:new Date().toISOString(), origin:'Codex', assignment:'a',
-      action:'save', paths:edits.map(e => e.path), ...fields}, edits)
+      action:'editText', paths:edits.map(e => e.path), ...fields}, edits)
     assert.equal(history.findOp(id)?.id, id)
     return id
   }
@@ -64,7 +64,7 @@ test('existing initial commit is readable and external history survives a full c
   execFileSync('git',['-C',root,'-c','user.name=Tester','-c','user.email=t@example.org','commit','-qm','Initial'])
   const store = new Store(root)
   const actor = 'You'
-  store.commit({id:'c',op:'o',hash:'h',time:'2026-12-21',origin:actor,action:'save',paths:[path]},
+  store.commit({id:'c',op:'o',hash:'h',time:'2026-12-21',origin:actor,action:'editText',paths:[path]},
     [{path,base:store.revision(path),data:Buffer.from('change')}])
   const clone = join(root,'copy')
   execFileSync('git',['clone','-q','--no-local',root,clone])
@@ -83,8 +83,8 @@ test('undo follows a verified move and repairs newly added references', async t 
   writeFileSync(join(root,path),'# Draft\n')
   const app = new Workspace(root)
   const execute = (action:string,args:object) => (app.execute(action,args,randomUUID(),{window:'local'}) as {change:Change}).change.id
-  const edit = execute('save',{path,base:app.store.revision(path),text:'# Draft\nKeep apples\n'})
-  const move = execute('move',{path,base:app.store.revision(path),to:target})
+  const edit = execute('editText',{path,base:app.store.revision(path),text:'# Draft\nKeep apples\n'})
+  const move = execute('move',{path,rev:app.store.revision(path),to:target})
   const link = 'See [[Result]]\n'
   writeFileSync(join(root,'Link.md'),link)
   app.poll()
@@ -109,7 +109,7 @@ test('undo of an earlier move cannot take a replacement at an intermediate path'
   t.after(() => rmSync(root, {force:true, recursive:true}))
   writeFileSync(join(root,'A.md'),'Original')
   const app = new Workspace(root)
-  const move = (path:string, to:string) => app.execute('move',{path,to,base:app.store.revision(path)},randomUUID(),{window:'test'}) as {change:Change}
+  const move = (path:string, to:string) => app.execute('move',{path,to,rev:app.store.revision(path)},randomUUID(),{window:'test'}) as {change:Change}
   const {change} = move('A.md','B.md')
   move('B.md','C.md')
   writeFileSync(join(root,'B.md'),'Replacement')
@@ -126,10 +126,10 @@ test('undo cannot relocate a replacement after a confirmed deletion', async t =>
   writeFileSync(join(root,'Ref.md'),'[[Old]]')
   const app = new Workspace(root)
   const execute = (action:string,args:object) => app.execute(action,args,randomUUID(),{window:'test'}) as {change:Change,token:string}
-  const {change} = execute('move',{path:'Old.md',to:'New.md',base:app.store.revision('Old.md')})
-  const {token} = execute('delete',{path:'New.md',base:app.store.revision('New.md')})
+  const {change} = execute('move',{path:'Old.md',to:'New.md',rev:app.store.revision('Old.md')})
+  const {token} = execute('delete',{path:'New.md',rev:app.store.revision('New.md')})
   execute('confirm',{token})
-  execute('save',{path:'New.md',base:'absent',text:'# New\nReplacement'})
+  execute('create',{path:'New.md',from:{text:'# New\nReplacement'}})
   assert.throws(() => execute('undo',{id:change.id}),/deleted path/)
   assert.equal(String(app.store.read('New.md')),'# New\nReplacement')
   assert.equal(String(app.store.read('Ref.md')),'[[New]]')
@@ -156,7 +156,7 @@ test('merged requests retain completion while the timeline follows the first par
     paths:[filename],hidden:true}
   other.commit(record,[{path:filename,base:'absent',data:Buffer.from('{}')}])
   other.commit({...record,id:'finish',op:'finish'},[{path:filename,base:other.revision(filename),data:null}],completion)
-  other.commit({...record,id:'edit',op:'edit',origin:'You',hidden:false,action:'save',paths:['A.md']},
+  other.commit({...record,id:'edit',op:'edit',origin:'You',hidden:false,action:'editText',paths:['A.md']},
     [{path:'A.md',base:'absent',data:Buffer.from('Draft')}])
   git('switch','-q',branch)
   git('merge','-q','--no-ff','-m','Merge other','other')
@@ -174,7 +174,7 @@ test('malformed, duplicated and unrelated trailers leave external edits visible'
   const root = mkdtempSync(join(tmpdir(), 'space-trailer-'))
   t.after(() => rmSync(root, {force:true, recursive:true}))
   const store = new Store(root), history = new History(store)
-  const record = {id:'save-id',op:'save-op',hash:'hash',action:'save',origin:'You',time:'2026-12-23',paths:['A.md']}
+  const record = {id:'save-id',op:'save-op',hash:'hash',action:'editText',origin:'You',time:'2026-12-23',paths:['A.md']}
   store.commit(record,[{path:'A.md',base:'absent',data:Buffer.from('Draft')}])
   const message = store.git(['log','-1','--format=%B']).toString()
   const trailer = message.split('Space-Change: ')[1].trim()
@@ -197,7 +197,7 @@ test('reusing a Space message or just its operation ID preserves the first undo 
   const filename = 'A.md'
   writeFileSync(join(root,filename),'Draft\n')
   const store = new Store(root)
-  const record = {id:'change-id',op:'operation-id',hash:'hash',action:'save',origin:'You',time:'2026-12-23',paths:[filename]}
+  const record = {id:'change-id',op:'operation-id',hash:'hash',action:'editText',origin:'You',time:'2026-12-23',paths:[filename]}
   const commit = store.commit(record,[{path:filename,base:store.revision(filename),data:Buffer.from('Draft\nAdded\n')}])
   const message = store.git(['log','-1','--format=%B']).toString()
   const history = new History(store)

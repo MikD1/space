@@ -83,7 +83,7 @@ test('keyboard commands, Cyrillic folding, highlighted source and separate messa
   await query.press('Enter')
   await page.getByRole('heading',{name:'Change history'}).waitFor()
   assert.equal(requests.filter(a => a === 'command').length,2)
-  assert.ok(requests.every(a => ['snapshot','search','read','inspect','command','saveTabs'].includes(a)))
+  assert.ok(requests.every(a => ['snapshot','search','stat','read','inspect','command','saveTabs'].includes(a)))
   assert.equal(service.workspace.history.rows().length,0)
 })
 

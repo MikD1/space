@@ -27,7 +27,7 @@ test('note collections walk a folder in source order and report individual read 
     await flush()
     busy--
     if (path === paths[4]) throw Error('Unreadable file')
-    return {path,text:'Note',rev:'1'}
+    return {ref:{path,rev:'1'},text:'Note',size:4}
   })
   assert.deepEqual(await data.notes.list({folder:'Health',recursive:false}),{
     items:[{path:'Health/Profile.md'}],errors:[]
@@ -49,7 +49,7 @@ test('folder membership, content and index changes invalidate independent reads'
     if (name === 'read') {
       const path = String(args.path)
       reads.push(path)
-      return {path,rev:'1',text:files.get(path)}
+      return {ref:{path,rev:'1'},text:files.get(path),size:files.get(path)?.length}
     }
     reads.push(name)
     if (name === 'sources') return {notes:[...files.keys()]}
@@ -175,7 +175,7 @@ test('removing a collection stops its outstanding workers before they read more 
     if (name === 'sources') return {notes}
     reads++
     await gate.promise
-    return {path,rev:'1',text:'Note'}
+    return {ref:{path,rev:'1'},text:'Note',size:4}
   })
   data.watch({
     load:db => db.notes.list({folder:'Records',text:true}),

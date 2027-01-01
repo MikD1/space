@@ -7,7 +7,7 @@ Open **Search Space** (`Ctrl+K` or `Cmd+K`) and select **Views**. Leave the sear
 | [Tasks](tasks.md) | See today's open tasks or choose a folder, due date, status and grouping. |
 | [Knowledge Graph](#knowledge-graph) | Explore connections and open the passages that link to a note. |
 
-Built-in and custom views cannot use [temporary inputs](workspace.md#temporary-files-in-incoming) as sources. Save the files in an ordinary folder first. A `*.view.md` file in the root `Incoming/` opens as text.
+Built-in and custom views can read ordinary files as soon as they open. To use [temporary inputs](workspace.md#temporary-files-in-incoming), save copies in an ordinary folder first. A `*.view.md` file in the root `Incoming/` opens as text.
 
 ## Knowledge Graph
 
@@ -39,11 +39,17 @@ Put photos in an ordinary folder such as `Travel/Italy`. Ask Codex in Chat to cr
 
 The [gallery example](../../sdk/recipes/gallery/view.js) loads up to eight images per page. **Next** and **Previous** switch pages. Select a photo to open it in Space. **Back** returns to the page with that photo highlighted. Hold `Ctrl` or `Cmd` while clicking to open a separate tab. If a cover fails, the filename and an explanation stay visible.
 
-Add a photo on disk or move one into the folder in Space. The open view follows additions, replacements, renames, moves, deletions and undo. After creation it works offline without Codex, a CSV or links from notes.
+To sort photos into an archive, ask Codex to set the gallery’s `moveTo` folder to `Archive`. Choose **Move to Archive** under a photo or ask Codex to invoke that action. Space checks the photo and the destination, then moves the file and repairs verified links in notes and CSV tables. One **Undo** reverses the move and its repairs. A changed photo or an occupied destination stops the move.
+
+The open gallery follows additions, replacements, renames, moves, deletions, Undo and Redo. After creation it works offline without Codex, a CSV or links from notes.
 
 The same [folder source](../../sdk/README.md#files-in-a-folder) can list files of any type, including notes, tables and attachments. Try “List the files directly in Receipts by modification date. Show the file size and let me open each one.” The usual [file viewer](workspace.md#read-files) shows PDFs, images and text, or details for other binary files. Check any warning about skipped files before relying on a count.
 
-Folder lists exclude saved views, the root `Incoming/` and `.space/` trees, Git internals and filesystem links. To include a photo from [Incoming](workspace.md#temporary-files-in-incoming), save a copy in the chosen folder.
+## Read and save reports
+
+An invoice view can read PDFs in a folder and extract totals if it includes a suitable reader. It can open an invoice in Space for you to check. A view can also read the bytes of a format Space cannot preview.
+
+Ask for a **Save report** button to create a file without calling Codex. Creating a report requires an unused name. A separate replacement action updates the exact version the view inspected and keeps its path, even if a Markdown heading changes. A changed or missing file or a conflicting draft blocks replacement. Check the latest contents before trying again.
 
 ## Work with CSV data
 
@@ -73,7 +79,11 @@ Even after deleting the last file and restarting Space, you can reopen the view 
 
 ## What runs when you open a view
 
-Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring any view runs its current code in an isolated frame without a prompt, even after a Git pull. A view can list ordinary files and read ordinary notes, CSV tables and supported images, including shared images. Opening an attachment in Space keeps the preview in the main window. An edit requires a specific interaction or a [Codex action](../architecture/tools.md). Space asks for confirmation when you delete a note from a view. A deletion by Codex takes effect immediately and appears in [Change history](history.md).
+Space supplies Tasks and Knowledge Graph. Your workspace holds the code for custom views. Listing views runs no view code. Opening or restoring a view runs its current code without a prompt, even after a Git pull. The isolated frame has no direct network or filesystem access.
+
+Space lets views list and read ordinary files. General access excludes saved views, the root `Incoming/` and `.space/` trees, Git internals, private script files and filesystem links. A nested `Travel/Incoming/` folder is ordinary. Dedicated controls can show a supported shared image or open a known attachment in the main window.
+
+Opening or refreshing a view cannot change files. Each write requires a user interaction or an explicit [Codex invocation](../architecture/tools.md) of a published action. Space asks for confirmation when you delete a file from a view. Codex can delete directly after Space verifies that it can restore the file. Deletion leaves references in place. Review and undo edits in [Change history](history.md).
 
 Updating shared custom code or undoing an update affects every file that uses it. Moving a note, CSV file or folder in Space repairs [structured source paths](../../sdk/README.md#write-a-view). If the code is missing or incompatible, check the settings in the tab and review changes in **Change history**. Your source notes remain available in **Files**.
 

@@ -4,7 +4,9 @@ Open [Search Space](search.md) and choose **Change history** in **All** or **Com
 
 ## Inspect a change
 
-Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, select either version in the timeline and choose **Compare with current** to see what changed since then. With no selection the comparison starts from the previous text, or the saved text for a new file. Binary files and copies from Incoming over 16 MiB show their size.
+Expand an entry to see its time, origin, affected paths and changed lines. A move includes related link repairs. **Previous version** and **Saved version** show available text before and after the edit. For Markdown, select either version in the timeline and choose **Compare with current** to see what changed since then. With no selection the comparison starts from the previous text, or the saved text for a new file.
+
+History shows the size of a binary file. If either version exceeds 16 MiB, the entry shows sizes for both available versions. Use **Undo** or **Redo** to recover a whole file.
 
 Space records changes to saved files automatically in the [workspace Git repository](../architecture/design.md#one-git-repository). It captures eligible changes it observes from other editors. Intermediate edits can be missed. Tab snapshots and automatic transcript saves stay out of this timeline. [Chat history](codex.md#chat-history) also travels in Git.
 
@@ -18,7 +20,7 @@ Restore applies to existing Markdown notes. Resolve any unsaved drafts in other 
 
 [Typing](notes.md#save-and-resolve-conflicts) produces one entry for each recorded version. Ordinary saves are silent. A move, a task update or a heading that renames the note still offers quick undo. Saving text leaves that notification and its timer alone.
 
-Codex edits take effect immediately, including [deletions](workspace.md#deletion-and-recovery). Space records changes to saved files for review and undo even after interruption. **Copy from Incoming** shows the saved destination. [Temporary inputs](workspace.md#temporary-files-in-incoming) and permanent cleanup stay out of the timeline and change cards. Check the reply for what was removed or skipped.
+Codex edits take effect immediately, including [deletions](workspace.md#deletion-and-recovery). Space records each saved result at its destination, even if a later step fails. [Temporary inputs](workspace.md#temporary-files-in-incoming), private script files and cleanup stay out of the timeline and change cards. Check the reply for what was removed or skipped.
 
 | Where you asked | Where to review |
 | --- | --- |
@@ -32,7 +34,7 @@ Cards and notifications reflect completed operations, even if Codex stops before
 
 **Undo** and **Redo** share the same state in Chat, notifications and history. Undoing a task completion can keep a due date you changed afterwards. If Space cannot safely identify the original text, it preserves the current content and marks the change **Kept**. A folder with unrelated files also stays in place.
 
-Undoing **Copy from Incoming** removes the unchanged saved copy. **Redo** restores it from Git, even after cleanup and for copies larger than 256 MiB. You can include copies in a group undo. Neither action restores a deleted temporary input.
+Undoing a creation removes the unchanged file. Undoing a replacement brings back the previous contents at the same path. Space follows verified moves and marks the change **Kept** if a later edit or a reused name makes reversal unsafe. **Redo** restores the saved version from Git. These actions work for files larger than 256 MiB, even after a script ends or the inputs are gone. Cleanup of temporary inputs is permanent.
 
 For a [CSV file](workspace.md#edit-csv-files), undo restores the exact earlier file if it is still current. After other changes, Space can reverse a value edit when the affected records remain unique, intact and in the same positions under the same header. If the records are ambiguous or a structural edit would overwrite later work, the entry becomes **Kept**.
 

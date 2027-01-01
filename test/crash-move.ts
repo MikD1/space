@@ -11,7 +11,7 @@ const service = await start(root,0,{
     store['fault'] = point => {
       if (point === phase) process.kill(process.pid,'SIGKILL')
     }
-    await turn.call({action:'move',args:{path:'A.md',to:'B.md',base:store.revision('A.md')},op:'move'})
+    await turn.call({action:'move',args:{path:'A.md',to:'B.md',rev:store.revision('A.md')},op:'move'})
     throw Error('Move missed crash point')
   }
 })

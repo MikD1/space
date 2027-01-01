@@ -93,7 +93,7 @@ test('renaming a variant keeps the catalog name, while a metadata edit updates i
   await file('Daily').click()
   await heading('Daily · Board · Open')
   const path = 'Daily.view.md'
-  await service.execute('manual','move',{path,to:'Morning.view.md',base:service.workspace.store.revision(path)},'rename')
+  await service.execute('manual','move',{path,to:'Morning.view.md',rev:service.workspace.store.revision(path)},'rename')
   await tab('Morning').locator('.lucide-star').waitFor()
   await heading('Morning · Board · Open')
   assert.equal(await page.locator('iframe').getAttribute('title'),'Morning')

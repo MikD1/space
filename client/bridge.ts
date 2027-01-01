@@ -1,5 +1,8 @@
 import { validate } from '../shared/api.ts'
-import { ordinaryNote, viewOperation, viewState, type Binding, type ViewContext, type ViewState } from '../shared/bridge.ts'
+import {
+  viewOperation, viewSizeError, viewState, withinViewLimit, type Binding, type ViewContext, type ViewState
+} from '../shared/bridge.ts'
+import { requireViewFile, validFileFolder } from '../shared/view-files.ts'
 import type { Source } from '../shared/views.ts'
 import { viewUpdates } from './view-updates.ts'
 
@@ -21,12 +24,16 @@ type Host = {
 function query(host: Host, name: string, args: unknown, observe:(action:string,args:object)=>void) {
   const request = validate(name,args)
   switch (request.action) {
-    case 'read': ordinaryNote(request.args.path); break
+    case 'stat': case 'read': requireViewFile(request.args.path); break
+    case 'files':
+      if (request.args.inventory !== undefined || !validFileFolder(request.args.folder ?? ''))
+        throw Error('A view can only list ordinary workspace folders.')
+      break
     case 'search':
       if (request.args.scope && request.args.scope !== 'notes') throw Error('Only note search is available.')
       request.args.scope = 'notes'
       break
-    case 'sources': case 'files': case 'links': case 'tasks': case 'csv': case 'attachment': break
+    case 'sources': case 'links': case 'tasks': case 'csv': case 'attachment': break
     default: throw Error('Unsupported view query.')
   }
   observe(request.action,request.args)
@@ -34,13 +41,11 @@ function query(host: Host, name: string, args: unknown, observe:(action:string,a
 }
 
 const used = new WeakSet<HTMLIFrameElement>()
-const limit = 1024 * 1024
-const oversized = (value:string) => value.length > limit || new TextEncoder().encode(value).length > limit
 
 export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: ViewState, host: Host) {
   if (used.has(frame)) throw Error('A replacement view needs a new frame.')
   let state = {...initial, actions:[] as Binding[]}
-  if (oversized(JSON.stringify(state))) throw Error('View state is too large.')
+  if (!withinViewLimit(JSON.stringify(state))) throw Error(viewSizeError)
   let bindings = new Map<string,ReturnType<typeof viewOperation>>()
   let closed = false, loaded = false, latest = 0, version = 0
   let channel: MessagePort | undefined
@@ -73,8 +78,10 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
   function publish(id: number, patch: unknown) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Error('Expected view state.')
     const next = viewState.safeParse({...state,...patch})
-    if (!next.success) throw Error('Invalid view state or action declarations.')
-    if (oversized(JSON.stringify(next.data))) throw Error('View state is too large.')
+    if (!next.success) {
+      if (next.error.issues.some(issue => issue.message === viewSizeError)) throw Error(viewSizeError)
+      throw Error('Invalid view state or action declarations.')
+    }
     const operations = new Map(next.data.actions.map(item => [item.name,viewOperation(item)]))
     state = next.data
     bindings = operations
@@ -100,9 +107,10 @@ export function connectFrame(frame: HTMLIFrameElement, source: Source, initial: 
       if (type === 'invoke') {
         const operation = bindings.get(name)
         if (publication !== version || !operation) throw Error('View action unavailable. Refresh the view.')
-        result = await host.perform(operation,alive,operation.action === 'open' && newTab === true)
+        result = await host.perform(operation,() => alive() && publication === version,operation.action === 'open' && newTab === true)
       } else {
-        if (typeof payload !== 'string' || oversized(payload)) throw Error('Invalid or oversized view request.')
+        if (typeof payload !== 'string') throw Error('Invalid view request.')
+        if (!withinViewLimit(payload)) throw Error(viewSizeError)
         if (type === 'query') result = await query(host,name,JSON.parse(payload),updates.observe)
         else if (type === 'publish') result = publish(id,JSON.parse(payload))
         else throw Error('Unsupported view request.')

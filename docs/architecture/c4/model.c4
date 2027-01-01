@@ -24,19 +24,19 @@ model {
       inputs = component 'Temporary inputs' 'Checks input identity, records progress locally and clears processed copies on request' {
         technology 'TypeScript, Linux file descriptors'
       }
-      actions = component 'Workspace actions' 'Validates edits, previews manual deletions and applies Codex changes directly' {
+      actions = component 'Workspace actions' 'Lists and reads files, checks versions, saves results and previews manual deletions' {
         technology 'TypeScript, Zod'
       }
-      documents = component 'Document operations' 'Lists folder contents, reads views, images and CSV records, checks file links and plans edits' {
+      documents = component 'Document operations' 'Reads views, images and CSV records, checks links and plans edits' {
         technology 'TypeScript, mdast'
       }
-      history = component 'History' 'Resolves note versions, restores text and plans selective reversals' {
+      history = component 'History' 'Resolves versions, restores text and reverses edits or whole files' {
         technology 'TypeScript, Git CLI'
       }
       queries = component 'Search worker' 'Indexes notes, chat messages and CSV records for paged search with coverage' {
         technology 'Node.js worker_threads, node:sqlite'
       }
-      store = component 'Store' 'Saves drafts, records timed versions and recovers interrupted writes' {
+      store = component 'Store' 'Streams file versions, saves drafts and recovers interrupted writes' {
         technology 'Node.js, Git CLI'
       }
     }
@@ -68,7 +68,8 @@ model {
     jobs -> tools 'grants and revokes each attempt'
     tools -> scripts 'runs offline scripts and commands'
     tools -> inputs 'requests temporary file operations'
-    inputs -> actions 'saves selected copies'
+    tools -> actions 'requests file operations for the active attempt'
+    actions -> inputs 'records dependencies and results locally'
     inputs -> store 'checks Git exclusions and keeps local receipts'
     inputs -> files 'verifies and removes temporary copies'
     scripts -> installation 'reads the mounted view SDK'
@@ -77,7 +78,7 @@ model {
     jobs -> store 'reads personal guidance and saves progress and conversations'
     jobs -> history 'restores completed work and reconciles changes'
     http -> actions 'dispatches requests'
-    actions -> documents 'lists files, reads view definitions and plans edits'
+    actions -> documents 'reads view definitions and plans edits'
     documents -> installation 'loads built-in view definitions and examples'
     documents -> store 'verifies source files'
     history -> documents 'resolves links again on reversal'

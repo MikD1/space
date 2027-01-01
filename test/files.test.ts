@@ -27,8 +27,8 @@ function setup(t: TestContext, files: Record<string,string|Buffer>) {
     root, run, commit, base,
     restart: () => { app = new Workspace(root) },
     read: (path:string) => app.store.read(path),
-    move: (path:string,to:string) => commit('move',{path,to,base:base(path)}),
-    save: (path:string,text:string) => commit('save',{path,text,base:base(path)}),
+    move: (path:string,to:string) => commit('move',{path,to,rev:base(path)}),
+    save: (path:string,text:string) => commit('editText',{path,text,base:base(path)}),
     snapshot: () => run<Snapshot>('snapshot',{}),
     tabs: (targets:string[],active:number) => run<Tabs>('saveTabs',{targets,active})
   }
@@ -59,7 +59,7 @@ test('link and image repairs, icons, tab positions and empty folders follow a si
   writeFileSync(backup,JSON.stringify({...saved,lastMove:null}))
   w.restart()
   assert.deepEqual(w.snapshot().tabs,expected)
-  w.save('Later.md','[[Other/Colors/Paint]]')
+  w.commit('create',{path:'Later.md',from:{text:'[[Other/Colors/Paint]]'}})
   w.commit('undo',{id:before.id})
   assert.equal(String(w.read('Inbox/Paint.md')),text)
   assert.equal(String(w.read('Links.md')),outside)
@@ -142,13 +142,13 @@ test('file previews retain distinct targets through moves, undo and recovery of 
   assert.deepEqual(w.snapshot().tabs,{targets:targets.toSpliced(11,1),active:11})
 })
 
-test('numbered uploads keep long names within the byte limit without splitting Unicode characters', t => {
+test('numbered pasted images keep long names within the byte limit without splitting Unicode characters', t => {
   const folder = '.space/attachments/2026-12/'
   const stem = 'x'.repeat(247)
   const path = folder + stem + '🌳.png'
   const w = setup(t,{[path]:'original'})
   const args = {path,base64:'AQID',onConflict:'rename'}
-  const {paths} = w.commit('upload',args)
+  const {paths} = w.commit('pasteImage',args)
   assert.deepEqual(paths,[folder + stem + ' 2.png'])
   assert.deepEqual(w.read(paths[0]),Buffer.from([1,2,3]))
   assert.equal(String(w.read(path)),'original')
@@ -159,11 +159,11 @@ test('deletion preview identifies only verified outside sources, addresses occup
     'A/X.md':'[[A/Y]]', 'A/Y.md':'text', 'Index.md':'[[A/X]] [[A/Y]]', 'False.md':'[[X]]\n```\n[[A/X]]\n```'
   })
   const data = Buffer.from([0,2,3,7])
-  w.commit('upload',{path:'A/sheet.jpg',base64:data.toString('base64')})
+  w.commit('create',{path:'A/sheet.jpg',from:{base64:data.toString('base64')}})
   assert.deepEqual(w.read('A/sheet.jpg'),data)
-  assert.throws(() => w.commit('upload',{path:'A/Sheet.jpg',base64:'AQID'}),/already taken/)
+  assert.throws(() => w.commit('create',{path:'A/Sheet.jpg',from:{base64:'AQID'}}),/already taken/)
   assert.throws(() => w.move('A','A/Child'),/itself/)
-  const preview = w.run<Result>('delete',{path:'A',base:'dir'})
+  const preview = w.run<Result>('delete',{path:'A',rev:'dir'})
   assert.ok('token' in preview)
   assert.deepEqual(preview.references,['Index.md'])
   assert.equal(preview.targets.length,4)
@@ -237,7 +237,7 @@ test('incomplete folder traversal never proves there are no references', async t
   try {
     assert.ok(w.snapshot().tree.some(e => e.path === 'Top.md'))
     assert.throws(() => w.move('Top.md','Moved.md'), /verify links/)
-    assert.throws(() => w.run('delete',{path:'Top.md',base:w.base('Top.md')}), /verify links/)
+    assert.throws(() => w.run('delete',{path:'Top.md',rev:w.base('Top.md')}), /verify links/)
     assert.equal(String(w.read('Top.md')),'Hi')
   } finally { chmodSync(folder,0o700) }
 })

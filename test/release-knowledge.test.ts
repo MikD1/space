@@ -55,17 +55,17 @@ test('release 1: review old notes and an export, stop, retry and remove only the
   }}}}])
   const trip = '# Trip\n\nOctober · Kyoto Express at 09:40. [Rail.pdf, p. 1](../Rail.pdf#page=1)\n\nSee [[Travel/Kyoto]].\n'
   const city = '# Kyoto\n\nVisit the river at sunrise.\n\nSee [[Travel/Trip]].\n'
-  const first = {action:'save',op:'trip',requested:true,args:{path:'Travel/Trip.md',base:'absent',text:trip},expect:'Travel/Trip.md'}
+  const first = {action:'create',op:'trip',requested:true,args:{path:'Travel/Trip.md',from:{text:trip}},expect:'Travel/Trip.md'}
   const source = {path:'Old/Train.md',rev:rev(Buffer.from(old['Old/Train.md']))}
   const prompts:string[] = []
   const app = await releaseTest(t,{...old,'conversations.json':archive},fixture(turn => {
     prompts.push(turn.prompt)
     if (prompts.length === 1) return [
-      {action:'enumerate',args:{folder:'Old'},expect:'Old/Walk.md'},
+      {action:'files',args:{inventory:true,folder:'Old'},expect:'Old/Walk.md'},
       {action:'read',args:{path:source.path},expect:'Kyoto in October'},
       {action:'read',args:{path:'Old/Walk.md'},expect:'Visit the river'},
       {script:'cat conversations.json',expect:'Go at sunrise'},
-      {action:'document',args:{path:'Rail.pdf',base:rev(pdf),page:1},expect:'Kyoto Express at 09:40'},
+      {action:'document',args:{path:'Rail.pdf',rev:rev(pdf),page:1},expect:'Kyoto Express at 09:40'},
       {action:'ask',args:{question:'Trip for the October train and Kyoto for the sunrise walk. Link them?'},expect:'Use Travel'},
       {action:'mkdir',op:'folder',requested:true,args:{path:'Travel'},expect:'Travel'},
       first,
@@ -73,11 +73,11 @@ test('release 1: review old notes and an export, stop, retry and remove only the
       {delta:'The itinerary is ready.'},{wait:60000}
     ]
     return [
-      {action:'enumerate',args:{folder:'Old'},expect:'"processed":true'},
+      {action:'files',args:{inventory:true,folder:'Old'},expect:'"processed":true'},
       {action:'read',args:{path:'Travel/Trip.md'},expect:'[[Travel/Kyoto]]'},
       // Replaying the same operation must return the original receipt.
       first,
-      {action:'save',op:'city',requested:true,args:{path:'Travel/Kyoto.md',base:'absent',text:city},expect:'Travel/Kyoto.md'},
+      {action:'create',op:'city',requested:true,args:{path:'Travel/Kyoto.md',from:{text:city}},expect:'Travel/Kyoto.md'},
       {delta:'Review [[Travel/Trip]] and [[Travel/Kyoto]].'}
     ]
   }))
@@ -193,11 +193,11 @@ test('release 2: consult the same PDF after restart, cite an omitted detail and 
   const prompts:string[] = []
   const app = await releaseTest(t,{'Ticket.md':original},fixture(turn => {
     prompts.push(turn.prompt)
-    const doc = {path:'Rail.pdf',base:rev(pdf)}
+    const doc = {path:'Rail.pdf',rev:rev(pdf)}
     return prompts.length === 1 ? [
       {action:'document',args:{...doc,page:1},expect:'Kyoto Express at 09:40'},
-      {action:'save',op:'ticket',requested:true,
-        args:{path:'Ticket.md',base:rev(Buffer.from(original)),text:extracted},expect:'Ticket.md'},
+      {action:'replace',op:'ticket',requested:true,
+        args:{path:'Ticket.md',rev:rev(Buffer.from(original)),from:{text:extracted}},expect:'Ticket.md'},
       {delta:'Added the departure to [[Ticket]] from [Rail.pdf, p. 1](Rail.pdf#page=1).'}
     ] : [
       {action:'read',args:{path:'Ticket.md'},expect:'09:40'},

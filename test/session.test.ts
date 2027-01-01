@@ -52,10 +52,10 @@ test('two entry points reach the isolated App Server fixture and private MCP, on
       {delta:'One-time '},{wait:120},{delta:'answer.'}
     ]
     return [
-      {action:'enumerate',args:{folder:'Old'},expect:'Chat.json'},
+      {action:'files',args:{inventory:true,folder:'Old'},expect:'Chat.json'},
       {script:'cat Old/Chat.json',expect:'October'},
       {action:'ask',args:{question:'Include the train?'},expect:'Yes'},
-      {action:'save',args:{path:'Trips/Kyoto.md',base:'absent',text:'# Kyoto\n\nTrain in October. See [[Plan]].\n'},
+      {action:'create',args:{path:'Trips/Kyoto.md',from:{text:'# Kyoto\n\nTrain in October. See [[Plan]].\n'}},
         op:'create',requested:true,expect:'Kyoto.md'},
       {delta:'Saved '},{wait:120},{delta:'[[Trips/Kyoto]].'}
     ]
@@ -120,13 +120,13 @@ test('an original PDF can answer a follow-up after the app restarts while undo p
   service.workspace.poll()
   await page.close()
   await service.close()
-  const doc = {path:'Route.pdf',base:rev(data)}
+  const doc = {path:'Route.pdf',rev:rev(data)}
   for (const n of [1,2]) {
     const driver = fixture(turn => {
       if (n===2) assert.match(turn.prompt,/First page/)
       return n === 1 ? [
         {action:'document',args:{...doc,page:1},expect:'Route A'},
-        {action:'save',op:'route',args:{path:'Decision.md',base:rev(Buffer.from(raw)),text:'Route A'},expect:'Decision.md'},
+        {action:'replace',op:'route',args:{path:'Decision.md',rev:rev(Buffer.from(raw)),from:{text:'Route A'}},expect:'Decision.md'},
         {delta:'First page [source](Route.pdf#page=1)'}
       ] : [
         {action:'document',args:{...doc,page:2},expect:'Platform 17'},

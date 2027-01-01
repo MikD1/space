@@ -1,4 +1,3 @@
-import type { Note } from '../shared/api.ts'
 import type { Entry } from '../shared/model.ts'
 import type { SpaceWindow } from './window.ts'
 
@@ -25,7 +24,7 @@ export function fillPreview(app: SpaceWindow, {path, rev}: Entry, node: HTMLElem
     setTimeout(async () => {
       if (!node.isConnected || !app.link.connected) return
       try {
-        const note = await app.link.call<Note>('read', {path})
+        const note = await app.link.note(path)
         if (note.rev !== rev) return
         const line = firstLine(note.text)
         if (previews.size >= 100) previews.delete(previews.keys().next().value!)

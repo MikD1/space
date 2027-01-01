@@ -2,9 +2,13 @@
 
 These decisions come from the [technical design](design.md). See the [release report](../../backlog/vwht-release.md#outcome) for verification on the reference VM.
 
-## 2027-01-01 · Let views discover ordinary files by folder
+## 2027-01-01 · Specify one file contract for the core, API and SDK
 
-A [folder collection](../../sdk/README.md#files-in-a-folder) needs to discover files that no note or table references. A running view can therefore list names, paths, types, sizes and modification times across ordinary folders. The root `Incoming/` and `.space/` trees stay outside these listings. A published action can open an attachment in Space while the host retains the preview bytes. Views still need a separate supported read to display file contents themselves.
+The [file design](../../design.md#one-supported-contract) requires one set of operations for [editors, views and agents](../../product.md#one-way-to-work-with-files). This gives each caller the same file semantics while Space enforces permissions, conflict checks and Undo. The decision covers implementation, tests, examples, agent guidance and documentation. It excludes backward compatibility. Workspace authors may need to update custom views and personal instructions that depend on a different contract.
+
+## 2027-01-01 · Let views read ordinary files on open
+
+A [folder collection](../../sdk/README.md#files-in-a-folder) needs to discover files that no note or table references. A running view can list metadata and read text or bytes across ordinary folders immediately, including after a restore or code update. This lets a view build an invoice list directly from PDFs. Treat all ordinary files as visible to installed view code. Keep root `Incoming/`, `.space/`, Git internals, saved view definitions and private script files outside this access. The isolated host authorizes each exact write from one user action or agent invocation.
 
 ## 2027-01-01 · Reserve Incoming for disposable copies
 

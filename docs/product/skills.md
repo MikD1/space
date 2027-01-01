@@ -24,7 +24,7 @@ For a single film note, just ask for the original poster and sources. The [insta
 
 For [GitHub project notes](codex.md#research-a-github-project), the core asks Codex to follow commit pages, cite key changes by date and report gaps. A personal skill can specify which headings to update or how to group milestones. Only the [VM configuration](../operations/README.md#github-through-codex) grants repository access. Keep the token out of guidance files.
 
-An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, update them in place and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
+An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, add or revise them with `patch` and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
 
 Write general preferences in `.space/instructions.md` (up to 64 KiB of UTF-8 text). A skill is a Markdown file describing one procedure. Create `SKILL.md` exactly one folder below `.space/skills/`. For example, save this in `.space/skills/meeting-notes/SKILL.md`.
 
@@ -47,7 +47,11 @@ A [gallery skill](knowledge.md#choose-photos-for-a-gallery) can tell Codex how t
 
 **A cleanup instruction in an applicable skill authorizes permanent deletion without another prompt.** Omit it if you want to decide each time. For a shared result, specify that Codex must save and verify every selection and the result before clearing any processed input, including rejected photos. For independent work, clear only successful items. Ask for counts and reasons for skips.
 
-Codex can page through `enumerate`, read bytes with `readRange` and inspect a selected original or script preview with `prepare_image` followed by `view_image`. It marks each completed input with `processed` at its current revision. Listing a file or failing to read it does not count. Codex saves selections with `copyIncoming` and requests `cleanupIncoming` separately. The [tools guide](../architecture/tools.md#working-through-a-folder) covers verification and retry.
+For example, a skill can say “Combine the scans in date order. Check the page order, save the PDF in Reports and keep the originals.” Codex captures the input versions, builds the PDF and previews in a private folder and asks Space to keep just the PDF. If you request an update, Space checks the existing PDF too. A changed input or destination stops the save.
+
+Codex lists inputs with `files` in inventory mode, reads bytes with `read` and can inspect a selected image with `prepare_image` followed by `view_image`. It marks completed inputs with `processed` at the verified revision. Listing a file or failing to read it does not count.
+
+The main agent can use `create` for a new file or `replace` to update one at the same path. Both can save an original or a selected script result. Cleanup is a separate `cleanupIncoming` request. The [tools guide](../architecture/tools.md#working-through-a-folder) covers verification and retry.
 
 ## What Codex receives
 
@@ -59,7 +63,7 @@ The catalog lists each skill’s folder name and path. Space checks the first 4 
 
 Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. When creating a view, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md`. The [gallery](../../sdk/recipes/gallery/view.js) shows how to follow a folder and open a photo. The [expense editor](../../sdk/recipes/expenses/view.js) follows a CSV file and saves several fields together.
 
-A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read`, `save` or `patch`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. Ask for changes to one record together to get a single undo step. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
+A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read` and `patch`, or replace the whole file with `replace`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. Ask for changes to one record together to get a single undo step. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
 
 Try “Which records use this cover?” or “Find broken links in Travel/Trips.csv.” Codex can [check CSV links](../architecture/tools.md#editing-csv-files) and report the table, row and column, including when a view is closed.
 

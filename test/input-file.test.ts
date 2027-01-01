@@ -11,14 +11,15 @@ import test from 'node:test'
 import { crc32 } from 'node:zlib'
 import { imageCopies } from '../server/agent-images.ts'
 import { script } from '../server/codex-sandbox.ts'
-import { openInput, readRange } from '../server/input-file.ts'
+import type { ReadBytesResult } from '../shared/api.ts'
+import { openInput } from '../server/input-file.ts'
 import { privateTools } from '../server/mcp.ts'
 import { rev } from '../server/store.ts'
 import { local } from './control.ts'
 
 const MiB = 1024*1024
 
-test('enumerate and readRange resume raw files beyond command output, scratch and 32-bit offsets',async t => {
+test('inventory and read resume raw files beyond command output, scratch and 32-bit offsets',async t => {
   const ordinary = Buffer.from([0,255,1,7])
   const {root,put,call,send,job,agent,control} = await local(t,{'Ordinary.data':ordinary})
   const folder = 'Incoming'
@@ -32,13 +33,13 @@ test('enumerate and readRange resume raw files beyond command output, scratch an
   } finally { closeSync(fd) }
   await send('input')
   type Page = {items:{path:string,rev:string}[],next?:{at:number,inventory:string}}
-  const enumerate = (cursor?:Page['next']) => call('enumerate',{folder,cursor}) as Promise<Page>
-  const first = await enumerate(), second = await enumerate(first.next), third = await enumerate(second.next)
+  const inventory = (cursor?:Page['next']) => call('files',{folder,inventory:true,cursor}) as Promise<Page>
+  const first = await inventory(), second = await inventory(first.next), third = await inventory(second.next)
   assert.deepEqual([first.items.length,second.items.length,third.items.length,third.next],[200,200,6,undefined])
   const all = [...first.items,...second.items,...third.items]
   assert.equal(new Set(all.map(item => item.path)).size,406)
   const base = all.find(item => item.path===path)!.rev
-  const get = (args:object) => call('readRange',{path,base,...args}) as Promise<ReturnType<typeof readRange>>
+  const get = (args:object) => call('read',{path,as:'bytes',rev:base,...args}) as Promise<ReadBytesResult>
   const start = await get({offset:256*MiB,length:2})
   assert.equal(start.size,last+4)
   assert.equal(start.next,256*MiB+2)
@@ -49,7 +50,7 @@ test('enumerate and readRange resume raw files beyond command output, scratch an
   assert.equal(end.next,undefined)
   assert.deepEqual(Buffer.from(end.base64,'base64'),ordinary)
   assert.equal((await get({offset:last+4})).base64,'')
-  assert.equal((await get({path:'Ordinary.data',base:rev(ordinary)})).base64,end.base64)
+  assert.equal((await get({path:'Ordinary.data',rev:rev(ordinary)})).base64,end.base64)
   for (const invalid of [{offset:-1},{offset:0.5},{length:4097},{length:0},{offset:last+5},{path:'../private'}])
     await assert.rejects(get(invalid))
 
@@ -64,14 +65,14 @@ test('enumerate and readRange resume raw files beyond command output, scratch an
   put(folder+'/Replacement',ordinary)
   renameSync(join(root,folder,'Replacement'),join(root,path))
   await assert.rejects(get({}),/Input changed/)
-  await assert.rejects(enumerate(first.next),/inventory changed/)
+  await assert.rejects(inventory(first.next),/inventory changed/)
   const old = control.turn
   const {attempt} = await job('input')
   await agent({action:'stop',id:'input',attempt})
   await agent({action:'retry',id:'input',attempt})
-  await assert.rejects(old.call({action:'readRange',args:{path,base}}))
+  await assert.rejects(old.call({action:'read',args:{path,as:'bytes',rev:base}}))
   await assert.rejects(get({}),/Input changed/)
-  const fresh = await enumerate()
+  const fresh = await inventory()
   assert.notDeepEqual(fresh.next,first.next)
 })
 
@@ -94,7 +95,7 @@ test('private preparation streams distinct large originals, checks revisions and
   const controller = new AbortController()
   const prepare = imageCopies(dir,controller.signal)
   const {turn} = control
-  const request = (path:string) => ({path,base:app.workspace.store.revision(path)})
+  const request = (path:string) => ({path,rev:app.workspace.store.revision(path)})
   try {
     for (let i=0;i<3;i++) {
       const png = largePng(i), path = 'Incoming/'+i+'.png'
@@ -138,7 +139,7 @@ test('scratch isolation rejects links, private paths, stale selections and an ea
     const replies = createInterface({input:socket})[Symbol.asyncIterator]()
     let id = 0
     return async (path:string) => {
-      const params = {name:'prepare_image',arguments:{path,base}}
+      const params = {name:'prepare_image',arguments:{path,rev:base}}
       socket.write(JSON.stringify({id:++id,method:'tools/call',params})+'\n')
       return JSON.parse((await replies.next()).value!).result
     }

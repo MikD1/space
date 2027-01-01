@@ -110,7 +110,7 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
   const {turn,deltas,calls,progress} = capture(root)
   const call = turn.call
   turn.call = async input => {
-    if (input.action === 'save') throw Error('SENSITIVE_PROCESS_DIAGNOSTIC')
+    if (input.action === 'create') throw Error('SENSITIVE_PROCESS_DIAGNOSTIC')
     if (input.action === 'patch') throw Object.assign(Error('Patch conflict near current text'),{name:'SpaceFeedback'})
     return call(input)
   }
@@ -121,10 +121,11 @@ test('stdio streams, reports tools, forwards only attempt-bound calls and redact
   const driver = fixture([
     {delta:'one'}, {...action,expect:'hello'}, {...move,expect:'hello'}, {...image,expect:'hello'},
     {...action,args:{attempt:'other'},expect:'rejected'},
+    {...action,args:{scratchRoot:'/tmp'},expect:'rejected'},
     {...action,args:{confirmed:true},expect:'rejected'},
     {...action,...{assignment:'other'},expect:'rejected'},
     {...group,expect:'hello'}, {...action,action:'patch',expect:'Patch conflict'},
-    {...action,action:'save',expect:'rejected'}, {delta:'two'}
+    {...action,action:'create',expect:'rejected'}, {delta:'two'}
   ])
   await driver.connect(root)
   await driver.run(turn)
@@ -266,17 +267,17 @@ test('only CLI metadata for the active main thread authorizes Space edits or use
     return JSON.parse((await replies.next()).value!).result
   }
   for (const thread of ['child',undefined]) {
-    for (const action of ['save','upload','downloadAttachment','delete','batch','ask','pin','chatModel','setModel','command','invokeView','processed']) {
+    for (const action of ['create','replace','move','patch','cleanupIncoming','downloadAttachment','delete','batch','ask','pin','chatModel','setModel','command','invokeView','processed']) {
       const reply = await invoke(thread,action)
       assert.equal(reply.isError,true)
       assert.match(reply.content[0].text,/main thread/)
     }
-    assert.equal((await invoke(thread,'save',{_meta:{threadId:'main'}})).isError,true)
+    assert.equal((await invoke(thread,'create',{_meta:{threadId:'main'}})).isError,true)
   }
   assert.equal((await invoke('child','read')).isError,undefined)
-  assert.equal((await invoke('child','readRange')).isError,undefined)
-  assert.equal((await invoke('main','save')).isError,undefined)
-  assert.deepEqual(calls.map(call => call.action),['read','readRange','save'])
+  assert.equal((await invoke('child','stat')).isError,undefined)
+  assert.equal((await invoke('main','create')).isError,undefined)
+  assert.deepEqual(calls.map(call => call.action),['read','stat','create'])
 })
 
 test('native CLI can start a signed-out thread, list private tools and run commands offline',
@@ -323,7 +324,7 @@ test('native CLI can start a signed-out thread, list private tools and run comma
     assert.match(requested.description,/explicitly requested/)
     assert.match(prepare_image.description,/returned path.*view_image/)
     assert.match(prepare_image.inputSchema.properties.path.description,/\/scratch/)
-    assert.match(prepare_image.inputSchema.properties.base.description,/sha256sum/)
+    assert.match(prepare_image.inputSchema.properties.rev.description,/sha256sum/)
     const invoke = async (tool:string,args:object) => request('mcpServer/tool/call',
       {threadId,server:'space',tool,arguments:args})
     const args = {action:'actions',argsJson:'{}'}

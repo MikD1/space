@@ -9,6 +9,16 @@ Choose which materials belong in your collection. Use ordinary folders for files
 3. Ask Codex to create linked notes. For example, a trip plan might link to `[[Places/Kyoto]]`. Check the [change card](history.md#applying-and-undoing-edits), the original files and any skipped items. After an interruption, a retry can check previously processed inputs against their current versions.
 4. Keep sources you want to consult again. Deleting a saved file leaves committed copies in Git history.
 
+## Combine scans into a PDF
+
+Put copies of the pages in `Incoming/May/` and ask Codex in Chat.
+
+> Combine these scans in filename order. Check that the pages are upright and save only the PDF as Reports/May.pdf. Leave the scans in place.
+
+An offline script can prepare thumbnails, rotate pages and assemble a PDF in private storage. Codex selects the result to keep. Open the PDF and check its pages. If another scan arrives, ask Codex to rebuild the report and **replace** it at the same path. An existing link still opens the report. [Undo](history.md) restores the previous PDF.
+
+Space checks the input versions Codex identifies and the report it intends to replace. If one changes, review the files and retry. A retry can rebuild temporary files. Removing scans needs a separate cleanup instruction. If Space cannot verify the saved report, all its scans stay in Incoming.
+
 ## Choose photos for a gallery
 
 If you already have the photos you want, keep them in an ordinary folder and [create a gallery that follows it](views.md#follow-files-in-a-folder). For a selection from a larger shoot, use temporary copies first.

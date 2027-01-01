@@ -3,7 +3,7 @@ import type { AgentRequest, AgentState, Chat, ChatMessage, Job } from '../shared
 import type { Row } from '../shared/model.ts'
 import { defaultChoice, requireChoice, type ModelChoice } from '../shared/models.ts'
 import type { Hooks } from './hooks.ts'
-import type { AgentCall, AgentItem } from './driver.ts'
+import type { AgentCall, AgentItem, Scratch } from './driver.ts'
 import { AssignmentFiles, type Assignment } from './assignment-files.ts'
 import { contextTrace } from './context-trace.ts'
 import { corePath, workspaceGuidance } from './guidance.ts'
@@ -221,7 +221,7 @@ export class Assignments {
       assignment:job.id,conversation:job.conversation,mode,retry,instructions,skills,
       context:{...context,quote:original.quote,pin:chat ? chat.pin : context?.pin},
       messages,completed,processed:job.processed ?? [],
-      incoming:retry ? resumeIncoming(this.hooks.workspace.store,job.id) : undefined
+      incoming:retry ? resumeIncoming(this.hooks.workspace,job.id) : undefined
     })
   }
 
@@ -245,7 +245,7 @@ export class Assignments {
           job.progress = job.conversation && phase === 'commentary' ? 'Working' : progress
           this.schedule(run)
         },
-        call:request => this.invoke(run,request)
+        call:(request,scratch) => this.invoke(run,request,scratch)
       })
       if (run.pending) throw Error('Codex ended while waiting for input.')
       this.end(run,'done','Completed')
@@ -325,13 +325,14 @@ export class Assignments {
     } catch { this.end(run,'failed','Could not save Codex progress. Check the workspace.') }
   }
 
-  private async invoke(run:Run, request:AgentCall) {
+  private async invoke(run:Run, request:AgentCall, scratch?:Scratch) {
     if (!this.live(run)) throw Error(stale)
     const {job} = run.entry
     if (run.pending) throw Error('Waiting for input.')
     const prior = new Set(job.changes)
     const result = await this.hooks.invoke(request,{
-      job, window:run.window, signal:run.controller.signal, timezone:run.entry.context!.timezone,
+      job, window:run.window, timezone:run.entry.context!.timezone, scratchRoot:scratch?.root,
+      signal:scratch ? AbortSignal.any([run.controller.signal,scratch.signal]) : run.controller.signal,
       ask:question => this.wait(run,question),
       chat:id => {
         if (!this.live(run)) throw Error(stale)

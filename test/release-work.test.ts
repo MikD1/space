@@ -38,17 +38,17 @@ async function organize(t:TestContext,partial=false) {
     const path = 'Inbox/'+name+'.md'
     const to = 'Home/'+name+'.md'
     notes[path] = '# '+name+'\n\nCheck measurements.'
-    steps.push({action:'move',op:name,requested:true,args:{path,to,base:revision(notes[path])},expect:to})
+    steps.push({action:'move',op:name,requested:true,args:{path,to,rev:revision(notes[path])},expect:to})
     if (partial && name === 'Table') {
       const path = 'Inbox/Duplicate.md'
       notes[path] = 'Original measurements.'
-      steps.push({action:'delete',op:'cleanup',requested:true,args:{path,base:revision(notes[path])},expect:path})
+      steps.push({action:'delete',op:'cleanup',requested:true,args:{path,rev:revision(notes[path])},expect:path})
       steps.push({action:'ask',args:{question:rugQuestion}})
     }
   }
   for (const [op,path,line] of [['plans','Home/Plans.md',update],['list','Shopping.md',shopping]]) {
-    steps.push({action:'save',op,requested:true,
-      args:{path,base:revision(notes[path]),text:notes[path]+'\n\n'+line},expect:path})
+    steps.push({action:'replace',op,requested:true,
+      args:{path,rev:revision(notes[path]),from:{text:notes[path]+'\n\n'+line}},expect:path})
   }
   steps.push({delta:'Inbox sorted.'})
 
@@ -225,8 +225,9 @@ test('release · a pinned discussion survives browsing, search, selective undo a
     const before = again?initial+prose:initial
     return [
       {action:'read',args:{path:prompt.context.pin},expect:again?'toolbar':'Navigation'},
-      {action:'save',op:'record',requested:true,
-        args:{path:prompt.context.pin,base:revision(before),text:again?continued:recorded},expect:path},
+      {action:'patch',op:'record',requested:true,args:{base:revision(before),
+        patch:'*** Begin Patch\n*** Update File: '+prompt.context.pin+'\n@@\n '+before.split('\n').at(-1)+
+          '\n+\n+'+(again?'Escape closes search.':'Ctrl+K opens search.')+'\n*** End Patch'},expect:path},
       {delta:again?'Added Escape. See the [earlier entry](space:chat/'+prompt.conversation+'/'+prompt.messages[1].id+').':reply}
     ]
   }))

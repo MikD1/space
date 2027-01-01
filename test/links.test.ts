@@ -78,7 +78,7 @@ test('links track move, undo and skipped sources with note-only coverage', async
   const before = await query({target})
   assert.equal(before.coverage.partial,false)
   const move = await app.execute('window','move',{
-    path:target,to:'New.md',base:rev(Buffer.from('hello'))
+    path:target,to:'New.md',rev:rev(Buffer.from('hello'))
   },'move') as {change:{id:string}}
   const moved = (await query({source})).items
   assert.deepEqual(moved.map(link=>link.target),['New.md','New.md'])

@@ -24,7 +24,7 @@ function fixture(t: test.TestContext) {
 }
 function change(...paths: string[]): Change {
   return {
-    id: randomUUID(), op: randomUUID(), action: 'save', hash: 'fixture',
+    id: randomUUID(), op: randomUUID(), action: 'editText', hash: 'fixture',
     origin: 'You', time: new Date().toISOString(), paths,
   }
 }

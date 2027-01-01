@@ -16,6 +16,7 @@ export type Change = {
   attempt?: string
   effect?: string
   savedRev?: string
+  incoming?: true
   implementation?: string
   variants?: string[]
   moves?: Move[]

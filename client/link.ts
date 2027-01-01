@@ -1,4 +1,4 @@
-import type { Command, Session, Snapshot } from '../shared/api.ts'
+import type { Command, ReadTextResult, Session, Snapshot } from '../shared/api.ts'
 
 async function post(path: string, value: unknown) {
   const response = await fetch(path, {
@@ -75,6 +75,11 @@ export class Link {
     const { session, window } = this.session
     const response = await post('/api', { session, window, action, args, op })
     return response.result
+  }
+
+  async note(path:string) {
+    const {ref,text} = await this.call<ReadTextResult>('read',{path})
+    return {...ref,text}
   }
 
   async refresh() {

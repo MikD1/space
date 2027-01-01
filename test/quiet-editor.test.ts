@@ -83,7 +83,7 @@ test('typing keeps the earlier task notification and its Undo target', async t =
   await notice.getByRole('button',{name:'Undo'}).click()
   await notice.getByRole('button',{name:'Redo'}).waitFor()
   assert.equal(read('Trip.md'),'- [ ] Pack\n\nPlan for two now')
-  assert.deepEqual(service.workspace.history.rows().map(r => [r.action,r.state]),[['save','Applied'],['task','Undone']])
+  assert.deepEqual(service.workspace.history.rows().map(r => [r.action,r.state]),[['editText','Applied'],['task','Undone']])
 })
 
 test('disk and history failures keep the editor open with separate retry actions', async t => {

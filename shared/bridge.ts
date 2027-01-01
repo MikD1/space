@@ -3,19 +3,25 @@ import { openTarget, validate } from './api.ts'
 import { csvPath } from './csv.ts'
 import { csvLinkPath } from './csv-links.ts'
 import { indexedNote } from './search.ts'
+import { requireViewOperation } from './view-files.ts'
 
 const name = z.string().min(1).max(160)
 const dictionary = z.record(z.string(),z.unknown())
 const empty = z.strictObject({})
+const viewLimit = 1024 * 1024
+export const viewSizeError = 'View state exceeds 1 MiB. Publish a file reference with path and rev for large contents.'
+export function withinViewLimit(value:string) {
+  return value.length <= viewLimit && new TextEncoder().encode(value).length <= viewLimit
+}
 const binding = z.strictObject({
   name, description:z.string().min(1).max(512),
-  action:z.enum(['task','editCsv','save','move','delete','open','openDefault','restoreSettings','retryIndex']), args:dictionary
+  action:z.enum(['task','editCsv','create','replace','move','delete','open','openDefault','restoreSettings','retryIndex']), args:dictionary
 })
 export type Binding = z.infer<typeof binding>
 export const viewState = z.strictObject({
   settings:dictionary, selection:z.unknown(), filters:z.unknown(),
   actions:z.array(binding).max(2000).refine(items => new Set(items.map(item => item.name)).size === items.length)
-})
+}).refine(value => withinViewLimit(JSON.stringify(value)),viewSizeError)
 export type ViewState = z.infer<typeof viewState>
 export type ViewContext = {
   name:string
@@ -51,15 +57,10 @@ export function viewOperation({action,args}: Binding) {
   }
   const request = validate(action,args)
   switch (request.action) {
-    // The editCsv schema only permits ordinary CSV files and one record edit.
-    case 'editCsv': return request
-    case 'move':
-      ordinaryNote(request.args.to)
-      break
-    case 'save': case 'task': case 'delete':
-      break
+    case 'task': ordinaryNote(request.args.path); break
+    case 'editCsv': case 'create': case 'replace': case 'move': case 'delete': break
     default: throw Error('Unsupported view action.')
   }
-  ordinaryNote(request.args.path)
+  requireViewOperation(request.args)
   return request
 }

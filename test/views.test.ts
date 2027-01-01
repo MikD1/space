@@ -34,7 +34,7 @@ function open(root:string, viewDirectory?:string) {
   const save = (path:string,filter:string) =>
     commit('saveCustom',{path,implementation,source,settings:{...options,filter}})
   function remove(path:string) {
-    const ask = call<Result>('delete',{path,base:app.store.revision(path)})
+    const ask = call<Result>('delete',{path,rev:app.store.revision(path)})
     assert.ok('token' in ask)
     return commit('confirm',{token:ask.token})
   }
@@ -59,7 +59,7 @@ test('one entry keeps the original settings through code edits, deleting both fi
   const root = folder(t), w = open(root)
   const note = 'Books/List.md'
   const settings = {source:note,folder:'Books',sources:[note],filter:'All'}
-  w.commit('save',{path:note,base:'absent',text:'- [ ] Example'})
+  w.commit('create',{path:note,from:{text:'- [ ] Example'}})
   const icon = 'book'
   w.commit('saveCustom',{path:a,implementation,source,settings,icon})
   w.commit('saveView',{path:b,implementation,settings:{...settings,filter:'Unread'}})
@@ -71,7 +71,7 @@ test('one entry keeps the original settings through code edits, deleting both fi
   assert.deepEqual(w.resolve(),original)
   assert.equal(w.resolve().source,undefined)
   w.commit('undo',{id:code.id})
-  w.commit('move',{path:a,base:w.app.store.revision(a),to:'New name.view.md'})
+  w.commit('move',{path:a,rev:w.app.store.revision(a),to:'New name.view.md'})
   assert.deepEqual(w.app.store.read('New name.view.md'),file)
   assert.equal(w.read('New name.view.md').name,'New name')
   assert.equal(w.read('New name.view.md').viewName,'All')
@@ -82,7 +82,7 @@ test('one entry keeps the original settings through code edits, deleting both fi
   w.call('saveTabs',tabs)
   assert.throws(() => w.call('saveTabs',{targets:['view:../outside'],active:0}))
   assert.throws(() => w.call('saveTabs',{targets:['tasks'],active:0}))
-  const move = w.commit('move',{path:'Books',base:'dir',to:'Reading'})
+  const move = w.commit('move',{path:'Books',rev:'dir',to:'Reading'})
   assert.deepEqual(w.resolve().settings,{source:'Reading/List.md',folder:'Reading',sources:['Reading/List.md'],filter:'All'})
   const restarted = open(root)
   assert.deepEqual(restarted.call<Snapshot>('snapshot').tabs,tabs)
@@ -196,8 +196,8 @@ test('an additional shipped directory supplies defaults that follow workspace mo
   writeFileSync(join(shipped,'map/view.md'),serializeMetadata(catalog))
   const w = open(root,shipped)
   assert.deepEqual(w.resolve('map').settings,settings)
-  w.commit('save',{path:settings.source,base:'absent',text:'Notes'})
-  const move = w.commit('move',{path:'Projects',base:'dir',to:'Archive'})
+  w.commit('create',{path:settings.source,from:{text:'Notes'}})
+  const move = w.commit('move',{path:'Projects',rev:'dir',to:'Archive'})
   assert.deepEqual(w.resolve('map').settings,{source:'Archive/Trip.md',folder:'Archive',sources:['Archive/Trip.md']})
   w.commit('undo',{id:move.id})
   assert.deepEqual(w.resolve('map').settings,settings)
@@ -214,9 +214,9 @@ test('malformed definitions cannot disable unrelated views, execute as valid cod
   const api = '.space/views/library/view.md'
   assert.throws(() => w.resolve('bad'),/view\.md/)
   assert.equal(w.views().find(v => v.implementation === implementation)?.name,'All')
-  assert.throws(() => w.commit('move',{path:api,base:w.app.store.revision(api),to:'Notes.md'}))
-  assert.throws(() => w.commit('move',{path,base:w.app.store.revision(path),to:'.space/views/fake/view.md'}))
-  w.commit('move',{path,base:w.app.store.revision(path),to:'Note.md'})
+  assert.throws(() => w.commit('move',{path:api,rev:w.app.store.revision(api),to:'Notes.md'}))
+  assert.throws(() => w.commit('move',{path,rev:w.app.store.revision(path),to:'.space/views/fake/view.md'}))
+  w.commit('move',{path,rev:w.app.store.revision(path),to:'Note.md'})
   assert.equal(w.resolve().settings.source,'Note.md')
   for (const invalid of ['- API: 1\n','# Library\n- API: 1\n- Icon: !bad\n- Settings: {}\n',
     '# Library\n- Icon: book\n- Settings: []\n- API: 1\n']) {
@@ -266,9 +266,9 @@ test('custom variants follow sources and copy without an absolute path. Missing 
   writeFileSync(join(root,path),body)
   const w = open(root)
   w.save(a,'All')
-  w.commit('move',{path,base:w.app.store.revision(path),to:'Books/Reading.md'})
+  w.commit('move',{path,rev:w.app.store.revision(path),to:'Books/Reading.md'})
   assert.equal(w.read(a).settings.source,'Books/Reading.md')
-  w.commit('move',{path:a,base:w.app.store.revision(a),to:'Books/Shelf.view.md'})
+  w.commit('move',{path:a,rev:w.app.store.revision(a),to:'Books/Shelf.view.md'})
   const saved = 'Books/Shelf.view.md'
   assert.equal(w.read(saved).name,'Shelf')
   w.call('saveTabs',{targets:['file:'+saved],active:0})
@@ -365,11 +365,11 @@ test('only an active attempt can invoke a published view deletion, once and on t
     return {name:'choose',instance,args,revision}
   }
   const invoke = (request:object,attempt='try') => app.execute(window,'invokeView',request,randomUUID(),'job',attempt)
-  const request = await publish('save',{path,base:app.workspace.store.revision(path),text:'Changed'},1)
+  const request = await publish('replace',{path,rev:app.workspace.store.revision(path),from:{text:'Changed'}},1)
   await assert.rejects(app.execute(window,'invokeView',request,randomUUID()),/assignment/)
   await assert.rejects(invoke(request,'wrong'),/attempt/)
   await assert.rejects(invoke({...request,instance:'another'}),/instance/)
-  await assert.rejects(invoke({...request,args:{...request.args,text:'Other'}}),/changed/)
+  await assert.rejects(invoke({...request,args:{...request.args,from:{text:'Other'}}}),/changed/)
   await assert.rejects(invoke({...request,revision:0}),/unavailable/)
   assert.equal(app.workspace.history.rows().length,0)
   await invoke(request)
@@ -377,21 +377,21 @@ test('only an active attempt can invoke a published view deletion, once and on t
   const row = app.workspace.history.rows()[0]
   assert.equal(row.origin,'Codex')
   assert.equal(row.assignment,'job')
-  const deletion = await publish('delete',{path,base:app.workspace.store.revision(path)},2)
+  const deletion = await publish('delete',{path,rev:app.workspace.store.revision(path)},2)
   ws.send(JSON.stringify({type:'state',state:{revision:3}}))
   const pong = once(ws,'pong')
   ws.ping()
   await pong
   await assert.rejects(invoke(deletion),/unavailable/)
   assert.equal(String(app.workspace.store.read(path)),'Changed')
-  const fresh = await publish('delete',{path,base:app.workspace.store.revision(path)},4)
+  const fresh = await publish('delete',{path,rev:app.workspace.store.revision(path)},4)
   const removed = await invoke(fresh) as Result
   assert.ok('change' in removed)
   assert.equal(removed.change.assignment,'job')
   assert.equal(app.workspace.store.read(path),null)
   await assert.rejects(invoke(fresh),/already invoked/)
   await app.execute(window,'undo',{id:removed.change.id},randomUUID())
-  const late = await publish('delete',{path,base:app.workspace.store.revision(path)},5)
+  const late = await publish('delete',{path,rev:app.workspace.store.revision(path)},5)
   release()
   await assert.rejects(invoke(late),/attempt/)
   assert.equal(String(app.workspace.store.read(path)),'Changed')
@@ -474,7 +474,7 @@ test('unreadable variants do not disable valid implementations or unrelated move
   const workspace = open(root)
   workspace.save(a,'All')
   assert.deepEqual(workspace.load().variants,[a])
-  workspace.commit('move',{path,to:'Renamed.md',base:workspace.app.store.revision(path)})
+  workspace.commit('move',{path,to:'Renamed.md',rev:workspace.app.store.revision(path)})
   assert.equal(workspace.read(a).settings.source,'Renamed.md')
   assert.deepEqual(workspace.app.store.read('Bad.view.md'),Buffer.from([255]))
 })

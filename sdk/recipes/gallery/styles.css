@@ -12,7 +12,9 @@ section { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%,
 @media (min-width:300px) and (max-width:480px) {
   section { grid-template-columns:repeat(2, minmax(0, 1fr)) }
 }
-section button.space-button { display:grid; justify-content:stretch; gap:7px; padding:0; text-align:left }
+section > div { min-width:0 }
+section button.space-button { display:grid; width:100%; justify-content:stretch; gap:7px; padding:0; text-align:left }
+section button.move-photo { margin-top:5px; font-size:13px; color:var(--blue) }
 .space-cover { aspect-ratio:4 / 3; background:var(--hover); min-width:0 }
 .space-cover-error { position:absolute; inset:0; align-content:center; overflow:auto }
 section button span { font-size:13px; font-weight:500; padding-inline:2px }

@@ -135,14 +135,14 @@ test('a saved copy gets a change card and Undo, temporary cleanup does not', asy
   const {page,button,file,read} = await windowTest(t,files,{},{
     connect:connectFixture,
     async run({call,completed}) {
-      const first = await call({action:'enumerate',args:{folder:'Incoming'}}) as {next:object}
-      const last = await call({action:'enumerate',args:{folder:'Incoming',cursor:first.next}}) as {
+      const first = await call({action:'files',args:{inventory:true,folder:'Incoming'}}) as {next:object}
+      const last = await call({action:'files',args:{inventory:true,folder:'Incoming',cursor:first.next}}) as {
         items:{path:string,rev:string}[]
       }
       const {rev} = last.items.find(item => item.path === path)!
-      await call({action:'readRange',args:{path,base:rev}})
+      await call({action:'read',args:{path,as:'bytes',rev}})
       await call({action:'processed',args:{path,rev}})
-      await call({action:'copyIncoming',op:'copy',requested:true,args:{path,base:rev,to:'Chosen.txt'}})
+      await call({action:'create',op:'copy',requested:true,args:{path:'Chosen.txt',from:{path,rev}}})
       await call({action:'cleanupIncoming',op:'clean',requested:true,args:{items:[{path,rev}],results:[]}})
       completed('Saved and cleared one input.',{id:'done'})
     }
@@ -161,7 +161,7 @@ test('a saved copy gets a change card and Undo, temporary cleanup does not', asy
   assert.equal(await file('98.txt').count(),1)
   assert.equal(read('Chosen.txt'),'Sample 99')
   const changes = page.getByRole('region',{name:'Codex changes'})
-  await changes.getByText(/Copy from Incoming/).waitFor()
+  await changes.getByText(/create · Chosen.txt/).waitFor()
   assert.equal(await changes.locator('.change-line').count(),1)
   await changes.getByRole('button',{name:'Undo',exact:true}).click()
   await page.getByRole('dialog',{name:'Confirm deletion'}).getByRole('button',{name:'Delete'}).click()

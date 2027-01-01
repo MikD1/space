@@ -1,5 +1,5 @@
 ---
-status: todo  # todo | done | dropped
+status: done  # todo | done | dropped
 priority: p2  # p1 (high) | p2 | p3 (low)
 created: 2027-01-01
 ---
@@ -11,11 +11,21 @@ Use one file contract in Space, the agent API and the view SDK. Let Codex proces
 
 ## Decisions
 
-<!-- After brainstorming: 3–7 bullets, what was chosen and why. Plain language, no code. -->
+- Use one contract for ordinary files across the application, agent and views. No backward compatibility.
+- Allow views to read ordinary files on open. Each write requires a user action or a specific agent invocation.
+- Keep script output private until the main agent selects it. Verify inputs and the destination when saving.
+- Distinguish creation from replacement. Protect other edits and keep changes undoable.
+- Leave Files controls unchanged. Keep cleanup separate from saving.
 
 ## Outcome
 
-<!-- When finished: what changed, decisions the agent made on its own, follow-up tasks. -->
+Space, Codex and views use [the same file operations](../design.md#one-file-contract). Views can read ordinary files as soon as they open. Each write requires a user action or an exact agent invocation. The Files controls are unchanged. The SDK and agent tools expose a single contract without compatibility aliases or migration.
+
+An offline script can [assemble a PDF](../docs/product/knowledge.md#combine-scans-into-a-pdf) in private storage. The main agent saves the selected result with input and destination checks. Undo and Redo work after temporary files disappear. Cleanup remains separate and permanent.
+
+Inline text and note images are bounded at 32 MiB. Large files support byte ranges and streamed saves. Moves, link repairs and ordinary deletions must fit the 256 MiB Undo limit.
+
+Independent review findings were fixed. `bk check && npm test && npm run build` passed with 500 tests and no skips. LikeC4 validated and regenerated the diagrams. Checks used disposable workspaces and simulated agents. No authenticated model calls, deployment or follow-up tasks.
 
 ---
 
@@ -25,12 +35,24 @@ Use one file contract in Space, the agent API and the view SDK. Let Codex proces
 
 ## Spec
 
-<!-- Design, acceptance criteria, edge cases, docs impact, out of scope, links to mockups. -->
+Implement the [agreed behavior](../product.md) and [technical design](../design.md) including the acceptance checks. Cover the full path from temporary inputs to saved results, ordinary files in views, recovery, isolation, guidance and documentation. No migration, edits to personal data, deployment or live model calls.
 
 ## Plan
 
-<!-- Checkboxes, ticked as work progresses. `bk` shows progress from this list. -->
+- [x] Define the file contract, access rules, listing, reads and writes.
+- [x] Integrate the Store and history for streamed changes and recovery.
+- [x] Connect agent tools, scratch publication and cleanup.
+- [x] Wire editor, browser, view SDK and user actions.
+- [x] Exercise the contract across fixtures and end-to-end scenarios.
+- [x] Align product, architecture, operations and generated diagrams.
+- [x] Run project checks and independent review, resolve findings.
 
 ## Log
 
-<!-- Decisions made during the work: what — why — cost if wrong. -->
+- Deliver the shared contract and its callers in a single branch so no intermediate interface needs to ship.
+- Bind the operation to the scratch digest and the set of unique dependencies. A rebuilt result may have a different temporary name or input order. Reusing an ID for different bytes fails.
+- Require recovery before moving or deleting a file. The 256 MiB Undo limit applies to both actions. Whole-file saves support larger blobs. A move without that check could leave an unrecoverable history entry.
+- Use targeted patches for prose changes in the portable workspace and pinned discussion checks. A whole-file substitution would preserve the entire later edit on Undo instead of isolating the requested paragraph.
+- Require the same revision and file kind in the deletion snapshot and at commit. Independent review identified a race with external replacement. Regression tests substitute both a file and a folder.
+- Bound inline text and note image reads at 32 MiB to avoid allocating unbounded memory in a restored view or editor. Explicit byte ranges remain available. Link repairs check that both versions fit the Git read limit.
+- Report unreadable paths in inventories and link errors without leaking the host root. Use the same versioned reader for document extraction in private scratch.

@@ -77,7 +77,7 @@ for (const [title,token] of [
   tools.activate({
     root,prompt,codex:fixtureChoice,signal:t.signal,progress:()=>{},delta:()=>{},completed:()=>{},
     call:async ({action,args,op}) => {
-      assert.ok(action==='read' || action==='save')
+      assert.ok(action==='read' || action==='replace')
       return workspace.execute(action,args,op,actor)
     }
   },threadId)

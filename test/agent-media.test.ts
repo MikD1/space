@@ -61,7 +61,7 @@ for (const surface of ['Chat','Search Space']) test(surface+' shows a web citati
   assert.equal(rows.length,1)
   const [path] = rows[0].paths
   assert.match(path,/^Generated-[a-f0-9]+\.png$/)
-  assert.equal(rows[0].action,'upload')
+  assert.equal(rows[0].action,'create')
   assert.deepEqual(state.jobs[0].changes,[rows[0].id])
   const reply = chat ? read('.space/chats/'+state.chats[0].id+'.md') : state.jobs[0].partial
   assert.ok(reply.includes('![Generated image]('+path+')'))

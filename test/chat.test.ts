@@ -142,7 +142,7 @@ test('Connect and ask, clarify across reload, stream above local results and und
       delta('Checking…',{id:'progress'})
       const answer = await call({action:'ask',args:{question:'Which train?'}})
       await gate.promise
-      await call({action:'save',args:{path:'Ticket.md',text:String(answer),base:'absent'},op:'ticket'})
+      await call({action:'create',args:{path:'Ticket.md',from:{text:String(answer)}},op:'ticket'})
       completed(' Ticket ready.',{id:'answer'})
     }
   })
@@ -197,7 +197,7 @@ test('Search Space deletes a folder immediately and Change history restores its 
   },{},{
     connect:connectFixture,
     async run({call,completed}) {
-      await call({action:'delete',op:'archive',requested:true,args:{path:'Archive',base:'dir'}})
+      await call({action:'delete',op:'archive',requested:true,args:{path:'Archive',rev:'dir'}})
       completed('Removed the archive.',{id:'answer'})
     }
   })
@@ -231,11 +231,11 @@ test('Hidden Chat deletes immediately and keeps activity and group undo across r
     async run({call,delta,signal}:Turn) {
       await Promise.race([gate.promise,new Promise(resolve => signal.addEventListener('abort',resolve))])
       for (const name of ['One','Two','Three']) await call({
-        action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
+        action:'create',op:name,requested:true,args:{path:name+'.md',from:{text:name}}
       })
-      const {rev} = await call({action:'read',args:{path:'Old.md'}}) as {rev:string}
+      const {ref:{rev}} = await call({action:'read',args:{path:'Old.md'}}) as {ref:{rev:string}}
       delta('Checking the old copy.',{id:'check',phase:'commentary'})
-      await call({action:'delete',op:'old',args:{path:'Old.md',base:rev}})
+      await call({action:'delete',op:'old',args:{path:'Old.md',rev:rev}})
       delta('Checking the remaining notes.',{id:'verify',phase:'commentary'})
       delta('Removed the old copy.',{id:'summary',phase:'final_answer'})
     }

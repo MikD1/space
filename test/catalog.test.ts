@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { windowTest } from './browser.ts'
 import { controller, helpers, local } from './control.ts'
 import type { ViewState } from '../shared/bridge.ts'
-import type { Command, FileListResult, Note, Result } from '../shared/api.ts'
+import type { Command, FileListResult, FileStat, ReadTextResult, Result } from '../shared/api.ts'
 import { serializeMetadata, type LoadedSource } from '../shared/views.ts'
 import type { Row } from '../shared/model.ts'
 import { writeTranscript } from '../shared/search.ts'
@@ -167,11 +167,11 @@ test('all shared data actions run in a current attempt and only questions wait f
   }
   const revision = (path:string) => app.workspace.store.revision(path)
   await use('snapshot')
-  const input = {path:temporary,base:revision(temporary)}
-  const range = await use('readRange',input) as {base64:string}
+  const {ref:input} = await use('stat',{path:temporary}) as FileStat
+  const range = await use('read',{...input,as:'bytes'}) as {base64:string}
   assert.equal(range.base64,gif.toString('base64'))
-  await use('copyIncoming',{...input,to:'Saved.gif'},'keep')
-  const done = await use('processed',{path:temporary,rev:input.base})
+  await use('create',{path:'Saved.gif',from:input},'keep')
+  const done = await use('processed',input)
   const cleared = await control.turn.call({action:'cleanupIncoming',args:{items:[done],results:[]},op:'clear',requested:true})
   assert.deepEqual(cleared,[{path:temporary,status:'removed'}])
   covered.add('cleanupIncoming')
@@ -195,32 +195,33 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('references',{path})
   await use('transcript',{conversation:'c'})
   await use('pin',{path})
-  await use('document',{path,base:revision(path)})
-  await use('enumerate',{folder:'Projects'})
+  await use('document',{path,rev:revision(path)})
+  await use('files',{folder:'Projects',inventory:true})
   await use('processed',{path,rev:revision(path)})
   await use('mkdir',{path:'Images'},'images')
   await use('icon',{path:'Images',icon:'Book'},'icon')
   const image = 'Images/Cover.png'
-  await use('upload',{path:image,base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='},'cover')
+  await use('create',{path:image,from:{base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}},'cover')
   const album = await use('files',{folder:'Images'}) as FileListResult
   assert.deepEqual(album.errors,[])
   assert.deepEqual(album.items.map(item => [item.path,item.type]),[[image,'image']])
   const poster = await use('downloadAttachment',{url:'https://example.invalid/art',name:'Poster.gif'},'poster') as {change:Row}
   assert.match(poster.change.paths[0],/\/Poster\.gif$/)
-  await use('resource',{path:image,base:revision(image)})
+  await use('read',{path:image,rev:revision(image),as:'bytes'})
   const note = 'Story.md'
   const csv = 'Projects/Expenses.csv'
-  await use('save',{path:csv,text:'Amount\n009',base:'absent'},'expenses')
+  await use('create',{path:csv,from:{text:'Amount\n009'}},'expenses')
   const table = await use('csv',{path:csv}) as {rev:string,rows:string[][]}
   assert.deepEqual(table.rows,[['009']])
   await use('editCsv',{path:csv,base:table.rev,edit:{kind:'set',row:0,column:0,value:'010'}},'amount')
-  assert.equal((await use('read',{path:csv}) as Note).text,'Amount\n010')
-  await use('save',{path:note,text:'![Cover]('+image+')',base:'absent'},'story')
+  assert.equal((await use('read',{path:csv}) as ReadTextResult).text,'Amount\n010')
+  const {rev:initialRev} = await use('create',{path:note,from:{text:'Draft'}},'draft') as {rev:string}
+  await use('replace',{path:note,rev:initialRev,from:{text:'![Cover]('+image+')'}},'story')
   await use('attachment',{path:image})
   await use('csvLinks',{source:csv,missing:true})
-  await use('move',{path:note,to:'Book.md',base:revision(note)},'title')
-  const current = await use('read',{path}) as Note
-  const change = await use('task',{path,base:current.rev,box:current.text.indexOf('['),edit:{done:true}},'done') as {change:Row}
+  await use('move',{path:note,to:'Book.md',rev:revision(note)},'title')
+  const current = await use('read',{path}) as ReadTextResult
+  const change = await use('task',{path,base:current.ref.rev,box:current.text.indexOf('['),edit:{done:true}},'done') as {change:Row}
   await use('detail',{id:change.change.id})
   await use('undo',{id:change.change.id},'undo')
   await use('redo',{id:change.change.id},'redo')
@@ -240,7 +241,7 @@ test('all shared data actions run in a current attempt and only questions wait f
   await use('updateSource',{implementation,base,source:{api,html,js,css:css+'\np {}'}},'layout')
   await use('patch',{base:revision('Book.md'),patch:'*** Begin Patch\n*** Update File: Book.md\n@@\n ![Cover](Images/Cover.png)\n+Read now\n*** End Patch'},'update')
   await use('batch',{items:[{action:'read',args:{path}}]})
-  const removed = await use('delete',{path:'Book.md',base:revision('Book.md')},'delete') as Result
+  const removed = await use('delete',{path:'Book.md',rev:revision('Book.md')},'delete') as Result
   assert.ok('change' in removed)
   assert.equal(removed.change.action,'delete')
   assert.equal(revision('Book.md'),'absent')
@@ -251,8 +252,8 @@ test('all shared data actions run in a current attempt and only questions wait f
   await agent({action:'answer',id:'data',attempt,questionId:questionId!,text:'On the desk'})
   assert.equal(await clarify,'On the desk')
   const source = Buffer.from('Group')
-  app.workspace.execute('save',{path:'Independent.md',base:'absent',text:source.toString()},'prior',{window:'other',assignment:'prior'})
-  app.workspace.execute('save',{path:'Independent.md',base:rev(source),text:'Changed'},'prior-edit',{window:'other',assignment:'second'})
+  await app.workspace.execute('create',{path:'Independent.md',from:{text:source.toString()}},'prior',{window:'other',assignment:'prior',attempt:'first'})
+  await app.workspace.execute('replace',{path:'Independent.md',rev:rev(source),from:{text:'Changed'}},'prior-edit',{window:'other',assignment:'second',attempt:'next'})
   const undo = await use('undoGroup',{assignment:'second'},'group-back') as Result
   assert.ok('change' in undo)
   await use('redoGroup',{assignment:'second'},'group-forward')

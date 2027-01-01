@@ -90,8 +90,10 @@ async function generate(t:TestContext) {
     'Club/Calendar.md':'# Calendar\n\n## Spring\n\n- [ ] Send invitations\n- [x] Print maps\n'
   },fixture(() => [
     {action:'read',args:{path:'Guide.md'},expect:'courtyard'},
-    {action:'document',args:{path:'Venue.pdf',base:rev(pdf),page:1},expect:'East gate'},
-    {action:'save',args:{path:plan,base:rev(Buffer.from(before)),text:saved},op:'venue',requested:true,expect:plan},
+    {action:'document',args:{path:'Venue.pdf',rev:rev(pdf),page:1},expect:'East gate'},
+    {action:'patch',args:{base:rev(Buffer.from(before)),
+      patch:'*** Begin Patch\n*** Update File: '+plan+'\n@@\n-Meeting place pending.\n+Meet in the courtyard.\n*** End Patch'},
+      op:'venue',requested:true,expect:plan},
     {delta:'The rendezvous is in the courtyard. See [the entrance](Guide.md#Entrance) and [the map](Venue.pdf#page=1).'}
   ]))
   const {root,page,read} = env

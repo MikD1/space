@@ -7,7 +7,7 @@ test('open note history with the keyboard, compare a selected version and restor
   const path = 'Kyoto.md'
   const {service,page,button,file,read,put} = await windowTest(t,{[path]:'First','Other.md':'Other note'})
   const app = service.workspace
-  const save = (path:string,text:string) => app.execute('save',{path,text,base:app.store.revision(path)},
+  const save = (path:string,text:string) => app.execute('editText',{path,text,base:app.store.revision(path)},
     crypto.randomUUID(),{window:'other'})
   await file('Other').click()
   await button('Edit Markdown').waitFor()
@@ -72,14 +72,14 @@ test('a scoped timeline follows a moved note and excludes a newer note at its fo
   const app = service.workspace
   await file('A').click()
   await button('Edit Markdown').waitFor()
-  app.execute('save',{path,text:'Second',base:app.store.revision(path)},'edit',{window:'other'})
+  app.execute('editText',{path,text:'Second',base:app.store.revision(path)},'edit',{window:'other'})
   await page.getByText('Second',{exact:true}).waitFor()
   await file('A').press('Shift+F10')
   await button('Note history').click()
   const scope = page.getByLabel('History scope')
   await scope.waitFor()
-  app.execute('move',{path,to,base:app.store.revision(path)},'move',{window:'other'})
-  app.execute('save',{path,text:'Unrelated',base:'absent'},'new',{window:'other'})
+  app.execute('move',{path,to,rev:app.store.revision(path)},'move',{window:'other'})
+  app.execute('create',{path,from:{text:'Unrelated'}},'new',{window:'other'})
   await file('Trip').waitFor()
   await file('A').waitFor()
   assert.equal(await scope.inputValue(),to)
@@ -126,7 +126,7 @@ test('a connected draft conflict blocks restore from another window and from Cod
   await file('A').click()
   await page.getByText('First',{exact:true}).waitFor()
   await helpers(service,()=>window).send('conflict')
-  app.execute('save',{path,base:app.store.revision(path),text:'Second'},'edit',{window:'other'})
+  app.execute('editText',{path,base:app.store.revision(path),text:'Second'},'edit',{window:'other'})
   await page.getByText('Second',{exact:true}).waitFor()
   const edit = app.history.rows()[0]
   await button('Edit Markdown').click()

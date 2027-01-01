@@ -208,7 +208,7 @@ test('restoration keeps blank tabs distinct from workspace names across reorder,
   await button('Open note').waitFor()
   await page.close()
   const {workspace} = service
-  workspace.execute('move',{path:'blank',to:'Trip',base:workspace.store.revision('blank')},'move',{window:'test'})
+  workspace.execute('move',{path:'blank',to:'Trip',rev:workspace.store.revision('blank')},'move',{window:'test'})
   const next = await restart()
   const fresh = await browser.newPage()
   fresh.setDefaultTimeout(7500)

@@ -1,8 +1,9 @@
 import { createCollections, type Query } from './collections.ts'
 import { createCsv } from './csv.ts'
+import { fileActions } from './files.ts'
 
 export type Refresh = {
-  paths:string[], notes:boolean | string[], index:boolean, reset:boolean
+  paths:string[], notes:boolean | string[], index:boolean, reset:boolean, metadata?:string[]
   folders?:{direct:Set<string>, recursive:Set<string>}
 }
 type Subscribe = (callback:(event:Refresh)=>void) => () => void
@@ -75,11 +76,12 @@ export function createData(query:Query, subscribe:Subscribe) {
       return run()
     }
 
-    const unsubscribe = subscribe(({paths,notes,index,reset,folders}) => {
+    const unsubscribe = subscribe(({paths,notes,index,reset,folders,metadata}) => {
       if (reset) return void refresh()
       const membership = Array.isArray(notes) ? notes.length > 0 : notes
-      if (!paths.length && !membership && !index && !folders) return
+      if (!paths.length && !membership && !index && !folders && !metadata) return
       const changed = new Set(paths)
+      const stats = new Set(metadata)
       let reload = noteFolders.some(includes => Array.isArray(notes) ? notes.some(includes) : notes)
       for (const [key,entry] of cache) {
         if (entry.name === 'sources') {
@@ -89,7 +91,7 @@ export function createData(query:Query, subscribe:Subscribe) {
         }
         const stale = entry.folder !== undefined
           ? folders?.[entry.recursive ? 'recursive' : 'direct'].has(entry.folder)
-          : entry.path !== undefined ? changed.has(entry.path) : index
+          : entry.path !== undefined ? changed.has(entry.path) || (entry.name === 'stat' && stats.has(entry.path)) : index
         if (stale) {
           cache.delete(key)
           if (used.has(key)) reload = true
@@ -112,5 +114,6 @@ export function createData(query:Query, subscribe:Subscribe) {
     }
   }
 
-  return {csv:createCsv(query),...createCollections(query),watch}
+  const {files,notes,tasks} = createCollections(query)
+  return {csv:createCsv(query),files:{...files,...fileActions},notes,tasks,watch}
 }

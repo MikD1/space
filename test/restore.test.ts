@@ -19,7 +19,7 @@ function example(t:TestContext) {
   const base = (name = path) => app.store.revision(name)
   const change = (action:string,args:object,op:string = randomUUID()) =>
     (app.execute(action,args,op,{window:'local'}) as {change:Row}).change
-  const save = (text:string) => change('save',{path,base:base(),text})
+  const save = (text:string) => change('editText',{path,base:base(),text})
   const read = (name = path) => app.store.read(name)?.toString()
   return {root,app,path,original,base,read,change,save}
 }
@@ -56,10 +56,10 @@ test('return to 10:10 and 10:25, replay, undo and recover both restorations in a
 test('restore only the selected note across verified moves, with a different note at the old name',t => {
   const {original,path,base,read,change,save} = example(t)
   const edit = save('# Kyoto\nMeet at the gate.')
-  const moved = change('move',{path,base:base(),to:'Japan.md'})
+  const moved = change('move',{path,rev:base(),to:'Japan.md'})
   const current = 'Trip.md'
-  change('move',{path:'Japan.md',base:base('Japan.md'),to:current})
-  save('New note')
+  change('move',{path:'Japan.md',rev:base('Japan.md'),to:current})
+  change('create',{path,from:{text:'New note'}})
   const args = {id:edit.id,source:path,path:current,base:base(current),side:'before'}
   assert.throws(() => change('restore',{...args,path,base:base()}),/moved/)
   const restored = change('restore',args)
@@ -85,10 +85,10 @@ test('restore rejects stale input, unavailable versions, substituted paths, bina
   assert.throws(() => change('restore',args),/changed/)
   assert.equal(read(),'Outside')
   app.poll()
-  const {token} = app.execute('delete',{path,base:base()},'delete',{window:'local'}) as {token:string}
+  const {token} = app.execute('delete',{path,rev:base()},'delete',{window:'local'}) as {token:string}
   const removed = change('confirm',{token})
   assert.throws(() => change('restore',{...args,base:'absent'}),/deleted/)
-  save('After')
+  change('create',{path,from:{text:'After'}})
   assert.throws(() => change('restore',args),/deleted/)
   assert.throws(() => change('restore',{...args,id:removed.id}),/deleted/)
   assert.equal(read(),'After')
@@ -108,8 +108,8 @@ test('undoing a restore cannot edit a replacement after undoing creation or redo
     return change('confirm',{token})
   }
   for (const path of ['Undo.md','Redo.md']) {
-    const save = (text:string) => change('save',{path,text,base:base(path)})
-    const created = save('New note')
+    const save = (text:string) => change('editText',{path,text,base:base(path)})
+    const created = change('create',{path,from:{text:'New note'}})
     save('Other text')
     const restored = change('restore',{id:created.id,path,source:path,side:'after',base:base(path)})
     if (path === 'Undo.md') {
@@ -118,13 +118,13 @@ test('undoing a restore cannot edit a replacement after undoing creation or redo
       assert.equal(app.history.detail(restored.id)[0].restoreUnavailable,undefined)
       remove('undo',{id:created.id})
     } else {
-      const deleted = remove('delete',{path,base:base(path)})
+      const deleted = remove('delete',{path,rev:base(path)})
       change('undo',{id:deleted.id})
       assert.equal(app.history.detail(restored.id)[0].restoreUnavailable,undefined)
       remove('redo',{id:deleted.id})
     }
     assert.equal(base(path),'absent')
-    save('New note')
+    change('create',{path,from:{text:'New note'}})
     assert.match(app.history.detail(restored.id)[0].restoreUnavailable ?? '',/deleted/)
     assert.throws(() => change('undo',{id:restored.id}),/deleted/)
     assert.equal(read(path),'New note')

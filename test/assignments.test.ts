@@ -175,8 +175,8 @@ test('inbox clarifications, five receipts and group undo survive a new window an
   await turn.call({action:'processed',args:input})
   const items = paths.map((path,i) => {
     const base = workspace.store.revision(path)
-    return {action:i<3 ? 'move' : 'save',op:'step'+i,requested:i!==4,
-      args:i<3 ? {path,base,to:path.slice(6)} : {path,base,text:'First paragraph.\nUpdated '+i}}
+    return {action:i<3 ? 'move' : 'replace',op:'step'+i,requested:i!==4,
+      args:i<3 ? {path,rev:base,to:path.slice(6)} : {path,rev:base,from:{text:'First paragraph.\nUpdated '+i}}}
   })
   const receipts = await turn.call({action:'batch',args:{items}}) as {result:{change:Row}}[]
   const ids = receipts.map(r => r.result.change.id)
@@ -235,7 +235,7 @@ test('overlapping chats have independent attempts and only the active retry can 
   await action(send('first','chat'))
   await action(send('second','elsewhere'),'other')
   const [first,second] = driver.turns
-  const deletion = {action:'delete',args:{path,base:workspace.store.revision(path)},op:'remove'}
+  const deletion = {action:'delete',args:{path,rev:workspace.store.revision(path)},op:'remove'}
   const pending = assert.rejects(first.call({action:'ask',args:{question:'Which draft?'}}),/active|unavailable/)
   const {id,attempt,questionId} = await job('first')
   assert.ok(questionId)
@@ -280,7 +280,7 @@ test('lost tool reply and an interrupted stream recover from disk without reappl
   const turn = driver.turns[0]
   const base = space.store.revision(path)
   await turn.call({action:'processed',args:{path,rev:base}})
-  const edit = {action:'save',op:'record',args:{path,base,text:'Introduction\nSingle workspace.\n'}}
+  const edit = {action:'replace',op:'record',args:{path,rev:base,from:{text:'Introduction\nSingle workspace.\n'}}}
   const {change} = await turn.call(edit) as {change:Row}
   turn.progress('Reporting')
   turn.delta('Reviewing the edit.',{id:'update',phase:'commentary'})
@@ -462,8 +462,8 @@ test('a damaged local stream cannot hide committed receipts or the original tran
   await connect()
   await action(send('recover','chat'))
   const turn = driver.turns[0]
-  const {change} = await turn.call({action:'save',op:'one',args:{
-    path:'New.md',base:'absent',text:'Saved'
+  const {change} = await turn.call({action:'create',op:'one',args:{
+    path:'New.md',from:{text:'Saved'}
   }}) as {change:Row}
   const copy = mkdtempSync(join(tmpdir(),'space-damaged-'))
   cpSync(root,copy,{recursive:true})

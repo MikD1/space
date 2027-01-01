@@ -97,3 +97,91 @@ test('a missing folder can appear during a read and old results cannot replace i
   assert.equal(listeners.size,0)
   assert.deepEqual(events,['Error: Missing','empty'])
 })
+
+test('file listings follow a cursor and discard stale pages on a folder change', async () => {
+  const folder = 'Album'
+  const first = {at:1,inventory:'first'}, second = {at:1,inventory:'second'}
+  const pending = Promise.withResolvers<unknown>()
+  const seen:string[][] = []
+  let current = first
+  const {data,notify} = session(async (action,args) => {
+    assert.equal(action,'files')
+    assert.equal(args.folder,folder)
+    assert.equal(args.limit,1)
+    if (!args.cursor) return {items:[{path:current.inventory}],errors:[],next:current}
+    if ((args.cursor as typeof first).inventory === first.inventory) return pending.promise
+    assert.deepEqual(args.cursor,second)
+    return {items:[{path:'last'}],errors:[{path:'Album/Bad',message:'Unavailable'}]}
+  })
+  data.watch({
+    load:db => db.files.list({folder,limit:1}),
+    render({items,errors}) { seen.push([...items,...errors].map(file => file.path)) },
+    error(reason) { throw reason }
+  })
+  await flush()
+  current = second
+  await notify([{path:'Album/added',rev:'1',dir:false}])
+  pending.resolve({items:[{path:'stale'}],errors:[]})
+  await flush()
+  assert.deepEqual(seen,[['second','last','Album/Bad']])
+})
+
+test('byte reads decode each page, pin the initial revision and support explicit ranges', async () => {
+  const path = 'Reports/May.pdf', ref = {path,rev:'a'}
+  const contents = Buffer.from([255,0,45,128,29])
+  const calls:object[] = []
+  let stale = false
+  const {data} = session(async (name,args) => {
+    assert.equal(name,'read')
+    calls.push(args)
+    const offset = Number(args.offset ?? 0)
+    const part = contents.subarray(offset,offset + Number(args.length ?? 2))
+    const end = offset + part.length
+    return {ref:stale && offset ? {...ref,rev:'b'} : ref,size:contents.length,offset,
+      base64:part.toString('base64'),next:end < contents.length ? end : undefined}
+  })
+  const as = 'bytes'
+  const whole = await data.files.read({path,as})
+  assert.deepEqual(whole,{ref,size:contents.length,offset:0,bytes:Uint8Array.from(contents)})
+  assert.deepEqual(calls.splice(0),[{path,as},{...ref,as,offset:2},{...ref,as,offset:4}])
+  const part = await data.files.read({...ref,as,offset:1,length:3})
+  assert.deepEqual(part,{ref,size:contents.length,offset:1,bytes:Uint8Array.of(0,45,128),next:4})
+  stale = true
+  await assert.rejects(data.files.read({path,as}),/changed/i)
+})
+
+test('stat and read follow missing files, revisions, metadata and reconnects independently', async () => {
+  const path = 'Data/readme'
+  let file:Entry|undefined
+  const requests:string[] = [], draws:string[] = []
+  const {data,notify} = session(async (name,args) => {
+    requests.push(name)
+    assert.deepEqual(args,{path})
+    if (!file) throw Error('Missing')
+    const {rev,size,mtimeMs} = file
+    const ref = {path,rev}
+    return name === 'stat' ? {ref,size,mtimeMs} : {ref,size,text:rev}
+  })
+  data.watch({
+    load:db => Promise.all([db.files.stat({path}),db.files.read({path})]),
+    render([stat,read]) { draws.push(read.text+' '+stat.mtimeMs) },
+    error(reason) { draws.push(String(reason)) }
+  })
+  await flush()
+  assert.deepEqual(requests.splice(0),['stat','read'])
+  file = {path,rev:'a',dir:false,size:1,mtimeMs:10}
+  await notify([file])
+  assert.deepEqual(requests.splice(0),['stat','read'])
+  file = {...file,mtimeMs:20}
+  await notify([file])
+  assert.deepEqual(requests.splice(0),['stat'])
+  file = {...file,rev:'b'}
+  await notify([file])
+  assert.deepEqual(requests.splice(0),['stat','read'])
+  await notify([file],0,false)
+  await notify([file])
+  assert.deepEqual(requests.splice(0),['stat','read'])
+  file = undefined
+  await notify([])
+  assert.deepEqual(draws,['Error: Missing','a 10','a 20','b 20','b 20','Error: Missing'])
+})

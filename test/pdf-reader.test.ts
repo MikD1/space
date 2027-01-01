@@ -133,7 +133,7 @@ test('nested PDF links keep separate positions across tabs and navigation and fo
   await button('Forward').click()
   await restored()
   assert.deepEqual(workspace.history.rows(),history)
-  const {change} = workspace.execute('move',{path,to:'Map.pdf',base:workspace.store.revision(path)},
+  const {change} = workspace.execute('move',{path,to:'Map.pdf',rev:workspace.store.revision(path)},
     'move-pdf',{window:'test'}) as {change:Row}
   await tab('Map.pdf').waitFor()
   await current(page,5)

@@ -23,6 +23,8 @@ Suppose you ask, “Record our decision in the trip plan.”
 
 Codex can delete files and folders without an open window or a separate confirmation. Space records deletions of permanent files for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
 
+The [file contract](../../design.md#one-file-contract) covers the editor, views and main agent. A reference identifies a path and revision. Space verifies each source and destination and keeps successful writes reversible. For example, [a script can build a PDF](c4/README.md#how-a-script-saves-a-pdf) from scans. The agent can publish it from private scratch with the original input references.
+
 For an [event gallery](c4/README.md#how-incoming-files-become-a-gallery), Codex reads temporary copies in the root `Incoming/` folder. Scripts can stream the files and provide private previews. The service commits selected copies and the gallery through ordinary history. [Requested cleanup](design.md#temporary-inputs) permanently deletes processed inputs without Undo.
 
 A [gallery that follows a folder](c4/README.md#how-a-gallery-follows-a-folder) works offline from saved files. The service lists metadata, the view requests images for the current page and the browser opens the selected file. A folder change refreshes the affected collection without an agent run.
@@ -37,7 +39,7 @@ For a [project timeline from GitHub](c4/README.md#how-github-history-reaches-a-p
 | Workspace service | Validates actions from the browser and Codex. Moves repair Markdown links and explicit CSV paths. Operation IDs prevent a lost reply from causing a duplicate write. |
 | Search worker | Rebuilds an in-memory SQLite index from notes, chat transcripts and CSV records. Reports incomplete coverage while indexing. Links and tasks point to occurrences in a specific note revision. |
 | [Views](design.md#view-files) | Each isolated frame has its own SDK. The browser reports changes to queried sources and checks named actions against the input or agent request. [Watches](../../sdk/README.md#watch-data) reuse unchanged reads while the view stays open. |
-| Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images through the normal upload action and owns change records. |
+| Codex integration | Starts a temporary main thread and optional subagents. The CLI handles web search, Code Mode and images. Space limits subagents to analysis, saves generated images with `create` and owns change records. |
 
 ## Further reading
 

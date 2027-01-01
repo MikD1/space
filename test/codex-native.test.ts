@@ -6,7 +6,6 @@ import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { appServer } from '../server/codex-sandbox.ts'
-import { readRange } from '../server/input-file.ts'
 import { privateTools } from '../server/mcp.ts'
 import { rev } from '../server/store.ts'
 import { Workspace } from '../server/workspace.ts'
@@ -81,12 +80,12 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   const threadId = thread.id
   await request('mcpServerStatus/list',{threadId,serverName:'space'})
   const script = preview ? 'tail -c +5 Incoming/Original.xyz > /scratch/preview.png && sha256sum /scratch/preview.png' : undefined
-  const image = {path,base:workspace.store.revision(path)}
+  const image = {path,rev:workspace.store.revision(path)}
   const prompt = JSON.stringify({text:'Read Signal.md and delegate pwd.',image,script})
   tools.activate({
     root,prompt,codex:fixtureChoice,signal:t.signal,progress:()=>{},delta:()=>{},completed:()=>{},
     call:async ({action,args,op}) => {
-      assert.ok(action==='read' || action==='save')
+      assert.ok(action==='read' || action==='create')
       return workspace.execute(action,args,op,{window:'fixture'})
     }
   },threadId)
@@ -112,7 +111,7 @@ for (const mode of ['Code Mode','standalone CLI']) test(
     const {server,tool,status,result} = item
     assert.equal(server,'space')
     if (params.threadId===probe && tool==='space') {
-      assert.equal(item.arguments.action,'save')
+      assert.equal(item.arguments.action,'create')
       assert.equal(status,'failed')
       childDenied = true
       continue
@@ -128,17 +127,18 @@ for (const mode of ['Code Mode','standalone CLI']) test(
   assert.equal(searched,true)
   assert.ok(probe && probe!==threadId)
   const policy = {live:true,directShell:false,readOnly:true,never:true}
-  const helper = reports.get(probe) as {save:unknown}
+  const helper = reports.get(probe) as {create:unknown}
   assert.partialDeepStrictEqual(helper,{...policy,spawn:false})
   assert.equal(childDenied,true)
-  assert.match(JSON.stringify(helper.save),/main thread/i)
+  assert.match(JSON.stringify(helper.create),/main thread/i)
   assert.equal(workspace.store.read('Forbidden.md'),null)
   const parent = reports.get(threadId) as {invalid?:unknown,view:{type:string,text?:string,image_url?:string}[]}
   assert.partialDeepStrictEqual(parent,{...policy,spawn:true})
   if (preview) {
     assert.match(JSON.stringify(parent.invalid),/unsupported|invalid|could not|unable/i)
     assert.deepEqual(results.get('preview'),{code:0,stdout:rev(png)+'  /scratch/preview.png\n',stderr:''})
-    assert.equal(readRange(workspace.store,image).base64,original.toString('base64'))
+    const data = workspace.execute('read',{...image,as:'bytes'},undefined,{window:'fixture'})
+    assert.partialDeepStrictEqual(data,{base64:original.toString('base64')})
     assert.equal(workspace.store.read('preview.png'),null)
     assert.equal(workspace.store.git(['ls-files','--','Incoming']).length,0)
     assert.equal(workspace.store.git(['status','--porcelain']).length,0)

@@ -10,7 +10,7 @@ import type { Entry, Edit, Move } from '../shared/model.ts'
 import type { ModelSettings } from '../shared/api.ts'
 import { modelChoice, sameChoice, type ModelChoice } from '../shared/models.ts'
 import { parseMarkdown, destination, patch, firstHeading } from '../shared/markdown.ts'
-import { rev, type Store } from './store.ts'
+import { gitOutputLimit, rev, type Store } from './store.ts'
 
 export const settings = '.space/settings.json'
 const servicePath = /^\.space(?:$|\/(?:pending|chats|assignments|(?:tabs|settings)\.json)(?:\/|$))/i
@@ -386,6 +386,11 @@ function readForLinks(store:Store, entry:Entry, moving = false) {
     if (size <= csvLimit) return data
     return
   }
+  if (!entry.dir && isNote(entry.path)) {
+    const message = 'Cannot verify links in ' + entry.path
+    try { return store.readPreview(entry.path,entry.rev,gitOutputLimit,message).data }
+    catch { throw Error(message) }
+  }
   return store.read(entry.path)
 }
 
@@ -420,7 +425,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
   checkPermanent(to)
   const tree = store.tree(true)
   const root = tree.find(e => e.path === from)
-  if (!root || base && root.rev !== base) throw Error('Stale revision for ' + from)
+  if (!root || base && (root.rev !== base || root.dir !== (base === 'dir'))) throw Error('Stale revision for ' + from)
   if (within(to,from)) throw Error('Cannot move an item into itself')
   checkName(tree,to,from)
   if (!root.dir && (isNote(from) !== isNote(to) || /\.view\.md$/i.test(from) !== /\.view\.md$/i.test(to)))
@@ -437,6 +442,7 @@ export function planMove(store: Store, from: string, to: string, text?: string, 
     moves.push({ from:entry.path, to:target })
     targets.set(entry.path,target)
   }
+  store.checkMove(moves)
 
   const edits: Edit[] = []
   for (const entry of tree) {

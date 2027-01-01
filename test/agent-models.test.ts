@@ -84,7 +84,7 @@ test('a chat pair survives pin, move and clarification, stays scoped, and resets
   await agent(input)
   await assert.rejects(agent({...input,codex:study}),/different request/)
   await agent({action:'pin',conversation:'discussion',path:'Plan.md'})
-  await call('move',{path:'Plan.md',to:'Trip.md',base:app.workspace.store.revision('Plan.md')},'move')
+  await call('move',{path:'Plan.md',to:'Trip.md',rev:app.workspace.store.revision('Plan.md')},'move')
   const pinned = await chat('discussion')
   assert.equal(pinned.pin,'Trip.md')
   assert.deepEqual(pinned.codex,quick)

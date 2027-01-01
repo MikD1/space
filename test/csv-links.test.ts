@@ -28,8 +28,8 @@ function setup(t:TestContext, files:Record<string,string|Buffer>) {
   return {
     root, put, run, commit, base, read:(path:string) => app.store.read(path),
     restart:() => { app = new Workspace(root) },
-    move:(path:string,to:string) => commit('move',{path,to,base:base(path)}),
-    save:(path:string,text:string) => commit('save',{path,text,base:base(path)})
+    move:(path:string,to:string) => commit('move',{path,to,rev:base(path)}),
+    save:(path:string,text:string) => commit('editText',{path,text,base:base(path)})
   }
 }
 
@@ -67,7 +67,7 @@ test('move and delete scans count referring tables once and preserve skipped and
   const w = setup(t,{[path]:text,[cover]:'pixels',...skipped})
   symlinkSync(join(w.root,path),join(w.root,'Travel/Alias.csv'))
   assert.deepEqual(w.run('references',{path:cover}),{references:[path]})
-  const preview = w.run('delete',{path:cover,base:w.base(cover)}) as Result
+  const preview = w.run('delete',{path:cover,rev:w.base(cover)}) as Result
   assert.ok('token' in preview)
   assert.deepEqual(preview.references,[path])
   w.put(path,'Cover\nNone')
@@ -93,7 +93,7 @@ test('folder moves rebase inbound, outbound and self links while leaving missing
   const outside = 'File\n./Inbox/Here.md\n./Inbox/Trips.csv\n./Inbox'
   const w = setup(t,{[path]:text,'Inbox/Here.md':'# Here','Other/A #1.md':'A','Outside.csv':outside})
   assert.deepEqual(w.run('references',{path:'Inbox'}),{references:[path,'Outside.csv']})
-  const preview = w.run('delete',{path:'Inbox',base:'dir'}) as Result
+  const preview = w.run('delete',{path:'Inbox',rev:'dir'}) as Result
   assert.ok('token' in preview)
   assert.deepEqual(preview.references,['Outside.csv'])
   const {id} = w.move('Inbox','Archive/Old')
@@ -146,7 +146,7 @@ test('a later table rename or folder move preserves link identity on undo and re
   const {id} = w.move('Old.md','New.md')
   w.move('Refs.csv','More.csv')
   w.move('Data','Archive/Data')
-  w.save('Refs.csv','Title,Path\nB,./New.md')
+  w.commit('create',{path:'Refs.csv',from:{text:'Title,Path\nB,./New.md'}})
   w.restart()
   w.commit('undo',{id})
   assert.equal(String(w.read('More.csv')),original)
@@ -179,10 +179,10 @@ test('a recreated table does not inherit unresolved links from its former occupa
   const path = 'Refs.csv'
   const w = setup(t,{'Old.md':'# Old',[path]:'File,Title\n./New.md,A'})
   const {id} = w.move('Old.md','New.md')
-  const preview = w.run('delete',{path,base:w.base(path)}) as Result
+  const preview = w.run('delete',{path,rev:w.base(path)}) as Result
   assert.ok('token' in preview)
   w.commit('confirm',{token:preview.token})
-  w.save(path,'File,Title\n./New.md,X')
+  w.commit('create',{path,from:{text:'File,Title\n./New.md,X'}})
   w.commit('undo',{id})
   assert.equal(String(w.read(path)),'File,Title\n./Old.md,X')
   w.commit('redo',{id})

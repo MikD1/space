@@ -12,7 +12,7 @@ Use **Chat** for a discussion or **Ask Codex** in **Search Space** for a one-off
 
 Ask Codex to [make a gallery that follows a folder](docs/product/views.md#follow-files-in-a-folder). Add a photo to that folder and the open gallery updates automatically.
 
-For a collection you want to sort through first, put temporary copies in [`Incoming/`](docs/product/workspace.md#temporary-files-in-incoming) at the workspace root. Ask Codex to [choose photos to keep](docs/product/knowledge.md#choose-photos-for-a-gallery). Only saved copies enter Git. Cleanup requested by you or a workspace skill permanently removes processed inputs without Undo. Keep the originals elsewhere.
+For a collection you want to sort through first, put temporary copies in [`Incoming/`](docs/product/workspace.md#temporary-files-in-incoming) at the workspace root. Ask Codex to [choose photos to keep](docs/product/knowledge.md#choose-photos-for-a-gallery) or [combine scans into a PDF](docs/product/knowledge.md#combine-scans-into-a-pdf). Saved results have history and Undo. Temporary files stay outside Git. Cleanup requested by you or a workspace skill permanently removes processed inputs without Undo. Keep the originals elsewhere.
 
 | Question | Guide |
 | --- | --- |
@@ -20,6 +20,8 @@ For a collection you want to sort through first, put temporary copies in [`Incom
 | How can I reuse my own workflow? | [Workspace instructions and skills](docs/product/skills.md#customize-a-workspace) |
 | How do I connect my account? | [Codex setup, sign-in and isolation](docs/operations/README.md#codex-in-the-vm) |
 | How can I add a project's history to a note? | [Read GitHub through Codex](docs/product/codex.md#research-a-github-project) · [Set up read-only access](docs/operations/README.md#github-through-codex) |
+
+The [file guide](product.md) explains how editors, views and Codex work with ordinary files. Opening a view lets it read those files. Each write requires a user action or a specific Codex invocation.
 
 ## Run locally
 

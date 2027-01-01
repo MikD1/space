@@ -37,7 +37,7 @@ test('file previews share note navigation, follow moves and preserve inline imag
   await main.getByRole('cell',{name:'Train'}).waitFor()
   await main.getByRole('cell',{name:'750'}).waitFor()
   assert.equal(workspace.history.rows().length,0)
-  const {change} = workspace.execute('move',{path:csv,to:'Travel.csv',base:workspace.store.revision(csv)},
+  const {change} = workspace.execute('move',{path:csv,to:'Travel.csv',rev:workspace.store.revision(csv)},
     'move-csv',{window:'test'}) as {change:Row}
   await tab('Travel.csv').waitFor()
   assert.ok(read(note).includes('../Travel.csv'))
@@ -128,7 +128,7 @@ test('renaming a preview to an unreadable document keeps the file tab usable thr
   await file('Data.txt').click()
   await page.getByText('Plain content').waitFor()
   const {workspace} = service
-  const {change} = workspace.execute('move',{path:'Data.txt',to:'Data.pdf',base:workspace.store.revision('Data.txt')},
+  const {change} = workspace.execute('move',{path:'Data.txt',to:'Data.pdf',rev:workspace.store.revision('Data.txt')},
     'move-text',{window:'test'}) as {change:Row}
   await tab('Data.pdf').waitFor()
   await page.getByRole('main').getByRole('alert').waitFor()

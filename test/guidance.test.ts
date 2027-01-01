@@ -83,7 +83,8 @@ test('owner edits, follow-up, revision checks and undo feed the next attempt in 
   const other = await local(t)
   const {agent,app,control,job,call,put} = first
   await first.send('setup','personal')
-  await call('save',{path:meetings,base:'absent',text:'# Meetings\nList decisions.\n'},'remember')
+  const add = '*** Begin Patch\n*** Add File: '+meetings+'\n+# Meetings\n+List decisions.\n*** End Patch'
+  await call('patch',{base:'absent',patch:add},'remember')
   const {attempt} = await job('setup')
   await agent({action:'stop',id:'setup',attempt})
   put(rules,'New preference')
@@ -94,10 +95,10 @@ test('owner edits, follow-up, revision checks and undo feed the next attempt in 
   assert.equal(retry.instructions.text,'New preference')
   assert.equal(retry.completed[0].op,'remember')
   assert.deepEqual(retry.skills,[{name:'meetings',path:meetings,description:'Meetings'}])
-  const file = await call('read',{path:meetings}) as {rev:string}
+  const file = await call('read',{path:meetings}) as {ref:{rev:string}}
   const patch = '*** Begin Patch\n*** Update File: '+meetings+'\n@@\n-# Meetings\n+# Meeting owners\n List decisions.\n*** End Patch'
-  const change = await call('patch',{base:file.rev,patch},'revise') as {change:{id:string}}
-  await assert.rejects(call('patch',{base:file.rev,patch},'stale'))
+  const change = await call('patch',{base:file.ref.rev,patch},'revise') as {change:{id:string}}
+  await assert.rejects(call('patch',{base:file.ref.rev,patch},'stale'))
   await agent({action:'stop',id:'setup',attempt:(await job('setup')).attempt})
   await first.send('followup','personal')
   assert.deepEqual(JSON.parse(control.turn.prompt).skills,[{name:'meetings',path:meetings,description:'Meeting owners'}])

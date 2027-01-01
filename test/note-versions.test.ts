@@ -95,7 +95,7 @@ test('only the editor can defer an existing note and a stale finish cannot publi
   const receipt = write(args.text,op(1))
   assert.deepEqual(app.execute('writeDraft',args,op(1),{window:'reconnected'}),receipt)
   assert.throws(()=>app.execute('writeDraft',{...args,text:'wrong'},op(1),owner),/reused/)
-  assert.throws(()=>app.execute('save',args,op(1),owner),/reused/)
+  assert.throws(()=>app.execute('editText',args,op(1),owner),/reused/)
   assert.equal((app.execute('snapshot',{},undefined,actor) as Snapshot).drafts,undefined)
   const window = store.openWriter()
   const next = draftID(window,1)
@@ -165,7 +165,7 @@ test('search and a second window see uncommitted text, Codex edits and restores 
   await assert.rejects(call('writeDraft',args,'forbidden'))
   await assert.rejects(call('finishDraft',{path,op:mine}))
   assert.equal(app.workspace.history.rows().length,0)
-  const res = await call('save',{path,base:revision(text),text:text+' planning'},'save') as {change:Row}
+  const res = await call('replace',{path,rev:revision(text),from:{text:text+' planning'}},'update') as {change:Row}
   assert.deepEqual(app.workspace.history.rows().map(r=>r.origin),['Codex','You'])
   const restore = {id:res.change.id,source:path,side:'before',path,base:revision(text+' planning')}
   const restored = await call('restore',restore,'recover') as {change:Row}

@@ -4,14 +4,15 @@ import { readFileSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { serializeCustom, serializeMetadata } from '../shared/views.ts'
 import type { Row } from '../shared/model.ts'
+import type { ViewState } from '../shared/bridge.ts'
 import { windowTest } from './browser.ts'
 
 const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
 const red = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64')
 const folder = 'Travel/Italy'
 
-function gallery() {
-  const view = {name:'Italy',implementation:'album',settings:{folder},icon:'layout-grid'}
+function gallery(settings:Record<string,string> = {}) {
+  const view = {name:'Italy',implementation:'album',settings:{folder,...settings},icon:'layout-grid'}
   const recipe = (file:string) => readFileSync(new URL('../sdk/recipes/gallery/'+file,import.meta.url),'utf8')
   return {
     'Italy.view.md':serializeCustom(view),
@@ -84,7 +85,7 @@ test('the gallery follows its source through missing, empty, changed, moved and 
   workspace.poll()
   await t.waitFor(async () => assert.equal(await image.getAttribute('src'),'data:image/png;base64,'+red.toString('base64')))
   assert.ok(await image.evaluate(el => document.activeElement === el.closest('button')))
-  const move = (path:string,to:string) => workspace.execute('move',{path,to,base:workspace.store.revision(path)},
+  const move = (path:string,to:string) => workspace.execute('move',{path,to,rev:workspace.store.revision(path)},
     'move-'+to,{window:'test'}) as {change:Row}
   const {change} = move(path,'Outside.PNG')
   await frame.getByText('1 photo',{exact:true}).waitFor()
@@ -154,4 +155,56 @@ test('direct file watches follow metadata changes, skip nested updates and reuse
   await frame.getByText('2 1 '+time.getTime(),{exact:true}).waitFor()
   await t.waitFor(() => assert.deepEqual(reads.slice().sort(),['direct','recursive']))
   assert.equal(service.workspace.history.rows().some(row => row.paths.includes(path)),false)
+})
+
+test('Files, the gallery and Codex move one photo with its links and reverse them together', async t => {
+  const path = folder+'/Venice.png', to = 'Archive/Venice.png'
+  const note = '![Venice]('+path+')', table = 'cover\n./'+path+'\n'
+  const {page,service,file,button,read} = await windowTest(t,{
+    ...gallery({moveTo:'Archive'}),[path]:photo,'Archive/Other.md':'# Other','Guide.md':note,'Albums.csv':table
+  })
+  let id = ''
+  page.on('request',req => { if (req.url().endsWith('/api')) id = req.postDataJSON().window })
+  await file('Italy').click()
+  const frame = page.frameLocator('iframe')
+  const move = frame.getByRole('button',{name:'Move Venice.png to Archive'})
+  await move.waitFor()
+  const {store,history} = service.workspace
+  const rev = store.revision(path)
+  t.after(service.activateAttempt('photos','try',id))
+  for (const by of ['Files','Gallery','Codex','Invocation']) {
+    const before = history.rows().length
+    if (by === 'Files') {
+      await button('Expand all folders').click()
+      await file('Venice.png').focus()
+      await page.keyboard.press('Shift+F10')
+      await page.getByRole('group',{name:'Move to'}).getByRole('button',{name:'Archive'}).click()
+    } else if (by === 'Gallery') await move.click()
+    else if (by === 'Codex') await service.execute(id,'move',{path,rev,to},by,'photos','try')
+    else {
+      const {revision,custom} = await service.execute(id,'inspect',{}) as {revision:number,custom:ViewState & {instance:string}}
+      const {name,args} = custom.actions.find(a => a.action === 'move')!
+      assert.deepEqual(args,{path,rev,to})
+      const request = {revision,instance:custom.instance,name,args}
+      await assert.rejects(service.execute(id,'invokeView',{...request,args:{...args,to:'Other.png'}},by,'photos','try'),/changed/)
+      await service.execute(id,'invokeView',request,by,'photos','try')
+    }
+    await frame.getByText('No photos in this folder.').waitFor()
+    assert.equal(history.rows().length,before+1)
+    const [row] = history.rows()
+    assert.equal(row.action,'move')
+    assert.equal(row.origin,by === 'Gallery' || by === 'Files' ? 'You' : 'Codex')
+    assert.equal(row.assignment,row.origin === 'You' ? undefined : 'photos')
+    assert.deepEqual(store.read(to),photo)
+    assert.equal(store.read(path),null)
+    assert.equal(read('Guide.md'),note.replace(path,to))
+    assert.equal(read('Albums.csv'),table.replace(path,to))
+    if (row.origin === 'You') await button('Undo').click()
+    else await service.execute(id,'undo',{id:row.id},'undo-'+by)
+    await move.waitFor()
+    assert.deepEqual(store.read(path),photo)
+    assert.equal(store.read(to),null)
+    assert.equal(read('Guide.md'),note)
+    assert.equal(read('Albums.csv'),table)
+  }
 })

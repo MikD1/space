@@ -15,7 +15,7 @@ const path = 'Notes.md'
 const version = (body:string) => rev(Buffer.from(body))
 const patch = (path:string,hunk:string,kind='Update') =>
   '*** Begin Patch\n*** '+kind+' File: '+path+'\n'+hunk+'*** End Patch'
-const add = (path:string,op:string) => ({action:'save',args:{path,base:'absent',text:'Hi'},op})
+const add = (path:string,op:string) => ({action:'create',args:{path,from:{text:'Hi'}},op})
 
 test('agent discovery lists compact metadata and returns only requested argument schemas',async t => {
   const {send,call} = await local(t)
@@ -28,7 +28,7 @@ test('agent discovery lists compact metadata and returns only requested argument
     assert.ok(entry.description)
     assert.equal(typeof entry.requiresOperationId,'boolean')
   }
-  assert.equal(entries.find(row => row.name === 'save')?.requiresOperationId,true)
+  assert.equal(entries.find(row => row.name === 'create')?.requiresOperationId,true)
   const descriptions = Object.fromEntries(entries.map(row => [row.name,row.description]))
   assert.match(descriptions.search,/Note\.md#L7.*space:chat\/\{conversation\}\/\{message\}/)
   assert.match(descriptions.document,/\.pdf#page=3/)
@@ -39,7 +39,7 @@ test('agent discovery lists compact metadata and returns only requested argument
   assert.match(descriptions.saveCustom,/\/sdk\/README\.md/)
   assert.match(descriptions.batch,/each mutation.*op/i)
   assert.equal(entries.find(row => row.name === 'batch')?.requiresOperationId,false)
-  const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft','preview']
+  const browserOnly = ['confirm','agent','saveTabs','writeDraft','finishDraft','preview','editText','pasteImage']
   for (const name of Object.keys(catalog)) assert.equal(actions.includes(name),!browserOnly.includes(name),name)
   const names = ['read','search','ask','actions']
   const selected = await call('actions',{names}) as {name:string,args:{properties:object}}[]
@@ -73,17 +73,17 @@ test('substitutions, versioned patches and protected paths',async t => {
   assert.deepEqual(await call('patch',exact,'color'),result)
   await assert.rejects(call('patch',exact,'obsolete'),/Purple/)
   const ambiguous = 'Red\nRed\n'
-  await call('save',{path:'Dup.md',base:'absent',text:ambiguous},'duplicate')
+  await call('create',{path:'Dup.md',from:{text:ambiguous}},'duplicate')
   await assert.rejects(call('patch',{base:version(ambiguous),patch:patch('Dup.md','@@\n-Red\n+Blue\n')},'ambiguous'),/conflict/)
   const rule = '.space/instructions.md'
   const original = '# Personal preferences\n'
-  await call('save',{path:rule,base:'absent',text:original},'rules')
+  await call('patch',{base:'absent',patch:patch(rule,'+'+original,'Add')},'rules')
   await call('patch',{base:version(original),patch:patch(rule,'@@\n # Personal preferences\n+Use citations.\n')},'policy')
   assert.equal(String(app.workspace.store.read(rule)),original+'Use citations.\n')
   assert.equal(app.workspace.store.revision('.space/skills'),'absent')
   await call('pin',{path})
   assert.equal((await chat('a')).pin,path)
-  await call('move',{path,to:'Renamed.md',base:app.workspace.store.revision(path)},'rename')
+  await call('move',{path,to:'Renamed.md',rev:app.workspace.store.revision(path)},'rename')
   assert.equal((await chat('a')).pin,'Renamed.md')
   await call('pin',{path:null})
   assert.equal((await chat('a')).pin,undefined)
@@ -120,7 +120,7 @@ test('Stop blocks a queued batch deletion and lost replies never replay an undon
   assert.equal(app.workspace.store.read('Made.md'),null)
   const results = await call('batch',{items:[first,add('Another.md','next'),add('Another.md','duplicate')]}) as {error?:string}[]
   assert.equal(results.length,3)
-  assert.match(results[2].error!,/Stale revision/)
+  assert.match(results[2].error!,/Name already taken/)
   assert.equal(app.workspace.store.read('Late.md'),null)
   assert.equal(String(app.workspace.store.read(path)),body)
   assert.equal(app.workspace.history.rows().length,2)
@@ -129,7 +129,7 @@ test('Stop blocks a queued batch deletion and lost replies never replay an undon
 test('a queued batch deletion is rejected while a concurrent question awaits an answer',async t => {
   const {send,call,agent,app,job} = await local(t,{[path]:body})
   await send('queue')
-  const remove = {action:'delete',args:{path,base:version(body)},op:'remove'}
+  const remove = {action:'delete',args:{path,rev:version(body)},op:'remove'}
   const batch = call('batch',{items:[remove]})
   const question = call('ask',{question:'Which note is obsolete?'})
   const {id,attempt,questionId} = await job('queue')
@@ -184,19 +184,19 @@ test('input revisions, exported JSON, unreadable sources and original PDF pages 
     [path]:pdf,'Old/Chat.json':'[{"title":"Train"}]','Old/Broken.pdf':'invalid'
   })
   await send('index')
-  const find = async () => await call('enumerate',{folder:'Old'}) as {items:{path:string,rev:string,processed:boolean}[]}
+  const find = async () => await call('files',{inventory:true,folder:'Old'}) as {items:{path:string,rev:string,processed:boolean}[]}
   const {items} = await find()
   assert.equal(items.length,3)
   const input = items.find(row => row.path.endsWith('json'))!
-  const original = await call('document',{path:input.path,base:input.rev}) as {text:string}
+  const original = await call('document',{path:input.path,rev:input.rev}) as {text:string}
   assert.equal(JSON.parse(original.text)[0].title,'Train')
   await call('processed',{path:input.path,rev:input.rev})
   assert.ok((await find()).items.some(row => row.processed))
   put(input.path,'[]')
   assert.ok(!(await find()).items.some(row => row.processed))
   await assert.rejects(call('processed',{path:input.path,rev:input.rev}),/changed/)
-  await assert.rejects(call('document',{path:'Old/Broken.pdf',base:version('invalid')}),/Cannot extract/)
-  const second = await call('document',{path,base,page:2}) as {text:string,pages:number}
+  await assert.rejects(call('document',{path:'Old/Broken.pdf',rev:version('invalid')}),/Cannot extract/)
+  const second = await call('document',{path,rev:base,page:2}) as {text:string,pages:number}
   assert.equal(second.pages,2)
   assert.match(second.text,/Room 409/)
   assert.deepEqual(readFileSync(join(root,path)),pdf)
@@ -210,7 +210,7 @@ test('repair assistant citations and quotation paths without changing quoted con
       {role:'assistant',id:'two',text}]
   })})
   await send('read')
-  const row = await call('move',{path,to:'Plan.md',base:version(body)},'route') as {change:Row}
+  const row = await call('move',{path,to:'Plan.md',rev:version(body)},'route') as {change:Row}
   const result = await chat('trip')
   assert.deepEqual(result.messages[0].quote,{path:'Plan.md',text})
   assert.equal(result.messages[1].text,'See [this part](Plan.md#L4) or [[Plan]].')
@@ -237,7 +237,7 @@ test('an implementation patch uses its file revision and records all variants',a
 
 test('a Codex reversal has a visible diff, receipt and Retry evidence tied to the original',async t => {
   const {app,send,job,control,call,agent} = await local(t,{[path]:body})
-  const user = await app.execute('local','save',{path,base:version(body),text:'Changed'},'manual') as {change:Row}
+  const user = await app.execute('local','editText',{path,base:version(body),text:'Changed'},'manual') as {change:Row}
   await send('back','discussion')
   const undo = await call('undo',{id:user.change.id},'reverse') as {change:Row}
   const {attempt,changes} = await job('back')
@@ -261,7 +261,7 @@ test('undo repairs new citations while preserving links that were originally unr
     id:'read',title:'Reading',messages:[{role:'assistant',id:'m',text:prior}]
   })})
   await send('move')
-  const result = await call('move',{path,to:'Next.md',base:version(body)},'next') as {change:Row}
+  const result = await call('move',{path,to:'Next.md',rev:version(body)},'next') as {change:Row}
   const moved = await chat('read')
   moved.messages.push({role:'assistant',id:'late',text:'Later [[Next]].'})
   put('.space/chats/read.md',writeTranscript(moved))
@@ -275,15 +275,15 @@ test('folder cursors detect changes between pages and preserve processed flags o
   await send('organize')
   const folder = 'Inbox'
   type Inventory = {items:{path:string,rev:string,processed:boolean}[],next:unknown}
-  const page = await call('enumerate',{folder}) as Inventory
+  const page = await call('files',{inventory:true,folder}) as Inventory
   assert.equal(page.items.length,200)
   const {path,rev} = page.items[0]
   await call('processed',{path:page.items[1].path,rev})
-  const last = await call('enumerate',{folder,cursor:page.next}) as Inventory
+  const last = await call('files',{inventory:true,folder,cursor:page.next}) as Inventory
   assert.equal(last.items.length,1)
-  await call('move',{path,to:'Sorted.md',base:rev},'sort')
-  await assert.rejects(call('enumerate',{folder,cursor:page.next}),/inventory changed/)
-  const fresh = await call('enumerate',{folder}) as Inventory
+  await call('move',{path,to:'Sorted.md',rev},'sort')
+  await assert.rejects(call('files',{inventory:true,folder,cursor:page.next}),/inventory changed/)
+  const fresh = await call('files',{inventory:true,folder}) as Inventory
   assert.ok(fresh.items.some(item => item.processed))
   assert.ok(fresh.items.some(item => item.path === last.items[0].path))
 })

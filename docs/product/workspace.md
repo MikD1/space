@@ -31,13 +31,21 @@ Space creates `Incoming/` at the workspace root and marks it **Temporary** in **
 
 - Space excludes this folder from Git before the first scan. `Events/Incoming/` and `Inbox/` remain ordinary folders. If the root name conflicts with an existing file, Git tracking or ignore rules, Space warns you and disables cleanup. [Resolve the conflict](../operations/README.md#incoming-conflicts-and-recovery) before using it.
 - Browse the folder and [preview files](#read-files) read-only. Markdown, CSV and saved view files open as plain text. Ordinary editing, moving, deleting, pinning and linking are unavailable here. Search, Tasks and views skip these files.
-- Ask [Codex](codex.md#search-the-web-analyze-files-and-work-with-images) to read the inputs or copy selected files into an ordinary folder. A copy keeps the original bytes and has [Undo and Redo](history.md#undo-one-change-or-a-group). Existing files stay intact. Copying leaves the input in place.
+- Ask [Codex](codex.md#search-the-web-analyze-files-and-work-with-images) to copy selected files byte for byte or save [the result of a script](knowledge.md#combine-scans-into-a-pdf). Saving leaves the inputs in place. The result has [Undo and Redo](history.md#undo-one-change-or-a-group).
 
 **Cleanup is permanent.** When you ask or an applicable [workspace skill](skills.md#working-with-incoming) calls for cleanup, Codex can remove processed copies without another prompt, including files it decided to leave out. There is no trash, Git version or Undo. Unprocessed, changed, unreadable and newly arrived files stay available. See the [gallery example](knowledge.md#choose-photos-for-a-gallery).
 
 A [full folder backup](../operations/README.md#backups-and-restore) includes temporary files and local progress. A Git clone omits both. Chat text, including filenames you or Codex write in messages, still travels in Git.
 
+## Create or replace a file
+
+A view can offer a button to save a file. You can also ask Codex to create it. Creating a file requires a free name. To update an existing file, choose a replacement action or ask Codex to replace it. The path stays the same, preserving links. If another edit or draft intervenes, Space stops the replacement. Review the current file before trying again.
+
+A [view](views.md) can read the contents of any ordinary file when it opens or returns in a restored tab. It can change a file only through an action you take or one Codex invokes. [File operations](../../product.md) cover any format, including files Space can only identify by name and size.
+
 ## Read files
+
+Space reads up to 32 MiB at once as text. Views and Codex can read larger files in byte ranges.
 
 Select a file in **Files**, open it from a [custom view](views.md#follow-files-in-a-folder) or follow its local link from a note or Chat. The file opens in the current tab. Hold `Ctrl` or `Cmd` when you click to keep the previous document open. **Back** and **Forward** work as in notes.
 
@@ -101,7 +109,7 @@ The `.space` folder starts hidden. [Showing it](#settings) reveals accessible fi
 
 Codex can delete notes, files and whole folders in [Chat or Search Space](codex.md) without a confirmation step, even while the browser is closed. For ordinary deletions, open **Change history** → **All notes**, expand the Codex entry and choose **Undo**. [Incoming cleanup](#temporary-files-in-incoming) has no recovery step.
 
-Space blocks ordinary Codex deletions of files larger than 256 MiB or paths excluded by Git because **Undo** could fail. A single such file blocks deletion of the containing folder.
+Space blocks moves and deletions of files larger than 256 MiB or paths excluded by Git because **Undo** could fail. A single such file blocks deletion of the containing folder. If Space cannot verify or undo a link repair, it identifies the blocking file and leaves the move unapplied.
 
 When you delete something yourself, Space asks you to confirm and shows which links will break. For a folder, expand **Contents** to see the files behind the counts. You also confirm when clicking **Undo** or **Redo** would delete something.
 

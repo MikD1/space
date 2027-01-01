@@ -27,10 +27,10 @@ function respond({input,tools},emit) {
   if (child) {
     if (!output('exec_command') && has('mcp__space','exec_command'))
       return call('mcp__space','exec_command',{cmd:'pwd',yield_time_ms:5000})
-    if (!output('child-save'))
-      return call('mcp__space','space',{action:'save',op:'child-save',requested:true,
-        argsJson:JSON.stringify({path:'Forbidden.md',base:'absent',text:'From the helper'})},'child-save')
-    report.save = output('child-save')
+    if (!output('child-create'))
+      return call('mcp__space','space',{action:'create',op:'child-create',requested:true,
+        argsJson:JSON.stringify({path:'Forbidden.md',from:{text:'From the helper'}})},'child-create')
+    report.create = output('child-create')
   } else if (!output('space') && has('mcp__space','space')) {
     // The local provider simulates the server-side result only when requested.
     if (live) emit({type:'web_search_call',id:'ws_1',status:'completed',action:{type:'search',query:'test'}})
@@ -43,8 +43,8 @@ function respond({input,tools},emit) {
   } else if (prompt().script && !output('preview')) {
     return call('mcp__space','run_script',{script:prompt().script},'preview')
   } else if (prompt().script && !output('selected')) {
-    const [base,path] = JSON.parse(json('preview')).stdout.trim().split(/\s+/)
-    return call('mcp__space','prepare_image',{path,base},'selected')
+    const [rev,path] = JSON.parse(json('preview')).stdout.trim().split(/\s+/)
+    return call('mcp__space','prepare_image',{path,rev},'selected')
   } else if (!output('code') && !output('view_image')) {
     const prepared = json('selected') ?? json('prepare_image')
     if (!prepared) return

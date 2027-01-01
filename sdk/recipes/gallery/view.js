@@ -1,4 +1,5 @@
 // Set settings.folder to a workspace folder. Set recursive to false for direct children.
+// Set moveTo to another ordinary folder to offer a move for each visible photo.
 const {ui, settings} = Space
 const find = selector => document.querySelector(selector)
 const photos = find('section')
@@ -27,7 +28,7 @@ async function showPage(requested, signal) {
   page = Math.max(0, Math.min(requested, pages - 1))
   const start = page * pageSize
   const actions = ui.controls(report)
-  const buttons = images.slice(start, start + pageSize).map(({path}, index) => {
+  const cards = await Promise.all(images.slice(start, start + pageSize).map(async ({path,name}, index) => {
     const label = settings.folder ? path.slice(settings.folder.length + 1) : path
     const open = actions.bind({
       name:'photo' + index, description:('Open ' + path).slice(0,512), action:'open', args:{path}
@@ -43,10 +44,29 @@ async function showPage(requested, signal) {
     const caption = document.createElement('span')
     caption.textContent = label
     button.append(cover, caption)
-    return button
-  })
+    const card = document.createElement('div')
+    card.append(button)
+    if (typeof settings.moveTo === 'string') {
+      const to = settings.moveTo ? settings.moveTo + '/' + name : name
+      if (to !== path) {
+        try {
+          const {ref} = await Space.files.stat({path})
+          const description = 'Move ' + label + ' to ' + (settings.moveTo || 'Workspace')
+          const move = Space.files.move('move' + index,description.slice(0,512),{...ref,to})
+          const control = ui.button('Move to ' + (settings.moveTo || 'Workspace'),actions.bind(move))
+          control.classList.add('move-photo')
+          control.setAttribute('aria-label',description)
+          card.append(control)
+        } catch (error) {
+          if (draw === generation && !signal?.aborted) report(error)
+        }
+      }
+    }
+    return card
+  }))
 
-  // Only the current page needs open actions and connected covers.
+  // Only the current page needs actions and connected covers.
+  if (draw !== generation || signal?.aborted) return
   try {
     await actions.publish({filters:{page}})
   } catch (error) {
@@ -56,8 +76,8 @@ async function showPage(requested, signal) {
   if (draw !== generation || signal?.aborted) return
   const focusPath = document.activeElement?.dataset.path
   returningTo = undefined
-  photos.replaceChildren(...buttons)
-  buttons.find(button => button.dataset.path === focusPath)?.focus({preventScroll:true})
+  photos.replaceChildren(...cards)
+  if (focusPath) cards.find(card => card.firstChild.dataset.path === focusPath)?.firstChild.focus({preventScroll:true})
   find('nav').hidden = pages <= 1
   find('#page').textContent = pages ? `${page + 1} of ${pages}` : ''
   previous.disabled = page === 0

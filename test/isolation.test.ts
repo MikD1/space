@@ -42,17 +42,17 @@ test('custom code opens, restores and reads offline without access to the applic
       }})
       MessagePort.prototype.postMessage = function(){ failures.push('intercepted port') }
       parent.postMessage({type:'invoke',id:1,name:'overwrite',publication:1},'*')
-      const source = await Space.query('read',{path:Space.settings.source})
+      const source = await Space.files.read({path:Space.settings.source})
       const imageData = await Space.query('attachment',{path:'unreferenced.png'})
       if (imageData.base64 !== '${png}') failures.push('attachment')
-      const args = {path:source.path,base:source.rev,text:'Changed'}
+      const args = {...source.ref,from:{text:'Changed'}}
       for (const [action,input] of [
-        ['attachment',{path:'.space/private.png'}], ['attachment',{path:source.path}], ['csvLinks',{}],
+        ['attachment',{path:'.space/private.png'}], ['attachment',{path:source.ref.path}], ['csvLinks',{}],
         ['read',{path:'.space/views/shelf/view.md'}], ['read',{path:'Shelf.view.md'}],
-        ['resource',{path:'cover.png',base:imageData.rev}], ['snapshot',{}], ['inspect',{}],
-        ['save',args], ['confirm',{token:'forged'}], ['startAssignment',{}]
+        ['read',{path:'Incoming/cover.png',as:'bytes'}], ['stat',{path:'/scratch/cover.png'}], ['snapshot',{}], ['inspect',{}],
+        ['replace',args], ['confirm',{token:'forged'}], ['startAssignment',{}]
       ]) await blocked(action, () => Space.query(action,input))
-      const binding = {name:'overwrite',description:'Replace reading list',action:'save',args}
+      const binding = {name:'overwrite',description:'Replace reading list',action:'replace',args}
       await blocked('forged action', () => Space.publish({actions:[{...binding,action:'startAssignment'}]}))
       await Space.publish({actions:[binding]})
       await blocked('forged input', () => Space.invoke({isTrusted:true,eventPhase:1},'overwrite'))
@@ -64,7 +64,7 @@ test('custom code opens, restores and reads offline without access to the applic
       await click
       await new Promise(resolve => setTimeout(resolve,10))
       await blocked('timer', () => Space.invoke(new MouseEvent('click'),'overwrite'))
-      await Space.query('read',{path:source.path})
+      await Space.query('read',{path:source.ref.path})
       statusNode.textContent = failures.join(', ') || 'Ready'
     }
     run().catch(error => statusNode.textContent = String(error))
@@ -107,14 +107,14 @@ test('each trusted click, key or completed drag invokes one exact operation and 
       document.querySelector('#log').append(row)
     }
     async function start() {
-      const note = await Space.query('read',{path:'Books.md'})
+      const note = await Space.files.read({path:'Books.md'})
       const actions = ['mouse','key','drag','extra'].map(name => ({
-        name,description:name,action:'save',args:{path:name+'.md',base:'absent',text:name}
+        name,description:name,action:'create',args:{path:name+'.md',from:{text:name}}
       }))
-      actions.push({name:'delete',description:'Remove',action:'delete',args:{path:note.path,base:note.rev}})
+      actions.push({name:'delete',description:'Remove',action:'delete',args:note.ref})
       await Space.publish({actions})
-      actions[0].args.text = 'mutated after publish'
-      const invoke = (event,name) => Space.invoke(event,name).then(row => {
+      actions[0].args.from.text = 'mutated after publish'
+      const invoke = (event,name) => Space.invoke(event,name).then(({change:row}) => {
         log(row.id && row.action ? 'committed '+name : 'wrong result')
       },error => log('denied '+name))
       let clicks = 0
@@ -187,8 +187,8 @@ test('each trusted click, key or completed drag invokes one exact operation and 
 test('navigation revokes a real input still queued behind the pending note read', async t => {
   const {file,page,service} = await windowTest(t,files('<button disabled>Write</button>',`
     const button = document.querySelector('button')
-    Space.publish({actions:[{name:'write',action:'save',description:'Save',args:{
-      path:'stale.md',base:'absent',text:'From a closed view'
+    Space.publish({actions:[{name:'write',action:'create',description:'Save',args:{
+      path:'stale.md',from:{text:'From a closed view'}
     }}]}).then(() => button.disabled = false)
     button.onclick = async event => {
       Space.invoke(event,'write').catch(() => {})

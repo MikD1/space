@@ -1,6 +1,6 @@
-import type { FileListArgs, FileListResult } from '../shared/api.ts'
 import type { Coverage, TasksResult } from '../shared/search.ts'
 import type { Filters } from '../shared/tasks.ts'
+import { fileReaders } from './files.ts'
 
 type NoteOptions = {folder?:string, recursive?:boolean, text?:boolean}
 type TaskOptions = Partial<Filters> & {timezone?:string, now?:string, note?:string, heading?:string, due?:string}
@@ -12,9 +12,7 @@ type Failure = {path:string, message:string}
 export type Query = (name:string, args:Record<string,unknown>, includes?:(path:string)=>boolean) => Promise<unknown>
 
 export function createCollections(query:Query, signal?:AbortSignal) {
-  function files({folder='',recursive=true}:FileListArgs = {}) {
-    return query('files',{folder,recursive}) as Promise<FileListResult>
-  }
+  const files = fileReaders(query,signal)
 
   async function notes({folder='',recursive=true,text=false}:NoteOptions = {}):Promise<{items:Note[], errors:Failure[]}> {
     const prefix = folder ? folder + '/' : ''
@@ -31,7 +29,8 @@ export function createCollections(query:Query, signal?:AbortSignal) {
         signal?.throwIfAborted()
         const index = next++, path = paths[index]
         try {
-          results[index] = await query('read',{path}) as Note
+          const {ref,text} = await files.read({path})
+          results[index] = {...ref,text}
         } catch (error) {
           signal?.throwIfAborted()
           results[index] = {path,message:error instanceof Error ? error.message : String(error)}
@@ -70,5 +69,5 @@ export function createCollections(query:Query, signal?:AbortSignal) {
     return {items,coverage}
   }
 
-  return {files:{list:files},notes:{list:notes},tasks:{list:tasks}}
+  return {files,notes:{list:notes},tasks:{list:tasks}}
 }

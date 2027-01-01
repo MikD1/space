@@ -89,13 +89,13 @@ test('undo and redo of the first default and later icon edits preserve independe
   assert.deepEqual(w.snapshot().icons,{})
   assert.deepEqual(w.read().chat,medium)
   w.change('redo',{id:icon.id})
-  const move = w.change('move',{path:'Inbox',base:'dir',to:'Trip'})
+  const move = w.change('move',{path:'Inbox',rev:'dir',to:'Trip'})
   assert.deepEqual(w.snapshot().icons,{Trip:'Book'})
   w.select('chat',high)
   w.change('undo',{id:move.id})
   assert.deepEqual(w.snapshot().icons,{Inbox:'Book'})
   assert.deepEqual(w.read().chat,high)
-  const deletion = w.run('delete',{path:'Inbox',base:'dir'}) as Result
+  const deletion = w.run('delete',{path:'Inbox',rev:'dir'}) as Result
   assert.ok('token' in deletion)
   const removed = w.change('confirm',{token:deletion.token})
   assert.deepEqual(w.snapshot().icons,{})

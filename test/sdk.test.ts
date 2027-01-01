@@ -213,7 +213,7 @@ test('a still-visible listener cannot use a later publication of the same name',
         const actions = ui.controls(error => status.textContent = error.message)
         const label = 'Create ' + path
         const invoke = actions.bind({
-          name: 'create', description: label, action:'save', args:{path, base:'absent', text:label}
+          name: 'create', description: label, action:'create', args:{path, from:{text:label}}
         })
         await actions.publish()
         document.querySelector('main').append(ui.button(label, invoke))

@@ -48,7 +48,7 @@ test('workspace setup starts with a user message in Chat and an agreed preferenc
       requests.push(JSON.parse(prompt))
       const answer = await call({action:'ask',args:{question:'Save this date format for all filenames?'}})
       if (answer !== 'Yes') return
-      await call({action:'save',op:'preference',requested:true,args:{path,base:'absent',text:rule}})
+      await call({action:'patch',op:'preference',requested:true,args:{base:'absent',patch:'*** Begin Patch\n*** Add File: '+path+'\n+'+rule+'\n*** End Patch'}})
       completed('Saved your [preference](.space/instructions.md).',{id:'answer'})
     }
   })
@@ -93,7 +93,7 @@ test('workspace setup starts with a user message in Chat and an agreed preferenc
   await button('Answer').click()
   await chat.getByRole('link',{name:'preference'}).click()
   await page.getByRole('main').getByText(rule,{exact:true}).waitFor()
-  assert.equal(read(path),rule)
+  assert.equal(read(path),rule+'\n')
   const changes = chat.getByRole('region',{name:'Codex changes'})
   await changes.getByRole('button',{name:/instructions.md/}).click()
   await changes.getByText('+ '+rule).waitFor()

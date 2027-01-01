@@ -220,11 +220,11 @@ test('a late scan cannot replace a committed edit or an aligned move and link re
   assert.equal(first.coverage.indexing,true)
   assert.equal((await app.execute('first','read',{path:'Bulk/Z.md'}) as {text:string}).text,'original')
   const text = '- [ ] changed'
-  await app.execute('first','save',{path:'Bulk/Z.md',base:rev(Buffer.from('original')),text},'edit')
+  await app.execute('first','editText',{path:'Bulk/Z.md',base:rev(Buffer.from('original')),text},'edit')
   const reload = await search('second','changed')
   assert.ok(reload.coverage.indexed >= first.coverage.indexed)
   assert.equal(reload.items.length,1)
-  const move = await app.execute('second','move',{path:'Bulk/Z.md',base:reload.items[0].rev,to:'Moved.md'},'move') as
+  const move = await app.execute('second','move',{path:'Bulk/Z.md',rev:reload.items[0].rev,to:'Moved.md'},'move') as
     {change:{id:string}}
   assert.equal((await search('second','changed')).items[0].path,'Moved.md')
   assert.equal((await search('second','[[Moved]]')).items[0].path,'Guide.md')

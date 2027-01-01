@@ -112,9 +112,9 @@ function Instance({app,page,version,editing,retired}:Props & {
                   await app.link.call('retryIndex')
                   return resolve(true)
                 }
-                const row = await app.mutate(action,args,undefined,alive)
-                if (!row) throw Error('Cancelled')
-                resolve(row)
+                const result = await app.mutate(action,args,undefined,alive)
+                if (!result) throw Error('Cancelled')
+                resolve(result)
               } catch (e) {reject(e)}
             })
           })

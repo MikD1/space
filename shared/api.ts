@@ -4,7 +4,6 @@ import { linksArgs, linksResult, searchArgs, searchResult, tasksResult, coverage
 import { taskQuery, taskEdit } from './tasks.ts'
 import { csvColumnLimit, csvPath } from './csv.ts'
 import { csvLinkPath } from './csv-links.ts'
-import { validFileFolder, ordinaryViewFile } from './view-files.ts'
 import { customView, implementation, source, settings, viewIcon } from './views.ts'
 import type { Entry, Move, Row } from './model.ts'
 import { agentModel, modelChoice } from './models.ts'
@@ -17,19 +16,50 @@ const base = z.strictObject({ path, base: key })
 const size = z.int().nonnegative()
 const entry = z.object({ path, dir: z.boolean(), rev: key,
   size:size.optional(), mtimeMs:z.number().optional(), unavailable:z.boolean().optional() })
+const fileRev = z.string().regex(/^[a-f0-9]{64}$/)
+const ref = target.extend({rev:fileRev})
+const fileItem = target.extend({rev:key})
+export type FileRef = z.infer<typeof ref>
+const cursor = z.strictObject({at:size,inventory:key})
 const fileListArgs = z.strictObject({
-  folder:z.string().max(4096).refine(validFileFolder).optional(),
-  recursive:z.boolean().optional()
+  folder:z.string().max(4096).optional(),
+  recursive:z.boolean().optional(), cursor:cursor.optional(),limit:z.int().min(1).max(200).optional(),
+  inventory:z.boolean().optional().describe('Agent inventory with revisions and processing status')
 })
 const fileList = z.strictObject({
   items:z.array(z.strictObject({
-    path:path.refine(ordinaryViewFile), name:path, extension:z.string(),
+    path, name:path, extension:z.string(),
     type:z.enum(['image','pdf','note','csv','other']), size, mtimeMs:z.number()
   })),
-  errors:z.array(z.strictObject({path:path.refine(validFileFolder),message:z.string()}))
+  errors:z.array(z.strictObject({path:z.string().max(4096),message:z.string()})),next:cursor.optional()
 })
+const fileStat = z.strictObject({ref,size,mtimeMs:z.number()})
+const readArgs = target.extend({
+  rev:fileRev.optional(), as:z.enum(['text','bytes']).optional(),
+  offset:size.optional(), length:z.int().positive().max(256*1024).optional()
+}).refine(a => (a.as === 'bytes' || a.offset === undefined && a.length === undefined)
+  && (!a.offset || a.rev !== undefined))
+const textResult = z.strictObject({ref,size,text:z.string()})
+const bytesResult = z.strictObject({ref,size,offset:size,base64:z.string(),next:size.optional()})
+const fileSource = z.union([ref,z.strictObject({text:z.string().refine(value=>value.isWellFormed())}),z.strictObject({base64:z.base64()})])
+const contents = {
+  from:fileSource, inputs:z.array(ref).optional().describe('Required only for /scratch/ output. List every input revision or [] for independent output.')
+}
+function checkInputs({from,inputs}:{from:FileSource,inputs?:FileRef[]}) {
+  if (!('path' in from && from.path.startsWith('/scratch/'))) return inputs === undefined
+  return inputs !== undefined && new Set(inputs.map(input=>input.path)).size === inputs.length
+}
+const createArgs = target.extend(contents).refine(checkInputs)
+const replaceArgs = ref.extend(contents).refine(checkInputs)
 export type FileListArgs = z.infer<typeof fileListArgs>
 export type FileListResult = z.infer<typeof fileList>
+export type FileStat = z.infer<typeof fileStat>
+export type FileSource = z.infer<typeof fileSource>
+export type FileReadArgs = z.infer<typeof readArgs>
+export type ReadTextResult = z.infer<typeof textResult>
+export type ReadBytesResult = z.infer<typeof bytesResult>
+export type FileCreateArgs = z.infer<typeof createArgs>
+export type FileReplaceArgs = z.infer<typeof replaceArgs>
 const csvTarget = z.strictObject({path:path.refine(csvPath)})
 const csvLinksArgs = z.strictObject({
   source:csvTarget.shape.path.optional(), target:path.refine(csvLinkPath).optional(),
@@ -188,25 +218,27 @@ export const catalog = {
   invokeView: action('Invoke a published action in the active view. Check its bound operation. Opening or refreshing a view never authorizes a write',
     z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
   sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
-  files: action('List file metadata in an ordinary folder. Defaults to the workspace root with subfolders. Check errors for skipped entries.',fileListArgs,fileList),
+  files: action('Page through files. Follow next as cursor. Use inventory for processing status and revisions.',fileListArgs,fileList),
+  stat: action('Inspect a file and get its current {path,rev} reference.',target,fileStat),
+  create: action('Create an ordinary file from a file reference, text or Base64. Never overwrites.',createArgs,z.object({change:row,rev:fileRev}),true),
+  replace: action('Replace an ordinary file at its expected revision. Preserve its path.',replaceArgs,z.object({change:row,rev:fileRev}),true),
   attachment: action('Read a local image by its exact workspace path',
     target,z.object({path,base64:z.string(),rev:key,mime:key})),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
   references: action('Find verified incoming references for a file or folder', target,
     z.object({ references: z.array(path) })),
-  move: mutation('Move or rename an item and repair verified references', base.extend({ to: path })),
+  move: mutation('Move or rename an item and repair verified references', fileItem.extend({ to: path })),
   icon: mutation('Set a folder icon or clear it with an empty value',
     target.extend({ icon: z.string().regex(/^[A-Za-z0-9_-]{0,80}$/) })),
-  upload: mutation('Save a new image from base64 encoded bytes', target.extend({
+  pasteImage: mutation('Paste a local image in the editor', target.extend({
     base64: z.base64(),
     onConflict: z.literal('rename').optional().describe('Append a number if the name is taken. Use the saved path in change.paths[0].')
   })),
-  read: action('Read current UTF-8 text with its revision', target, z.object({ path, rev: key, text: z.string() })),
+  read: action('Read UTF-8 text or use as=bytes for Base64 ranges (agent max 4096 bytes). Continue with offset=next and ref.rev.', readArgs, z.union([textResult,bytesResult])),
   preview: action('Preview a file at its current tree revision in the browser', base, filePreview),
-  resource: action('Load a file by path and expected revision', base, z.object({ path, rev: key, base64: z.string() })),
   detail: action('Compare versions for a visible change', reversal,
     z.array(fileChange)),
-  save: mutation('Save Markdown or CSV text using the current revision, or absent to create', base.extend({ text: z.string() })),
+  editText: mutation('Apply an editor change to Markdown or CSV text, synchronizing matching headings', target.extend({base:fileRev, text:z.string()})),
   writeDraft: action('Write an open note or CSV file to disk', base.extend({text:z.string()}),
     z.object({rev:key, pending:key.optional(), change:row.optional()}), true),
   finishDraft: action('Record the last acknowledged edit in history', target.extend({op:key}),
@@ -214,7 +246,7 @@ export const catalog = {
   restore: mutation('Restore Markdown as a new edit. Check detail for the recorded source and side, read for the current path and base',
     base.extend({id:key, source:path, side:z.enum(['before','after'])})),
   mkdir: mutation('Create an empty folder', target),
-  delete: mutation('Delete a file or a folder and its contents as one undoable change', base),
+  delete: mutation('Delete a file or a folder and its contents as one undoable change', fileItem),
   undo: mutation('Reverse one applied change', reversal),
   redo: mutation('Reapply one undone change', reversal),
   undoGroup: mutation('Reverse remaining changes in an assignment', group),

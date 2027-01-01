@@ -10,7 +10,7 @@ import type { Result } from '../shared/api.ts'
 
 export const imageArgs = z.strictObject({
   path:z.string().min(1).max(4096).describe('Workspace-relative path or /scratch/... selected in this attempt.'),
-  base:z.string().regex(/^[a-f0-9]{64}$/).describe('Revision from enumerate or snapshot. For /scratch use the SHA-256 from sha256sum.')
+  rev:z.string().regex(/^[a-f0-9]{64}$/).describe('Revision from stat or files with inventory=true. For /scratch you can also use sha256sum.')
 })
 
 // Reject incomplete containers without running an image decoder in the service.
@@ -29,7 +29,7 @@ export function imageType(data:Buffer) {
   throw Error()
 }
 
-// Generated-image uploads have a separate inline byte contract.
+// Check generated images before passing their bytes to create.
 function generatedRaster(value:unknown) {
   const maxBytes = 20 * 1024 * 1024
   if (typeof value !== 'string' || value.length > Math.ceil(maxBytes/3)*4) throw Error()
@@ -53,7 +53,7 @@ export function imageCopies(dir:string,attempt:AbortSignal) {
       signal.throwIfAborted()
       const {fd,stat} = openInput(root,path)
       const metadata = !scratch && incoming(path)
-      if (metadata && inputRevision(stat) !== args.base) {
+      if (metadata && inputRevision(stat) !== args.rev) {
         closeSync(fd)
         throw Error(changed)
       }
@@ -63,7 +63,7 @@ export function imageCopies(dir:string,attempt:AbortSignal) {
       await pipeline(source,createWriteStream(temporary,{flags:'wx',mode:0o600}),{signal})
       signal.throwIfAborted()
       const digest = hash.digest('hex')
-      if (BigInt(source.bytesRead) !== stat.size || !metadata && digest !== args.base) throw Error(changed)
+      if (BigInt(source.bytesRead) !== stat.size || !metadata && digest !== args.rev) throw Error(changed)
       recheckInput(root,path,stat)
       // Preserve a simple extension as a decoder hint. The CLI decides
       // which formats it can display, independently of browser previews.
@@ -87,7 +87,7 @@ export async function publishImage(turn:Turn, value:unknown) {
   try {
     const {hash,ext} = generatedRaster(value)
     const path = 'Generated-'+hash.slice(0,16)+'.'+ext
-    const result = await turn.call({action:'upload',args:{path,base64:value},op:'image-'+hash}) as Result
+    const result = await turn.call({action:'create',args:{path,from:{base64:value}},op:'image-'+hash}) as Result
     if ('change' in result && result.change.state === 'Applied' && result.change.paths.includes(path))
       return '\n\n![Generated image]('+path+')\n\n'
   } catch { /* Do not forward private paths, image data or diagnostics. */ }

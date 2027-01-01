@@ -39,13 +39,13 @@ test('compare complete versions in the scoped history tab and keep later prose o
   const {page,button,file,read,service,put} = await windowTest(t,{'Book.md':'First\n','Other.md':'# Other'})
   await file('Book').click()
   const {store} = service.workspace
-  service.workspace.execute('save',{path:'Book.md',base:store.revision('Book.md'),text:'First\nDecision\n'},'change',{window:'test'})
+  service.workspace.execute('editText',{path:'Book.md',base:store.revision('Book.md'),text:'First\nDecision\n'},'change',{window:'test'})
   put('Book.md','First\nDecision\nLater\n')
   service.workspace.poll()
   await page.getByText(/Later/).first().waitFor()
   await openChangeHistory(page)
   await page.getByLabel('History scope').selectOption('Book.md')
-  const row = page.locator('.change-line').filter({hasText:'save · You'})
+  const row = page.locator('.change-line').filter({hasText:'Edit text · You'})
   await row.locator('.disclose').click()
   await button('Previous version').click()
   assert.equal(await row.locator('pre').textContent(),'First\n')
@@ -220,9 +220,9 @@ test('a different note moving into an offline draft path opens a conflict', asyn
   await page.keyboard.insertText(' LOCAL UNSAVED')
   const w = service.workspace
   const run = (action:string,args:object) => w.execute(action,args,crypto.randomUUID(),{window:'other'}) as {token:string}
-  const {token} = run('delete',{path:'A.md',base:w.store.revision('A.md')})
+  const {token} = run('delete',{path:'A.md',rev:w.store.revision('A.md')})
   run('confirm',{token})
-  run('move',{path:'B.md',base:w.store.revision('B.md'),to:'A.md'})
+  run('move',{path:'B.md',rev:w.store.revision('B.md'),to:'A.md'})
   const restarted = await start(root, Number(new URL(service.url).port))
   t.after(() => restarted.close())
   await button('Compare').click()

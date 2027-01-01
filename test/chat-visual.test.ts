@@ -16,7 +16,7 @@ test('Chat shows the disclosure, real previews and keyboard controls for reviewi
     connect:connectFixture,
     async run({call,completed}) {
       for (const name of ['Itinerary','Reading']) await call({
-        action:'save',op:name,requested:true,args:{path:name+'.md',text:name,base:'absent'}
+        action:'create',op:name,requested:true,args:{path:name+'.md',from:{text:name}}
       })
       completed(answer,{id:'answer'})
     }
@@ -70,7 +70,7 @@ test('Chat shows the disclosure, real previews and keyboard controls for reviewi
   assert.equal(await history.locator('h2').count(),1)
   await history.getByRole('button',{name:/Codex · 1 change/}).click()
   assert.equal(await history.getByRole('button',{name:'Undo all'}).count(),0)
-  await history.getByRole('button',{name:/Itinerary.md.*save/}).click()
+  await history.getByRole('button',{name:/Itinerary.md.*create/}).click()
   await history.getByText('+ Itinerary').waitFor()
 })
 

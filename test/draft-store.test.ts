@@ -83,7 +83,7 @@ test('a pending version is isolated from other commits, preserves staging and pr
   store.observe()
   const commit = (path:string) => {
     const id=randomUUID()
-    store.commit({id,op:id,hash:id,action:'save',time:new Date().toISOString(),origin:'Codex',paths:[path]},
+    store.commit({id,op:id,hash:id,action:'editText',time:new Date().toISOString(),origin:'Codex',paths:[path]},
       [{path,base:store.revision(path),data:Buffer.from('Answer')}])
   }
   commit('Other.md')
