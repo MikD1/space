@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { channel } from 'node:diagnostics_channel'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import test from 'node:test'
-import { workspaceGuidance } from '../server/guidance.ts'
+import { coreInstructions, workspaceGuidance } from '../server/guidance.ts'
 import { start } from '../server/http.ts'
+import { privateTools } from '../server/mcp.ts'
 import { helpers, local } from './control.ts'
 import { fixture } from './fixture.ts'
 
@@ -13,6 +16,38 @@ const rules = '.space/instructions.md'
 const skill = (name:string) => '.space/skills/'+name+'/SKILL.md'
 const meetings = skill('meetings')
 const receipts = skill('receipts')
+
+test('measure shipped guidance separately from the request and on-demand reads',async t => {
+  const {root,send,control,call} = await local(t)
+  await send('meter','test')
+  const tools = await privateTools(root,{})
+  t.after(() => tools.close())
+  const socket = connect(tools.path)
+  t.after(() => {socket.destroy()})
+  const replies = createInterface({input:socket})[Symbol.asyncIterator]()
+  socket.write('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n')
+  const {result} = JSON.parse((await replies.next()).value!)
+
+  const core = coreInstructions()
+  const sdk = readFileSync(new URL('../sdk/README.md',import.meta.url),'utf8')
+  const catalog = await call('actions') as {name:string}[]
+  const names = catalog.map(item => item.name)
+  const schemas = await call('actions',{names})
+  const bytes = (value:unknown) => Buffer.byteLength(JSON.stringify(value))
+  const request = control.turn.prompt
+  for (const text of [core,sdk]) {
+    const opening = text.trim().split('\n')[0]
+    assert.ok(opening && !request.includes(opening) && !JSON.stringify(result.tools).includes(opening))
+  }
+  assert.ok(!request.includes('requiresOperationId'))
+  assert.ok(!core.includes('Space view API'))
+  assert.ok(!catalog.some(item => 'args' in item))
+  t.diagnostic('UTF-8 bytes '+JSON.stringify({
+    core:Buffer.byteLength(core),tools:bytes(result.tools),request:Buffer.byteLength(request),
+    catalog:bytes(catalog),allSchemas:bytes(schemas),command:bytes(await call('actions',{names:['command']})),
+    sdk:Buffer.byteLength(sdk)
+  }))
+})
 
 test('a fresh workspace has no personal guidance or installed workflows in either mode',async t => {
   const {send,app,control,put} = await local(t,{'AGENTS.md':'unrelated instructions','Plans.md':'Ordinary note'})

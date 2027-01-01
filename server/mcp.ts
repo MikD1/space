@@ -11,9 +11,9 @@ import { imageArgs, imageCopies } from './agent-images.ts'
 
 const space = z.strictObject({
   action:z.string().min(1),
-  argsJson:z.string().describe('JSON object encoded as a string, "{}" for no arguments.'),
-  op:z.string().min(1).max(96).optional().describe('When requiresOperationId is true, use a unique ID matching ^[A-Za-z0-9_-]{1,96}$. Reuse it only to retry the same mutation. IDs can travel in Git. Use neutral IDs like select-1.'),
-  requested:z.boolean().optional().describe('True for a change the user explicitly requested. For cleanupIncoming an applicable skill can also instruct cleanup.')
+  argsJson:z.string().describe('Stringified JSON object or "{}".'),
+  op:z.string().min(1).max(96).optional().describe('If requiresOperationId, use a unique neutral ^[A-Za-z0-9_-]{1,96}$ ID (may enter Git). Reuse only to retry the same mutation.'),
+  requested:z.boolean().optional().describe('True only if explicitly requested or a skill instructs cleanupIncoming.')
 })
 const runScript = z.strictObject({script:z.string().min(1)})
 // Allow only non-mutating data requests from delegated threads. A batch can
@@ -24,23 +24,23 @@ const delegatedReads = new Set([
 ])
 const tools = [{
   name:'space',
-  description:'Call a Space action with JSON-encoded arguments. For "actions", argsJson {} lists available actions and {"names":["read","search"]} returns their argument schemas.',
+  description:'Call a Space action. Prefer actions {"names":["read"]} for schemas. Use actions {} to list.',
   inputSchema:z.toJSONSchema(space,{target:'draft-7'})
 },{
   name:'run_script',
-  description:'Run offline Bash in /workspace (read-only). Python 3, Node, rg, local view SDK at /sdk. /scratch persists within this attempt. Each command has 30 seconds, 512 KiB per output stream, 256 MiB per file written. Read large inputs in ranges.',
+  description:'Offline Bash (Python 3, Node, rg). Read-only /workspace and /sdk. Write /scratch for this attempt. 30 s, 512 KiB per output stream, 256 MiB per file written.',
   inputSchema:z.toJSONSchema(runScript,{target:'draft-7'})
 },{
   name:'exec_command',
-  description:'Run Bash in /workspace with offline, read-only materials and writable /scratch. Active commands return a session_id for write_stdin. Pipes only. 30 seconds, 512 KiB per output stream, 256 MiB per file written.',
+  description:'Offline Bash as in run_script, with pipes. Pass session_id to write_stdin.',
   inputSchema:z.toJSONSchema(execArgs,{target:'draft-7'})
 },{
   name:'write_stdin',
-  description:'Poll or send input to a running Space command. Returns new output. A missing session_id means it exited.',
+  description:'Send input or poll for new output until session_id disappears.',
   inputSchema:z.toJSONSchema(writeArgs,{target:'draft-7'})
 },{
   name:'prepare_image',
-  description:'Copy one current workspace or /scratch file privately. Pass the returned path to view_image. If the CLI or model cannot display it, report the issue and try a compatible script preview. Use read with as=bytes for the original bytes.',
+  description:'Pass the returned path to view_image. If it fails, report it and try a script preview.',
   inputSchema:z.toJSONSchema(imageArgs,{target:'draft-7'})
 }]
 

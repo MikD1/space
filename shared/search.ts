@@ -5,7 +5,7 @@ import { incoming } from './incoming.ts'
 export const resultPage = {
   limit: z.int().min(1).max(200).optional(),
   cursor: z.int().nonnegative().optional().describe(
-    'For complete results, pass next as cursor until absent. Check coverage.partial separately for incomplete indexing or skipped files.'
+    'Pass next as cursor until absent. Check coverage.partial for skipped files or indexing.'
   )
 }
 const path = z.string().min(1).max(4096)

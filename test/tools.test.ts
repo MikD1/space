@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { z } from 'zod'
 import { local } from './control.ts'
 import { catalog } from '../shared/api.ts'
 import { rev } from '../server/store.ts'
@@ -34,6 +35,8 @@ test('agent discovery lists compact metadata and returns only requested argument
   assert.match(descriptions.document,/\.pdf#page=3/)
   assert.match(descriptions.invokeView,/bound operation.*refreshing.*never authorizes a write/)
   assert.match(descriptions.command,/revision.*inspect/i)
+  assert.match(descriptions.downloadAttachment,/change\.paths\[0\].*Embed only PNG, JPEG, GIF, WebP, AVIF or BMP/)
+  assert.match(descriptions.patch,/base=absent.*Add.*rev/)
   assert.match(descriptions.restore,/detail.*read/)
   assert.match(descriptions.saveView,/existing/)
   assert.match(descriptions.saveCustom,/\/sdk\/README\.md/)
@@ -51,11 +54,42 @@ test('agent discovery lists compact metadata and returns only requested argument
   const paged = await call('actions',{names:['search','links','tasks']}) as
     {args:{properties:{cursor:{description:string}}}}[]
   for (const {args} of paged) assert.match(args.properties.cursor.description,/next as cursor.*coverage\.partial/)
+  const saves = await call('actions',{names:['create','replace']}) as
+    {args:{properties:{inputs:{description:string}}}}[]
+  for (const {args} of saves) assert.match(args.properties.inputs.description,/\/scratch\/.*all original refs.*\[\].*omit otherwise/i)
   for (const forbidden of browserOnly) await assert.rejects(call(forbidden))
   for (const name of [...browserOnly,'missing','constructor','__proto__'])
     await assert.rejects(call('actions',{names:['read',name]}),/Unknown action/)
   for (const args of [{names:[]},{names:'read'},{names:['read','read']},{names:[42]},{all:true}])
     await assert.rejects(call('actions',args),/Invalid arguments/)
+})
+
+test('compact command discovery retains every window command constraint',async t => {
+  const {send,call} = await local(t)
+  await send('commands')
+  const [{args}] = await call('actions',{names:['command']}) as {args:z.core.JSONSchema.JSONSchema}[]
+  const {$schema,properties,oneOf,...common} = args
+  assert.ok(properties && oneOf)
+  const full = z.toJSONSchema(catalog.command.args)
+  assert.ok(JSON.stringify(args).length < JSON.stringify(full).length)
+  assert.deepEqual({$schema,oneOf:oneOf.map(variant => ({
+    ...common,...variant,properties:{...properties,...variant.properties}
+  }))},full)
+})
+
+test('read advertises and enforces separate byte ranges for agents and browsers',async t => {
+  const {send,app,call} = await local(t,{[path]:Buffer.alloc(256*1024+1)})
+  await send('ranges')
+  type Entry = {name:string,args:{properties:{length:{maximum:number}}}}
+  const [agent] = await call('actions',{names:['read']}) as Entry[]
+  const browser = (await app.execute('local','actions',{}) as Entry[]).find(a => a.name === 'read')!
+  assert.equal(agent.args.properties.length.maximum,4096)
+  assert.equal(browser.args.properties.length.maximum,256*1024)
+  const bytes = (length:number) => ({path,as:'bytes',length})
+  assert.partialDeepStrictEqual(await call('read',bytes(4096)),{next:4096})
+  await assert.rejects(call('read',bytes(4097)),/at most 4096 bytes/)
+  assert.partialDeepStrictEqual(await app.execute('local','read',bytes(256*1024)),{next:256*1024})
+  await assert.rejects(app.execute('local','read',bytes(256*1024+1)),/Invalid arguments/)
 })
 
 test('substitutions, versioned patches and protected paths',async t => {

@@ -9,8 +9,8 @@ import type { Turn } from './driver.ts'
 import type { Result } from '../shared/api.ts'
 
 export const imageArgs = z.strictObject({
-  path:z.string().min(1).max(4096).describe('Workspace-relative path or /scratch/... selected in this attempt.'),
-  rev:z.string().regex(/^[a-f0-9]{64}$/).describe('Revision from stat or files with inventory=true. For /scratch you can also use sha256sum.')
+  path:z.string().min(1).max(4096).describe('Workspace-relative or /scratch/...'),
+  rev:z.string().regex(/^[a-f0-9]{64}$/).describe('From stat, files inventory or /scratch sha256sum.')
 })
 
 // Reject incomplete containers without running an image decoder in the service.

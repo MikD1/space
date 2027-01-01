@@ -4,10 +4,10 @@ import { z } from 'zod'
 import { imageType } from './agent-images.ts'
 
 export const downloadArgs = z.strictObject({
-  url:z.string().min(1).max(4096).describe('Direct public HTTPS file URL without private data or secrets. No redirects. Maximum 20 MiB.'),
+  url:z.string().min(1).max(4096).describe('Direct public HTTPS URL. No private data, secrets or redirects. Max 20 MiB.'),
   name:z.string().max(255).regex(/^[\p{L}\p{N}_-][\p{L}\p{N}\p{M} ._()+-]*\.[a-zA-Z0-9][a-zA-Z0-9_+-]{0,31}$/u)
     .refine(name => Buffer.byteLength(name) <= 255 && !/\.view\.md$/i.test(name))
-    .describe('Local filename with extension, e.g. Dune-2021.jpg or Report.pdf. No folder, leading dot or .view.md suffix.')
+    .describe('Filename with extension, e.g. Report.pdf. No folder, leading dot or .view.md suffix.')
 })
 
 function bitmap(data:Buffer) {

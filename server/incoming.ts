@@ -15,8 +15,8 @@ const input = z.strictObject({path:path.startsWith('Incoming/'),rev:revision})
 const dependencies = z.array(input).min(1)
 type Input = z.infer<typeof input>
 export const cleanupArgs = z.strictObject({
-  items:z.array(input).min(1).max(100).describe('Exact processed revisions, up to 100 per call. Never include a folder.'),
-  results:z.array(path).describe('Every shared result such as the saved gallery note. Space also verifies associated saves. Use [] only for independent inputs.')
+  items:z.array(input).min(1).max(100).describe('Exact processed file revisions. No folders.'),
+  results:z.array(path).describe('All shared result paths, e.g. the gallery note. Use [] only for independent inputs.')
 })
 const outcome = z.strictObject({path,status:z.enum(['removed','changed','unprocessed','unsaved','uncertain'])})
 const receipt = z.strictObject({op:z.string(),hash:revision,items:z.array(outcome)})

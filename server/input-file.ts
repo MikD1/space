@@ -125,12 +125,14 @@ export function inspectFile(store:Store,actor:FileAccess,source:{path:string,rev
   } finally { closeSync(fd) }
 }
 
+export const agentReadLimit = 4096
+
 export function readData(store:Store,actor:FileAccess,args:FileReadArgs) {
   const {fd,stat,ref,verify} = openVersion(store,actor,args)
   try {
     const size = Number(stat.size)
-    const {offset=0,length=actor.assignment ? 4096 : 256*1024} = args
-    if (actor.assignment && length > 4096) throw Error('Expected a byte range of at most 4096 bytes.')
+    const {offset=0,length=actor.assignment ? agentReadLimit : 256*1024} = args
+    if (actor.assignment && length > agentReadLimit) throw Error('Expected a byte range of at most '+agentReadLimit+' bytes.')
     if (offset > size) throw Error('Expected an offset within the file.')
     const bytes = args.as === 'bytes'
     if (!bytes && size > 32*1024*1024)

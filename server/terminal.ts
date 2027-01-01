@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { bash, type Options } from './codex-sandbox.ts'
 
-const delay = z.int().min(0).max(30_000).optional().describe('Wait up to this many milliseconds for exit. Default 1000.')
+const delay = z.int().min(0).max(30_000).optional().describe('Wait for exit (default 1000 ms).')
 export const execArgs = z.strictObject({
   cmd:z.string().min(1).max(32768),yield_time_ms:delay
 })
 export const writeArgs = z.strictObject({
-  session_id:z.uuid(),chars:z.string().max(65536).optional().describe('Send text, including any newline. Omit to poll.'),
-  eof:z.boolean().optional().describe('Close stdin after sending the text.'),yield_time_ms:delay
+  session_id:z.uuid(),chars:z.string().max(65536).optional().describe('Include newlines. Omit to poll.'),
+  eof:z.boolean().optional().describe('Close stdin after input.'),yield_time_ms:delay
 })
 type Output = {code:number|null,stdout:string,stderr:string,session_id?:string}
 

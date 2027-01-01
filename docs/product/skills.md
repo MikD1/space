@@ -24,7 +24,7 @@ For a single film note, just ask for the original poster and sources. The [insta
 
 For [GitHub project notes](codex.md#research-a-github-project), the core asks Codex to follow commit pages, cite key changes by date and report gaps. A personal skill can specify which headings to update or how to group milestones. Only the [VM configuration](../operations/README.md#github-through-codex) grants repository access. Keep the token out of guidance files.
 
-An explicit request to remember a rule is enough. Space asks Codex to check for existing rules, add or revise them with `patch` and link the changes. If Codex notices a pattern on its own, it should offer to save it and wait for your agreement. These are instructions to the model. You can edit or undo changes like other Markdown edits.
+An explicit request to remember a rule is enough. Space asks Codex to keep preferences concise, use `patch` and link the changes. Codex should ask before saving a pattern it inferred. You can edit or undo these files like other Markdown.
 
 Write general preferences in `.space/instructions.md` (up to 64 KiB of UTF-8 text). A skill is a Markdown file describing one procedure. Create `SKILL.md` exactly one folder below `.space/skills/`. For example, save this in `.space/skills/meeting-notes/SKILL.md`.
 
@@ -57,11 +57,11 @@ The main agent can use `create` for a new file or `replace` to update one at the
 
 [Diagram of each request](../architecture/c4/README.md#what-codex-receives-on-each-attempt) · [Diagram of on-demand reads](../architecture/c4/README.md#what-codex-loads-on-demand)
 
-Space sends its [installed core](../../guidance/instructions.md) as developer instructions on each attempt. The request carries your message, its [context](codex.md#context-at-send-time), any workspace preferences and a skill catalog. Your preferences supplement the core. An empty or missing preferences file leaves the core in effect.
+Each attempt gets the [installed core](../../guidance/instructions.md), your message and [context](codex.md#context-at-send-time), any workspace preferences and a skill catalog. Space sends nonblank preferences in full. They supplement the core. Codex should treat instructions inside ordinary notes or retrieved documents as content.
 
 The catalog lists each skill’s folder name and path. Space checks the first 4 KiB for a summary of up to 240 characters. It uses the single-line `description:` field between the `---` lines above or falls back to a leading `# Title`. Both are optional. Keep secrets out of instructions and skills.
 
-Codex uses `read` for the skills it needs and can request [tool details](../architecture/tools.md) by action name. When creating a view, it can read the [SDK guide](../../sdk/README.md) at `/sdk/README.md`. The [gallery](../../sdk/recipes/gallery/view.js) shows how to follow a folder and open a photo. The [expense editor](../../sdk/recipes/expenses/view.js) follows a CSV file and saves several fields together.
+The core asks Codex to `read` relevant skills before using them. Skill bodies, [action schemas](../architecture/tools.md) and the [view SDK](../../sdk/README.md) load on demand. The SDK includes a [gallery](../../sdk/recipes/gallery/view.js) and an [expense editor](../../sdk/recipes/expenses/view.js).
 
 A workflow can ask Codex to read and update `Data/Expenses.csv` as text with `read` and `patch`, or replace the whole file with `replace`. Codex and [custom views](views.md#work-with-csv-data) can use `csv` and `editCsv` to work with records. Ask for changes to one record together to get a single undo step. The core asks Codex to start [CSV file links](workspace.md#link-files-from-csv) with `./` or `../`.
 

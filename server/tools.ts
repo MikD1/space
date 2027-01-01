@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { isUtf8 } from 'node:buffer'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { catalog, validate, type FileListArgs, type FileListResult, type FileStat, type WindowState } from '../shared/api.ts'
 import { modelChoice } from '../shared/models.ts'
@@ -13,7 +14,7 @@ import { allowed, checkPath, checkPermanent, within } from './files.ts'
 import { incoming } from '../shared/incoming.ts'
 import { cleanupArgs, cleanupInputs, markInput, processedInputs, usedCleanupOp } from './incoming.ts'
 import type { Workspace } from './workspace.ts'
-import { readData, type FileAccess } from './input-file.ts'
+import { agentReadLimit, readData, type FileAccess } from './input-file.ts'
 import { traceAction } from './context-trace.ts'
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)
@@ -24,19 +25,21 @@ const input = z.strictObject({
 const path = z.string().min(1).max(4096)
 const offset = z.int().nonnegative().optional()
 const privateActions = {
-  actions:['List actions or pass names for argument schemas',z.strictObject({names:z.array(key).min(1).optional()})],
-  downloadAttachment:['Save a requested public file (including images) in .space/attachments/YYYY-MM/. Link change.paths[0] relative to the note and cite the source.',downloadArgs],
-  ask:['Ask the user a clarification and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
-  transcript:['Read a Space conversation by ID',z.strictObject({conversation:key})],
-  pin:['Pin a note in the original chat or pass null to unpin',z.strictObject({path:path.nullable()})],
-  chatModel:['Change the original chat model from its previous pair to a new pair or null for Chat defaults',
+  actions:['List actions or get schemas by name',z.strictObject({names:z.array(key).min(1).optional()})],
+  read:[catalog.read.description+' Max '+agentReadLimit+' bytes per range.',
+    catalog.read.args.safeExtend({length:catalog.read.args.shape.length.unwrap().max(agentReadLimit).optional()})],
+  downloadAttachment:['Cite source. Link change.paths[0] relative to note. Embed only PNG, JPEG, GIF, WebP, AVIF or BMP.',downloadArgs],
+  ask:['Ask the user and wait',z.strictObject({question:z.string().trim().min(1).max(20000)})],
+  transcript:['Read a chat by ID',z.strictObject({conversation:key})],
+  pin:['Pin in original chat or unpin with null',z.strictObject({path:path.nullable()})],
+  chatModel:['Set original chat model or use null for Chat defaults',
     z.strictObject({previous:modelChoice.nullable(),choice:modelChoice.nullable()})],
-  cleanupIncoming:['Permanently remove processed Incoming copies without Undo. Only on request or skill instruction, with requested=true. Verify every shared result first.',cleanupArgs],
-  processed:['Mark an input completed at a verified revision',z.strictObject({path,rev:key})],
-  document:['Read a PDF page (1-based) or UTF-8 original in chunks. PDF links use Report.pdf#page=3',z.strictObject({
+  cleanupIncoming:['Permanently delete processed copies only on user or skill instruction with requested=true. Verify all shared results first.',cleanupArgs],
+  processed:['Mark a verified input revision done',z.strictObject({path,rev:key})],
+  document:['Read chunks of UTF-8 or a PDF page (1-based). Cite Report.pdf#page=3',z.strictObject({
     path,rev:key,page:z.int().positive().optional(),cursor:offset
   })],
-  batch:['Run up to 100 independent actions. Each mutation needs its own stable op. Results and errors are per item.',z.strictObject({items:z.array(input).min(1).max(100)})]
+  batch:['Run up to 100 independent actions. Each mutation needs its own op. Check each result.',z.strictObject({items:z.array(input).min(1).max(100)})]
 } as const
 
 type Execute = (window:string,action:string,args:unknown,op?:string,assignment?:string,attempt?:string)=>Promise<unknown>
@@ -62,6 +65,20 @@ const agentActions = new Map<string,{description:string,mutation:boolean,args:z.
 for (const [name,[description,args]] of Object.entries(privateActions))
   agentActions.set(name,{description,args,mutation:['downloadAttachment','cleanupIncoming'].includes(name)})
 
+// Window commands share a strict envelope. Describe it once and leave the
+// action/args pairs in oneOf. Fall back if a variant changes the envelope.
+function argumentSchema(args:z.ZodType) {
+  const schema = z.toJSONSchema(args)
+  if (args !== catalog.command.args || !schema.oneOf) return schema
+  const variants = schema.oneOf.map(({properties={},...shape}) => {
+    const {action,args,...rest} = properties
+    return {common:{...shape,properties:{...rest,action:{},args:{}}},choice:{properties:{action,args}}}
+  })
+  const {common} = variants[0]
+  if (!variants.every(v => isDeepStrictEqual(v.common,common))) return schema
+  return {...schema,...common,oneOf:variants.map(v => v.choice)}
+}
+
 function discover(args:unknown) {
   const parsed = privateActions.actions[1].safeParse(args)
   if (!parsed.success) throw Error('Invalid arguments for actions')
@@ -71,7 +88,7 @@ function discover(args:unknown) {
     const item = agentActions.get(name)
     if (!item) throw Error('Unknown action')
     const entry = {name,description:item.description,requiresOperationId:item.mutation}
-    return names ? {...entry,args:z.toJSONSchema(item.args)} : entry
+    return names ? {...entry,args:argumentSchema(item.args)} : entry
   })
 }
 

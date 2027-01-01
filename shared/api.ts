@@ -24,7 +24,7 @@ const cursor = z.strictObject({at:size,inventory:key})
 const fileListArgs = z.strictObject({
   folder:z.string().max(4096).optional(),
   recursive:z.boolean().optional(), cursor:cursor.optional(),limit:z.int().min(1).max(200).optional(),
-  inventory:z.boolean().optional().describe('Agent inventory with revisions and processing status')
+  inventory:z.boolean().optional().describe('Include revisions and progress.')
 })
 const fileList = z.strictObject({
   items:z.array(z.strictObject({
@@ -43,7 +43,7 @@ const textResult = z.strictObject({ref,size,text:z.string()})
 const bytesResult = z.strictObject({ref,size,offset:size,base64:z.string(),next:size.optional()})
 const fileSource = z.union([ref,z.strictObject({text:z.string().refine(value=>value.isWellFormed())}),z.strictObject({base64:z.base64()})])
 const contents = {
-  from:fileSource, inputs:z.array(ref).optional().describe('Required only for /scratch/ output. List every input revision or [] for independent output.')
+  from:fileSource, inputs:z.array(ref).optional().describe('For /scratch/ output, supply all original refs or [] if independent. Omit otherwise.')
 }
 function checkInputs({from,inputs}:{from:FileSource,inputs?:FileRef[]}) {
   if (!('path' in from && from.path.startsWith('/scratch/'))) return inputs === undefined
@@ -77,7 +77,7 @@ const csvEdit = z.discriminatedUnion('kind', [
   z.strictObject({kind:z.literal('updateRow'),row:size,
     changes:z.array(z.strictObject({column:size,value:z.string()})).min(1).max(csvColumnLimit)
       .refine(items => new Set(items.map(item=>item.column)).size === items.length)
-      .describe('One value per changed column. Each column index must be unique.')}),
+      .describe('Use each column only once.')}),
   z.strictObject({kind:z.literal('insertRow'),row:size,values:csvRecord}),
   z.strictObject({kind:z.literal('deleteRow'),row:size})
 ])
@@ -118,7 +118,7 @@ export const openTarget = target.extend({
 })
 const openArgs = openTarget.extend({
   newTab: z.boolean().optional(), background: z.boolean().optional(),
-  page: z.int().positive().optional().describe('One-based PDF page. Use a plain PDF path without #page=, base or selection.')
+  page: z.int().positive().optional().describe('PDF only, from 1. Omit #page=, base and selection.')
 }).refine(({path,page,base,selection}) => {
   if (/\.pdf#page=\d+$/i.test(path)) return false
   return pdfPath(path) ? base === undefined && selection === undefined : page === undefined
@@ -182,78 +182,78 @@ const mutation = <A extends z.ZodType>(description: string, args: A) => action(d
 // Only the requesting browser window can confirm a manual deletion.
 export const catalog = {
   actions: action('Discover available actions and schemas', empty, z.array(z.object({ name: key }))),
-  snapshot: action('Read files, change history and recovery warnings', empty,
+  snapshot: action('File tree, history and warnings', empty,
     z.object({ tree: z.array(entry), history: z.array(row), drafts:z.array(pendingDraft).optional(), warning: z.string(),
       tabs, icons: z.record(z.string(),z.string()), codex:modelSettings, moveEvents: z.array(moveEvent) })),
-  modelSettings: action('Read Chat and Search Space defaults, their revision and the connected Codex models', empty,
+  modelSettings: action('Model choices, defaults and revision', empty,
     modelSettings.extend({models:z.array(agentModel)})),
-  setModel: mutation('Set a Chat or Search Space default at the modelSettings revision, or pass null to follow Codex',
+  setModel: mutation('Set default at modelSettings revision. Null follows Codex.',
     z.strictObject({scope:z.enum(['chat','overlay']), base:key, choice:modelChoice.nullable()})),
-  search: action('Find notes, messages and CSV records with coverage and page cursors. CSV row and column are zero-based, excluding headers. Reply links use Note.md#L7 or space:chat/{conversation}/{message}', searchArgs, searchResult),
-  links: action('List note links by exact source or target with coverage', linksArgs, linksResult),
-  tasks: action('Find tasks by folder, note, heading, relative date or status, using the browser time zone', taskQuery, tasksResult),
-  retryIndex: action('Retry indexing skipped sources', empty, coverage),
-  task: mutation('Edit the checkbox or final date at the exact source position',
+  search: action('Find notes, messages or CSV data (zero-based rows and columns). Cite Note.md#L7 or space:chat/{conversation}/{message}', searchArgs, searchResult),
+  links: action('Note links by exact source or target', linksArgs, linksResult),
+  tasks: action('Filter tasks in browser time zone', taskQuery, tasksResult),
+  retryIndex: action('Reindex skipped sources', empty, coverage),
+  task: mutation('Edit checkbox or date at source position',
     base.extend({ box:revision, edit:taskEdit })),
-  csv: action('Read the header, data rows and revision of an ordinary CSV file',
+  csv: action('Read CSV header, rows and revision',
     csvTarget, csvTarget.extend({rev:key,header:csvRecord,rows:z.array(csvRecord)})),
-  csvLinks: action('Find CSV file links by exact workspace source or target path. Use missing=true for broken links. Zero-based data rows and columns, excluding headers.', csvLinksArgs, csvLinksResult),
-  editCsv: mutation('Change one cell, update several fields in one row together, insert or delete a row at the CSV revision. Use zero-based source positions excluding the header',
+  csvLinks: action('CSV links by exact source or target. Use missing=true for broken links. Zero-based data rows and columns.', csvLinksArgs, csvLinksResult),
+  editCsv: mutation('Set cells together, insert or delete one row at CSV revision. Zero-based positions exclude header.',
     csvTarget.extend({base:key,edit:csvEdit})),
-  patch: mutation('Apply one Codex-format Markdown, CSV or shared source patch at an exact revision',
+  patch: mutation('One targeted Codex patch to Markdown, CSV or shared code. Use base=absent for Add, else current rev.',
     z.strictObject({base:key,patch:z.string().min(1)})),
-  saveView: mutation('Save a new *.view.md settings file for an existing built-in or custom view',
+  saveView: mutation('Save existing view settings as *.view.md. Cite view paths as code.',
     target.extend({implementation,settings})),
-  readView: action('Read a named variant and its saved settings',target,customView),
-  views: action('List the Views tab entries, one per implementation',empty,
+  readView: action('Read a saved view variant',target,customView),
+  views: action('List view implementations',empty,
     z.array(z.strictObject({implementation,name:customView.shape.name,icon:viewIcon}))),
-  resolveView: action('Read the original view settings and any bundled source',z.strictObject({implementation}),customView),
-  example: action('Load a built-in view and its source without saving it',z.strictObject({implementation}),customView),
-  loadSource: action('Read versioned custom view code and the saved variants that share it',
+  resolveView: action('Read view defaults and bundled code',z.strictObject({implementation}),customView),
+  example: action('Read a built-in view and code',z.strictObject({implementation}),customView),
+  loadSource: action('Read custom code, revision and variants',
     z.strictObject({implementation}),source.extend({rev:key,variants:z.array(path)})),
-  saveCustom: mutation('Create a view with a new ID, source and first *.view.md file. See /sdk/README.md via run_script',
+  saveCustom: mutation('New ID, code and *.view.md. Read /sdk/README.md via run_script. Cite view paths as code.',
     z.strictObject({path,implementation,settings,source,icon:viewIcon.optional()})),
-  updateSource: mutation('Change shared view code at its current revision',
+  updateSource: mutation('Edit shared view code at revision',
     z.strictObject({implementation,base:key,source})),
-  invokeView: action('Invoke a published action in the active view. Check its bound operation. Opening or refreshing a view never authorizes a write',
+  invokeView: action('Check the bound operation before invoking. Opening or refreshing never authorizes a write.',
     z.strictObject({instance:key,revision,name:key,args:z.record(z.string(),z.unknown())}),z.union([changed,state]),true),
-  sources: action('List ordinary notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
-  files: action('Page through files. Follow next as cursor. Use inventory for processing status and revisions.',fileListArgs,fileList),
-  stat: action('Inspect a file and get its current {path,rev} reference.',target,fileStat),
-  create: action('Create an ordinary file from a file reference, text or Base64. Never overwrites.',createArgs,z.object({change:row,rev:fileRev}),true),
-  replace: action('Replace an ordinary file at its expected revision. Preserve its path.',replaceArgs,z.object({change:row,rev:fileRev}),true),
-  attachment: action('Read a local image by its exact workspace path',
+  sources: action('List notes and folders',empty,z.object({notes:z.array(path),folders:z.array(path)})),
+  files: action('List files using next as cursor. With inventory, mark reviewed revisions processed.',fileListArgs,fileList),
+  stat: action('Get file ref {path,rev}',target,fileStat),
+  create: action('New file from ref, text or Base64. No overwrite.',createArgs,z.object({change:row,rev:fileRev}),true),
+  replace: action('Replace file in place at inspected rev',replaceArgs,z.object({change:row,rev:fileRev}),true),
+  attachment: action('Read local image by path',
     target,z.object({path,base64:z.string(),rev:key,mime:key})),
   saveTabs: action('Remember active position and ordered tab targets in this workspace copy', tabs, tabs),
-  references: action('Find verified incoming references for a file or folder', target,
+  references: action('Verified links to file or folder', target,
     z.object({ references: z.array(path) })),
-  move: mutation('Move or rename an item and repair verified references', fileItem.extend({ to: path })),
-  icon: mutation('Set a folder icon or clear it with an empty value',
+  move: mutation('Move or rename and repair verified links', fileItem.extend({ to: path })),
+  icon: mutation('Set folder icon. Empty clears it.',
     target.extend({ icon: z.string().regex(/^[A-Za-z0-9_-]{0,80}$/) })),
   pasteImage: mutation('Paste a local image in the editor', target.extend({
     base64: z.base64(),
     onConflict: z.literal('rename').optional().describe('Append a number if the name is taken. Use the saved path in change.paths[0].')
   })),
-  read: action('Read UTF-8 text or use as=bytes for Base64 ranges (agent max 4096 bytes). Continue with offset=next and ref.rev.', readArgs, z.union([textResult,bytesResult])),
+  read: action('UTF-8 or as=bytes for Base64 ranges. Continue with offset=next and ref.rev.', readArgs, z.union([textResult,bytesResult])),
   preview: action('Preview a file at its current tree revision in the browser', base, filePreview),
-  detail: action('Compare versions for a visible change', reversal,
+  detail: action('Compare change versions', reversal,
     z.array(fileChange)),
   editText: mutation('Apply an editor change to Markdown or CSV text, synchronizing matching headings', target.extend({base:fileRev, text:z.string()})),
   writeDraft: action('Write an open note or CSV file to disk', base.extend({text:z.string()}),
     z.object({rev:key, pending:key.optional(), change:row.optional()}), true),
   finishDraft: action('Record the last acknowledged edit in history', target.extend({op:key}),
     z.object({ok:z.literal(true), history:z.array(row)})),
-  restore: mutation('Restore Markdown as a new edit. Check detail for the recorded source and side, read for the current path and base',
+  restore: mutation('Restore Markdown. Check detail for source and side, read for path and base.',
     base.extend({id:key, source:path, side:z.enum(['before','after'])})),
-  mkdir: mutation('Create an empty folder', target),
-  delete: mutation('Delete a file or a folder and its contents as one undoable change', fileItem),
+  mkdir: mutation('Create folder', target),
+  delete: mutation('Delete file or entire folder with Undo', fileItem),
   undo: mutation('Reverse one applied change', reversal),
   redo: mutation('Reapply one undone change', reversal),
   undoGroup: mutation('Reverse remaining changes in an assignment', group),
   redoGroup: mutation('Reapply just the last group undo', group),
   confirm: action('Approve a pending deletion in the requesting window', z.strictObject({ token: key }), changed),
   inspect: action('Inspect the originating window', empty, state),
-  command: action('Control the originating window using the revision from inspect. Inspect again if acknowledgment is lost', command, state)
+  command: action('Control window at revision from inspect. Reinspect on lost reply.', command, state)
 }
 export type Action = keyof typeof catalog
 export function describe() {

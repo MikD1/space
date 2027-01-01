@@ -29,9 +29,11 @@ For example, after you agree to save a [meeting workflow](../product/skills.md#c
 
 Retry uses the current files, the original request and recorded outcomes, including undo decisions. A skill can guide a choice but cannot grant access.
 
-For a custom view, the `space` tool explains how to discover actions. The `saveCustom` entry points to the SDK. Codex can request just that action’s schema and read the SDK when building the view. See the [signed-in instruction trials](../../backlog/wedr-shorten-space-core-instructions-and/verification.md) for examples.
+The `space` tool recommends requesting schemas by name. For example, `saveCustom` points to the local SDK. A normal note lookup needs neither the SDK nor the entire action list. See the [signed-in trials and size comparison](../../backlog/fw88-minimize-space-guidance-with/verification.md).
 
-Run `node --test test/guidance.test.ts` for an [offline example](../../test/guidance.test.ts). For a specific run, subscribe to the in-process Node diagnostics channel `space.context` before sending. The first event identifies the assembled request, source paths and counts. Match later events by `attempt` to see returned Space actions, requested schemas, folders listed by `files`, paths inspected by `stat` or `read` and command tool names. Preparation alone does not prove model delivery. Shell commands are opaque and native model context is outside Space. Space saves no trace. Keep paths and IDs private.
+Run `node --test test/guidance.test.ts` to [measure UTF-8 bytes offline](../../test/guidance.test.ts). It separates the core, five tool definitions, an empty-workspace request and on-demand reads. The CLI controls formatting and model context.
+
+To trace an attempt, subscribe to the in-process Node diagnostics channel `space.context` before sending. Match the request, source paths and counts by `attempt` with later events for actions, schemas, folders, file reads and command tool names. Preparation alone does not prove delivery. Shell commands are opaque. Space saves no trace. Keep paths and IDs private.
 
 ## Codex capabilities
 
@@ -128,7 +130,7 @@ Space instructs Codex to change [model or reasoning preferences](../product/code
 
 ## Window controls
 
-`inspect` returns the live revision, tabs, paths with unsaved drafts, selections, panels, filters and custom controls. Both calls below use this `revision`.
+`inspect` returns the live revision, tabs, paths with unsaved drafts, selections, panels, filters and custom controls. Both calls below use this `revision`. The `command` schema declares it once alongside the allowed pairs of `action` and `args`.
 
 - **`command`** sends a nested `action` and its `args` to the browser. Top-level `tasks` queries task data. Use `view` with `implementation` set to `tasks` to open Tasks.
 - **`invokeView`** requires an `op` and the active view's exact `instance`, published `name` and `args`. A [named action](../../sdk/README.md#named-operations) can open a note, CSV file or attachment, restore settings, return to a view’s defaults, retry indexing or request one exact edit, including a file save, move or deletion. Opening or refreshing a view authorizes reads only. A published attachment open takes only `{path}` and displays the file in Space.
