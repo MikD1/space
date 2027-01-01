@@ -22,4 +22,4 @@ Codex is optional. When you [connect it](codex.md), it can read, edit and delete
 
 The [offline prototype](mockup.html) simulates [organizing an inbox](mockup.html#chat), [recording decisions](mockup.html#brainstorm) and [finding a message](mockup.html#overlay). It uses sample data. **Reset demo** discards your changes. The running app opens the configured folder directly and shows one active tab at a time.
 
-[File operations](../../product.md) · [Architecture](../architecture/README.md) · [Agent tools](../architecture/tools.md) · [Setup and recovery](../operations/README.md)
+[File operations](workspace.md#create-or-replace-a-file) · [Architecture](../architecture/README.md) · [Agent tools](../architecture/tools.md) · [Setup and recovery](../operations/README.md)

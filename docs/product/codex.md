@@ -45,7 +45,7 @@ Codex can run offline Bash commands, use Code Mode for calculations and inspect 
 
 For a [large collection](knowledge.md#choose-photos-for-a-gallery), Codex can list files in pages, read byte ranges or stream files through a script. Space sets no fixed file count, input size, format list or total byte limit for this access. Codex can inspect an original or a preview made by the script. **Images it views go to the model.** Temporary previews stay outside Git and last only for that attempt.
 
-You can ask for a byte-for-byte copy or [a file built by a script](knowledge.md#combine-scans-into-a-pdf). Scripts can read the inputs and write intermediate files in a private folder for this attempt. Only the main agent can select results to save. Creating a file requires an unused name. A [replacement](workspace.md#create-or-replace-a-file) keeps the path and checks the version that Codex inspected.
+You can ask for a byte-for-byte copy or [a file built by a script](knowledge.md#combine-scans-into-a-pdf). Offline scripts have read-only access to the workspace and write intermediate files in a private folder for this attempt. Only the main agent can ask Space to [create or replace a file](workspace.md#create-or-replace-a-file) with a selected result.
 
 An installed tool or the model may be unable to interpret a file. Disk space, command time, context and account limits still apply. Ask Codex to report anything it could not process. [Browser previews](workspace.md#read-files), public downloads and generated images have their own limits.
 
@@ -93,7 +93,8 @@ Each request starts an assignment. A clarification belongs to that same assignme
 
 - Hiding Chat or closing the browser lets accepted file work continue while the VM and service run. Window commands need the original browser and, for Chat, the original conversation visible.
 - The **Chat** and **Search Space** indicators show progress and let you know when Codex is waiting for an answer. When Chat is open, look for the indicator on **Chat history** for work in other conversations.
-- **Stop Codex** stops further work. Saved changes stay available for review and undo. Already cleared temporary inputs stay deleted. After an interruption or service restart, check the results, reconnect and choose **Retry**. Space gives the new attempt the completed operations and their undo states. Incoming progress is local to this workspace copy. Each attempt starts with empty script storage and can rebuild missing results.
+- **Stop Codex** ends the attempt’s access to the workspace and private script files. Saved changes stay available for review and undo. Already cleared temporary inputs stay deleted.
+- After an interruption or service restart, check the results, reconnect and choose **Retry**. Space gives the new attempt the completed operations and their undo states. Incoming progress is local to this workspace copy. Each attempt starts with empty script storage and can rebuild missing results.
 
 ## Chat history
 

@@ -39,7 +39,7 @@ Put photos in an ordinary folder such as `Travel/Italy`. Ask Codex in Chat to cr
 
 The [gallery example](../../sdk/recipes/gallery/view.js) loads up to eight images per page. **Next** and **Previous** switch pages. Select a photo to open it in Space. **Back** returns to the page with that photo highlighted. Hold `Ctrl` or `Cmd` while clicking to open a separate tab. If a cover fails, the filename and an explanation stay visible.
 
-To sort photos into an archive, ask Codex to set the gallery’s `moveTo` folder to `Archive`. Choose **Move to Archive** under a photo or ask Codex to invoke that action. Space checks the photo and the destination, then moves the file and repairs verified links in notes and CSV tables. One **Undo** reverses the move and its repairs. A changed photo or an occupied destination stops the move.
+To sort photos into an archive, ask Codex to set the gallery’s `moveTo` folder to `Archive`. Choose **Move to Archive** under a photo or ask Codex to invoke that action. As with [**Move to** in **Files**](workspace.md#file-browser), Space checks the photo and the destination, then moves the file and repairs verified links in notes and CSV tables. One **Undo** reverses the move and its repairs. A changed photo or an occupied destination leaves files and links untouched.
 
 The open gallery follows additions, replacements, renames, moves, deletions, Undo and Redo. After creation it works offline without Codex, a CSV or links from notes.
 
@@ -49,7 +49,7 @@ The same [folder source](../../sdk/README.md#files-in-a-folder) can list files o
 
 An invoice view can read PDFs in a folder and extract totals if it includes a suitable reader. It can open an invoice in Space for you to check. A view can also read the bytes of a format Space cannot preview.
 
-Ask for a **Save report** button to create a file without calling Codex. Creating a report requires an unused name. A separate replacement action updates the exact version the view inspected and keeps its path, even if a Markdown heading changes. A changed or missing file or a conflicting draft blocks replacement. Check the latest contents before trying again.
+Ask for a **Save report** button to create a file without calling Codex. To update an existing report, ask for a separate action to [replace the version the view inspected](workspace.md#create-or-replace-a-file).
 
 ## Work with CSV data
 

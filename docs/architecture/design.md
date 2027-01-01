@@ -22,6 +22,7 @@ The user owns the workspace. A complete copy includes `.space` for Space data an
 
 ### Invariants for changes
 
+- The editor, views and main agent use [one file contract](#one-file-contract). Its [compatibility policy](decisions.md#2027-01-01--specify-one-file-contract-for-the-core-api-and-sdk) applies to callers, built-in views, examples, fixtures, tests, error messages, agent guidance and documentation.
 - Every user action in Space has an equivalent in the [internal Space API](#space-api-and-visible-results) available to the integrated Codex. Access through Space is confined to the current workspace. Required human decisions stay with the user.
 - Every Codex edit to permanent data requires durable history, the information needed for undo and a reliable way to show the change. If Space cannot preserve these, it must withhold the edit. The [guarantee](../product/history.md#applying-and-undoing-edits) applies even after an interruption. A visible client receives updates immediately. When the browser is absent, the service saves the result for display on return.
 - The only irreversible action is explicitly instructed [temporary cleanup](#temporary-inputs). It can remove only verified, processed copies inside the root `Incoming/` folder.
@@ -147,9 +148,13 @@ Reserve only the root `Incoming/` for copies whose originals the user keeps else
 
 In the [gallery workflow](c4/README.md#how-incoming-files-become-a-gallery), paginate metadata and identify each file by device, inode, modification and change times and size. Scripts can stream any readable regular file. [Image preparation](tools.md#codex-capabilities) privately streams a verified original or selected script output into the CLI mount for this attempt. The model sees images explicitly viewed. Processing and selection belong to the request or skill.
 
-The main agent can [save an original or script result](../../design.md#save-a-result) at an ordinary path. For [a PDF assembled from scans](c4/README.md#how-a-script-saves-a-pdf), capture each scan reference and any destination version before processing. Verify the selected scratch output in private staging and recheck all declared dependencies at publication. Keep the source mapping, pending saves and cleanup receipts in [local assignment records](data-model.md). Store the destination, saved revision and operation fingerprint with the change. Temporary paths and input lists stay out of commit metadata.
+For [a PDF assembled from scans](c4/README.md#how-a-script-saves-a-pdf), the main agent captures each scan reference and any destination version before processing. Space serializes [saving the result](#saving-a-whole-file) and cleanup per assignment. Keep the input mapping, pending saves and receipts in [local assignment records](data-model.md). Only the destination, saved revision and operation metadata enter the change record. Use neutral operation IDs to avoid recording input paths in Git.
 
-The agent determines whether the request or an applicable skill instructs cleanup, marks successfully processed revisions and declares every shared result. The service requires `requested: true`, verifies each latest associated save and declared result against the applied change, the working file and HEAD. Pending saves, missing evidence and drafts block cleanup. If a shared result fails verification, keep all inputs that depend on it. Independent work can clear successful items separately. Recheck the attempt and each file before removal. Claim an entry by rename into the excluded pending directory and verify its identity before unlinking it. On interruption [recover to an empty slot](../operations/README.md#incoming-conflicts-and-recovery) or preserve both entries for manual review. There is no automatic purge, trash or undo.
+On retry, reconcile pending saves against Git. A successful rebuild under a new operation ID resolves a pending save for the same assignment, destination and set of Incoming revisions, even if the output bytes differ. At each destination, the latest applied save covers only the input versions it declares. Retain any earlier inputs it omits.
+
+[Permanent cleanup](tools.md#temporary-copies) requires a separate instruction from the user or an applicable skill. Codex marks processed revisions and declares shared results. Space requires `requested: true` and verifies each associated output and shared result against its applied change, the working file and HEAD. Pending saves, missing evidence and drafts block cleanup. If a shared PDF fails verification, keep all its scans. Independent successful sets remain eligible.
+
+Recheck the attempt and each processed revision before removal. Claim an entry by rename into the excluded pending directory and verify its identity before unlinking it. On interruption [recover to an empty slot](../operations/README.md#incoming-conflicts-and-recovery) or preserve both entries for manual review. There is no automatic purge, trash or undo.
 
 ### Folder visibility and search
 
@@ -328,6 +333,16 @@ Anyone with read access to a synchronized repository can read the committed mess
 - The [inbox example](../product/mockup.html#changes) yields five content-change commits for three separate moves and two independent edits. The assignment ID groups them into one card and one expandable entry in `Change history`. An unrelated user edit between the moves remains a separate entry.
 - Derive the visible timeline from content changes and their records. Exclude bookkeeping files from the displayed file count. Automatic chat persistence and tab navigation never create visible change entries. Preserve observed changes from other editors, including committed changes pulled by the user, without committing the same version twice.
 
+### Saving a whole file
+
+A [whole-file save](#one-file-contract) takes its bytes from a file reference, `{text}` or `{base64}`. A direct copy leaves the source in place. For a [script result](tools.md#saving-a-script-result) from `/scratch/`, the main agent supplies `inputs` with the distinct source references captured before processing, or `[]` for independent output. Space can verify only the dependencies the agent declares. All other sources omit `inputs`.
+
+1. [Workspace](../../server/workspace.ts) looks up the operation before opening the source. Its fingerprint binds the action, destination, expected revision, source and dependencies to the assignment or view invocation when applicable. For scratch, match by content digest and sort the inputs by path. An exact retry returns the saved change and current undo state even after scratch disappears. Record a pending local save for associated [Incoming revisions](#temporary-inputs).
+2. The [file writer](../../server/file-write.ts) pins a direct source by file descriptor. For scratch, stream a private copy outside both mounts while checking length, digest and source identity. Discard it on success, failure or cancellation. Validate Markdown incrementally as UTF-8 without NUL so binary data cannot break [link checks](../../server/files.ts).
+3. Recheck authority, dependencies, the destination and open drafts after asynchronous work. A report can be an input to its own replacement. In that case the input and destination revisions must agree. Check the original immediately before installation.
+4. [Store](../../server/store.ts) compares the verified bytes with the blob produced by [git hash-object](https://git-scm.com/docs/git-hash-object) using `--no-filters`. Create regular non-executable files, preserve mode on replacement and record newly created paths for [recovery](#saving-and-recovery). Verify the installed result and recheck other inputs before advancing the branch. A conflict blocks publication or triggers journal recovery.
+5. Return `{change, rev}` and refresh the index, browser snapshots, watches and change cards from the committed paths. Batch items share the assignment's history group. Each successful item remains visible and undoable if a later item fails.
+
 ### Saving and recovery
 
 Space serializes writes within a workspace. For an editor write, verify the revision, staging and branch, and capture any earlier external edit. Persist a [pending edit](data-model.md) in `.space/pending/draft.json`, atomically replace the edited file and promote the record to its path-specific journal. Flush files and directory entries before acknowledging the new disk revision. Keep the prior receipt until replacement succeeds.
@@ -350,6 +365,8 @@ External tools can observe intermediate files during a multi-file change. The jo
 Open the timeline for a note from Files or with the history window command. Resolve the change ID, affected path and selected side on the service. Follow known moves, reject ambiguous identity or deletion and require a readable existing Markdown note. Compare with current disk text and bind confirmation to that revision. Block restoration for either actor while a connected window reports an unsaved or conflicting draft on the target. Write the selected bytes at the current path as one reversible change. Keep the filename and related files intact even when the heading differs. A stale preview needs a fresh comparison.
 
 ### Selective undo and redo
+
+For whole-file changes, [History](../../server/history.ts) follows verified moves and streams the saved and previous blobs from the commit and its first parent. Check the working file and HEAD before applying an inverse. Preserve later or ambiguous edits as `Kept`. If either version exceeds 16 MiB, show sizes without loading either version.
 
 Use [Git diff](https://git-scm.com/docs/git-diff) to inspect versions. Space applies an inverse operation to the current files and records the result in a new commit linked to the original change. For a task completion, revert only the checkbox and preserve a later date edit. If a text fragment is ambiguous, keep the current content and mark it `Kept`.
 
@@ -421,6 +438,28 @@ erDiagram
 
 A Codex assignment originates in Chat or the overlay. Only chat messages enter conversation history. A read-only assignment has no change history entry. An assignment that makes edits has one grouped entry, even when it stops early. User edits and observed edits from other programs can have history entries without an assignment.
 
+### One file contract
+
+[Workspace](../../server/workspace.ts) applies the [action schemas](../../shared/api.ts) to requests from the editor, [view SDK](../../sdk/README.md#read-or-change-a-file) and [agent tools](tools.md#file-operations). A first read needs only a path. Space returns a reference `{path, rev}` that identifies the version the caller saw. The connection determines access. If someone edits a report while Codex rebuilds it, the path still matches but the revision check protects the newer report.
+
+| Action | Request | Result |
+| --- | --- | --- |
+| `files` | Optional `folder`, `recursive`, `limit`, `cursor` and agent `inventory` flag | A page of metadata, skipped entries and a continuation when more remain |
+| `stat` | `path` | `{ref, size, mtimeMs}` without transferring contents |
+| `read` | `path` and optional `rev`, `as`, `offset`, `length` | Reference, size and UTF-8 text or Base64 bytes with a continuation offset |
+| `create` | `path, from` and script inputs when applicable | Save at an unused ordinary path |
+| `replace` | `path, rev, from` and script inputs when applicable | Replace the inspected version at the same path, even if a Markdown heading changes |
+| `move` | `path, rev, to` | Move or rename and repair verified links as one change |
+| `delete` | `path, rev` | Apply the caller's [confirmation and recovery rules](#space-api-and-visible-results) |
+
+A [folder listing](../../server/file-list.ts) reads lightweight metadata. Restart if the inventory changes between pages. Agent inventory mode includes revisions, processing status and unreadable entries. A view's listing omits excluded names, counts and errors. By default, `read` returns up to 32 MiB of UTF-8 text and rejects larger files in text mode. Use `as: "bytes"` for larger files, passing the previous `rev` on continuation. Agent byte ranges default to 4 KiB. The SDK follows pages and decodes bytes. Browser previews and CSV table limits apply independently.
+
+Resolve relative paths against the trusted workspace root. Apply [file and directory checks](../../server/input-file.ts) independently to each source, dependency, destination and both sides of a move. Reject traversal, filesystem links, URLs and arbitrary absolute paths. Recheck file identity after reads. External downloads use the [attachment service](tools.md#saving-a-web-attachment).
+
+- [Ordinary files](../../shared/view-files.ts) use content revisions. Only ordinary paths can receive a [whole-file save](#saving-a-whole-file). Drafts, heading changes, patches, tasks and CSV row edits have their own format checks. Never rewrite a file from a preview prefix.
+- [Incoming files](#temporary-inputs) use file identity. Codex can also use [authorized materials](#folder-visibility-and-search), including personal guidance, shared attachments and user material under `.space/Sources/`, as sources or dependencies. Saved views and view code have dedicated edits. Git internals and recovery records stay private.
+- Only the active attempt resolves `/scratch/`. [Private tools](../../server/mcp.ts) pass its root and cancellation signal through [Assignments](../../server/assignments.ts) outside the JSON arguments, including for batch items. Commands share scratch. Only the main agent can request a save. Stop revokes access.
+
 ### Space API and visible results
 
 ```mermaid
@@ -443,8 +482,6 @@ flowchart LR
 ```
 
 The browser and Codex share a catalog of Space actions. See the [tool guide](tools.md) for the subset available to Codex, additional agent actions and examples. Menu items, keyboard shortcuts, overlay commands and Codex tool calls share the same checks on target paths, revisions and recoverability. A card, a notification and a history row refer to the same committed changes. Undoing a change through any of them updates the others.
-
-**[File operations](../../design.md#one-file-contract).** Page through `files`, use `stat` for a reference and read text or byte ranges with `read`. For `create` and `replace`, supply a source reference or inline text or bytes. Require absence on create and an inspected revision on replace, move and delete. The caller's authority determines which paths it can access. On replacement preserve the path and mode. Stream verified versions through Git for whole-file Undo and Redo. Editor drafts, heading changes, patches, tasks and CSV rows use format-specific checks.
 
 **Mutation contract.** Each request carries an operation ID, action, targets, expected revisions and arguments. The service derives the origin from the connection and attaches the authenticated window or current assignment attempt. For the browser-only `writeDraft`, keep the receipt locally until publication. Each window numbers its writes in order. Accept an exact receipt replay or a higher number from a live window. Reconnects receive fresh window IDs, which prevents a delayed write from reversing a later revert. Bind `finishDraft` to the last accepted operation on that path. Store the operation ID of each committed action with its result in the change record. Repeating an identical committed request returns the recorded outcome and current undo state. Reject reusing its ID with different arguments.
 
@@ -557,7 +594,7 @@ Reject writes that lack a matching invocation, including attempts to start a new
 
 For a [folder collection](c4/README.md#how-a-gallery-follows-a-folder), the [service](../../server/file-list.ts) lists metadata in an ordinary folder at the requested depth. Check directory components without following links and exclude saved views, root `Incoming/`, root `.space/` and Git internals. Read names, types, sizes and modification times without loading contents. Reject an unavailable source and return skipped descendants alongside successful entries. File types are hints based on names. Image reads by exact path still verify the content.
 
-The [SDK](../../sdk/README.md#read-or-change-a-file) can read text and bytes of any ordinary file on open, including a restored tab. A view can publish a single `create`, `replace`, `move` or `delete` for an ordinary file. Check both endpoints and source references. Only the host can confirm a manual deletion. Use a file reference when inline data would exceed the 1 MiB view state limit.
+The [SDK](../../sdk/README.md#read-or-change-a-file) can read text and bytes of any ordinary file on open, including a restored tab. A view can publish a single `create`, `replace`, `move` or `delete` for an ordinary file. The [host](../../client/bridge.ts) checks both endpoints and the source reference. The service repeats these checks for [agent invocations](../../server/http.ts). A view cannot move or delete a directory, even if one has replaced the file. Files and Codex can also act on folders. Only the host can confirm a manual deletion. Views have no private staging area. Reject state above 1 MiB and direct the caller to publish a file reference for large contents.
 
 The [bridge](../../shared/bridge.ts) accepts a published attachment `open` with its exact path, including a known shared attachment. For this navigation action, only ordinary Markdown notes and CSV files accept revision checks, and only notes accept a selection. The host opens the current file using its own preview request. A view cannot retrieve preview content through that operation.
 
@@ -565,7 +602,7 @@ The [host](../../client/view-updates.ts) compares window snapshots for the activ
 
 For `files`, the browser compares membership, content revisions, size, modification time and availability. Notify the frame only of affected folder queries, distinguishing direct children from recursive listings. A change to modification time alone refreshes the listing while preserving cached covers. File details come from the filesystem and stay out of saved view settings.
 
-A [watch](../../sdk/watch.ts) caches query results within one subscription. Each load records the files, folder queries and index reads it uses. Subsequent loads reuse unchanged reads, discard superseded results and release unused entries. Connected covers share image requests by path. Keep active forms separate from replaced lists. When the edited file changes, revoke the pending save and retain the entered values for review. Closing the frame releases the subscriptions.
+A [watch](../../sdk/watch.ts) caches query results within one subscription. Each load records the files, folder queries and index reads it uses. Subsequent loads reuse unchanged reads, discard superseded results and release unused entries. Invalidate affected reads after changes, Undo and Redo. Never join byte ranges from different revisions. Connected covers share image requests by path. Keep active forms separate from replaced lists. When the edited file changes, revoke the pending save and retain the entered values for review. Closing the frame releases the subscriptions.
 
 The SDK tells the host when a CSV form opens and when the last one closes. This flag grants no actions. A source move revokes the old instance immediately. If a form is still open, the host keeps the disconnected frame visible for copying until the user reloads the repaired view. A save acknowledgment can close a form only if its current proposal still matches the submitted values.
 
@@ -643,7 +680,7 @@ The installed [core](../../guidance/instructions.md) directs Codex to save expli
 - [Chat](../product/codex.md#follow-a-reply) folds consecutive `commentary` messages for a request. Start a separate group on retry. Keep `partial_answer`, `final_answer`, unclassified messages and clarification exchanges visible. Search and message links can reveal each saved update individually. In Search Space, reconcile completed text by item before combining the parts so corrected citations and image previews survive.
 - Use temporary Codex threads. Space reconstructs context from its transcripts, assignment state and Git history after a process restart or workspace move. A one-time overlay request leaves no conversation in Space.
 - Each attempt sends [the current core and request data](tools.md#request-context) separately. Retry rebuilds personal guidance and supplies the original request and current operation outcomes. Codex reads relevant procedures on demand.
-- Use [native Codex capabilities](tools.md#codex-capabilities) for live search, JavaScript, images and delegated analysis. The main thread handles edits. Check thread identity on private calls. Save completed main-thread images with `create` and embed the workspace path in the reply. Keep raw tool events and private paths out of the transcript.
+- Use [native Codex capabilities](tools.md#codex-capabilities) for live search, JavaScript, images and delegated analysis. The main thread handles edits. [Private tools](../../server/mcp.ts) check the thread ID on each `space` call. Delegated and unidentified threads can use only explicitly listed read actions. Validate completed main-thread images, save them with `create` and embed the workspace path in the reply. Keep raw tool events and private paths out of the transcript.
 
 **Tool transport.** A private [stdio MCP server](https://developers.openai.com/codex/mcp/) forwards [tool calls](tools.md) over a VM-local Unix socket bound to one active attempt. The service checks each call and returns its actual result. Each attempt has its own connection. Space revokes access at completion, failure or Stop. It exposes no public MCP endpoint and leaves global Codex settings untouched.
 

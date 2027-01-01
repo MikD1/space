@@ -23,7 +23,7 @@ Suppose you ask, “Record our decision in the trip plan.”
 
 Codex can delete files and folders without an open window or a separate confirmation. Space records deletions of permanent files for undo. **Stop** revokes the attempt's tools. **Retry** checks what already succeeded. Window commands need the originating browser and its current state.
 
-The [file contract](../../design.md#one-file-contract) covers the editor, views and main agent. A reference identifies a path and revision. Space verifies each source and destination and keeps successful writes reversible. For example, [a script can build a PDF](c4/README.md#how-a-script-saves-a-pdf) from scans. The agent can publish it from private scratch with the original input references.
+The [file contract](design.md#one-file-contract) covers the editor, views and main agent. A reference identifies a path and revision. Space verifies each source and destination and keeps successful writes reversible. For example, [a script can build a PDF](c4/README.md#how-a-script-saves-a-pdf) from scans. The agent can publish it from private scratch with the original input references.
 
 For an [event gallery](c4/README.md#how-incoming-files-become-a-gallery), Codex reads temporary copies in the root `Incoming/` folder. Scripts can stream the files and provide private previews. The service commits selected copies and the gallery through ordinary history. [Requested cleanup](design.md#temporary-inputs) permanently deletes processed inputs without Undo.
 

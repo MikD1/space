@@ -11,13 +11,17 @@ Choose which materials belong in your collection. Use ordinary folders for files
 
 ## Combine scans into a PDF
 
-Put copies of the pages in `Incoming/May/` and ask Codex in Chat.
+Put copies of the pages in `Incoming/May/`. You can [preview the scans read-only](workspace.md#temporary-files-in-incoming) before asking Codex in Chat.
 
 > Combine these scans in filename order. Check that the pages are upright and save only the PDF as Reports/May.pdf. Leave the scans in place.
 
-An offline script can prepare thumbnails, rotate pages and assemble a PDF in private storage. Codex selects the result to keep. Open the PDF and check its pages. If another scan arrives, ask Codex to rebuild the report and **replace** it at the same path. An existing link still opens the report. [Undo](history.md) restores the previous PDF.
+An offline script can prepare thumbnails, rotate pages and assemble a PDF in private storage. Codex checks the order and selects the PDF to save. You can also ask for copies of selected originals. The saved files remain after the thumbnails are gone.
 
-Space checks the input versions Codex identifies and the report it intends to replace. If one changes, review the files and retry. A retry can rebuild temporary files. Removing scans needs a separate cleanup instruction. If Space cannot verify the saved report, all its scans stay in Incoming.
+Open the PDF and check its pages. If another scan arrives, ask Codex to rebuild the report and [replace it at the same path](workspace.md#create-or-replace-a-file). Existing links still open the report. [Undo](history.md) restores the previous PDF.
+
+Space checks the scans Codex identified as inputs and the report it intends to replace. If any of them change during processing, Space rejects the save and preserves the newer files. After an interruption, [**Retry**](codex.md#long-running-assignments) checks which changes succeeded or were undone. Codex can rebuild missing results.
+
+Saving leaves the scans in place. [Permanent cleanup](workspace.md#temporary-files-in-incoming) needs a separate instruction. If Space cannot verify the saved report, all its scans stay in Incoming.
 
 ## Choose photos for a gallery
 

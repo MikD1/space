@@ -39,9 +39,16 @@ A [full folder backup](../operations/README.md#backups-and-restore) includes tem
 
 ## Create or replace a file
 
-A view can offer a button to save a file. You can also ask Codex to create it. Creating a file requires a free name. To update an existing file, choose a replacement action or ask Codex to replace it. The path stays the same, preserving links. If another edit or draft intervenes, Space stops the replacement. Review the current file before trying again.
+Editors, [views](views.md#what-runs-when-you-open-a-view) and Codex work with the same ordinary files. The format determines what you can edit. Checking a [task](tasks.md) changes its Markdown line. You can correct a fare in the [CSV table or source text](#edit-csv-files), use a [view](views.md#work-with-csv-data) or ask Codex to update the same record. If you save a different fare first, Space rejects an update based on the older version.
 
-A [view](views.md) can read the contents of any ordinary file when it opens or returns in a restored tab. It can change a file only through an action you take or one Codex invokes. [File operations](../../product.md) cover any format, including files Space can only identify by name and size.
+To save a whole file, use a [view action](views.md#read-and-save-reports) or ask Codex. Both work with binary files, even formats Space cannot preview. **Files** has no control to upload or replace a file from your device.
+
+| Action | What Space checks | Result |
+| --- | --- | --- |
+| Create | The destination is unused. | A new file appears. If the name is taken, the existing file stays intact. |
+| Replace | The file still matches the version the view or Codex inspected, with no conflicting draft. | The contents change at the same path, preserving links even if a [Markdown heading](notes.md#filenames-and-headings) changes. |
+
+Space tracks versions automatically and saves only when it can [undo the change](history.md#undo-one-change-or-a-group). A failed creation never triggers a replacement. If the destination changed or disappeared, check the latest files before trying again.
 
 ## Read files
 

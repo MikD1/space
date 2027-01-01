@@ -21,7 +21,7 @@ For a collection you want to sort through first, put temporary copies in [`Incom
 | How do I connect my account? | [Codex setup, sign-in and isolation](docs/operations/README.md#codex-in-the-vm) |
 | How can I add a project's history to a note? | [Read GitHub through Codex](docs/product/codex.md#research-a-github-project) · [Set up read-only access](docs/operations/README.md#github-through-codex) |
 
-The [file guide](product.md) explains how editors, views and Codex work with ordinary files. Opening a view lets it read those files. Each write requires a user action or a specific Codex invocation.
+The [file guide](docs/product/workspace.md#create-or-replace-a-file) explains how editors, views and Codex work with ordinary files. Opening a view lets it read those files. Each write requires a user action or a specific Codex invocation.
 
 ## Run locally
 

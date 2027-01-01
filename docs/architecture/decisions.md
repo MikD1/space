@@ -4,7 +4,9 @@ These decisions come from the [technical design](design.md). See the [release re
 
 ## 2027-01-01 · Specify one file contract for the core, API and SDK
 
-The [file design](../../design.md#one-supported-contract) requires one set of operations for [editors, views and agents](../../product.md#one-way-to-work-with-files). This gives each caller the same file semantics while Space enforces permissions, conflict checks and Undo. The decision covers implementation, tests, examples, agent guidance and documentation. It excludes backward compatibility. Workspace authors may need to update custom views and personal instructions that depend on a different contract.
+[Editors, views and Codex](../product/workspace.md#create-or-replace-a-file) share [one file contract](design.md#one-file-contract). Creating a file requires a free path. Replacing it requires the revision the caller inspected and a recoverable original. These checks protect concurrent edits without asking people to manage version numbers.
+
+The core, API and SDK use one set of schemas and names. Backward compatibility is out of scope. Space provides no aliases, alternate parsers, version switches or migrations for file operations. Workspace authors maintain their own views and instructions. Space leaves user files, personal instructions and Git history untouched when the software changes.
 
 ## 2027-01-01 · Let views read ordinary files on open
 
