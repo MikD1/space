@@ -41,6 +41,17 @@ End with decisions and open tasks. Link to the transcript.
 
 Ask “From now on, include the owner of each task” to revise the skill. “Skip owners for this meeting” leaves it intact.
 
+## Review a workspace after an update
+
+Copy the optional [maintenance skill](examples/space-maintenance/SKILL.md) to `.space/skills/space-maintenance/SKILL.md` in your notes folder. You can also paste its contents into Chat and ask Codex to save it there. Space lists the skill on the next request. Updating Space leaves your copy alone.
+
+- “Audit with space-maintenance. Report only.” Review the proposed changes first.
+- “Run space-maintenance.” Compare two rounds of improvements against the original workflows and apply verified changes to personal guidance and shared custom view code.
+
+Before applying changes, save your work and close custom views in all windows. A shared code update can reload every open variant and discard unsaved form input.
+
+For a second opinion, add “Use read-only subagents to test the same synthetic cases.” The report separates executed tests from walkthroughs. Review or undo the changes in [Change history](history.md).
+
 ## Working with Incoming
 
 A [gallery skill](knowledge.md#choose-photos-for-a-gallery) can tell Codex how to choose photos, when to inspect originals and when to make smaller previews with an offline script. It can name the destination and describe the gallery layout. Adding files to [Incoming](workspace.md#temporary-files-in-incoming) alone never runs a skill.
